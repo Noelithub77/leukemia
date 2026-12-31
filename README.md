@@ -34,6 +34,8 @@ scripts/build --release
 build/bproteus labs/lcd-16x2
 ```
 
+On Linux, `scripts/install` builds both, puts them on your path in `~/.local/bin`, and adds them to the app launcher. Launched that way, labs live in `~/.local/share/leukemia/labs`. Run it again to update; your labs are kept.
+
 Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a newer Clang is better.
 
 ## Use the window

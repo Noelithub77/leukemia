@@ -1,0 +1,37 @@
+#!/bin/sh
+# Builds both programs and installs them for this Linux user. Run again to update.
+set -e
+cd "$(dirname "$0")/.."
+[ "$(uname)" = Linux ] || { echo "scripts/install supports Linux only" >&2; exit 1; }
+scripts/build --release
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+home="$data/leukemia"
+mkdir -p "$home/bin" "$home/labs" "$HOME/.local/bin" "$data/applications" "$data/icons/hicolor/scalable/apps"
+install -m 755 build/libwgpu_native.so "$home/bin/"
+# Sample labs are copied once, so later edits to them survive an update.
+for lab in labs/*/; do
+    to="$home/$lab"
+    [ -e "$to" ] && continue
+    mkdir -p "$to"
+    find "$lab" -maxdepth 1 -type f -exec cp {} "$to" \;
+done
+entry() {
+    install -m 755 "build/$1" "$home/bin/"
+    ln -sf "$home/bin/$1" "$HOME/.local/bin/$1"
+    install -m 644 "assets/$1.svg" "$data/icons/hicolor/scalable/apps/"
+    cat > "$data/applications/$1.desktop" <<END
+[Desktop Entry]
+Type=Application
+Name=$1
+Comment=$2
+Exec="$home/bin/$1"
+Path=$home
+Icon=$1
+StartupWMClass=$1
+Categories=Development;Electronics;
+Keywords=8051;
+END
+}
+entry bkeil "8051 C and assembly workbench with a debugger"
+entry bproteus "8051 schematic simulator"
+echo "Installed bkeil and bproteus. Labs are in $home/labs"
