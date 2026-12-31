@@ -99,7 +99,7 @@ priv fn board_card(d: Desk, mut p: Paper, a: Area, h: Hue) {
     p.over()
     key_button(d, mut p, area(a.x + 10.0, a.y + 10.0, 34.0, 34.0), "add", .FindPart, "Add a part (A)", h)
     if d.bench.selected is .Some(i) && d.drag is .None && i < d.session.board.plan.parts.len() { part_bar(d, mut p, sheet, i, h) }
-    let hint = if d.bench.placing is .Some(k) { "Click to place ${board.catalogue()[k].name}" } else if d.bench.wire_from is .Some(_) { "Click another pin" } else if d.bench.wiring { "Click a pin to start a wire" } else { "" }
+    let hint = if d.bench.placing is .Some(k) { "Click to place ${board.catalogue()[k].name}" } else if d.bench.wire_from is .Some(_) { "Click another pin or wire" } else if d.bench.wiring { "Click a pin to start a wire" } else { "" }
     if !hint.is_empty() {
         let w = width(hint, .Sans, 12.5) + 28.0
         let c = area(std.f64.floor(a.x + (a.w - w) / 2.0), a.y + 14.0, w, 30.0)

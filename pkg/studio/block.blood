@@ -1,0 +1,72 @@
+/// A private schematic clipboard. Its pin indices refer only to the copied parts.
+namespace studio
+
+pub struct Block {
+    pub parts: Vec<board.Part>
+    pub nets: Vec<board.Net>
+    pub offset: i64 = 3
+}
+
+pub fn Desk.can_copy_parts(d: Desk) -> bool {
+    let chosen = d.moving()
+    // A runnable lab needs exactly one processor.
+    for i in chosen { if d.session.board.plan.parts[i].kind is .Mcu(_) { return false } }
+    chosen.len() > 0
+}
+
+pub fn Desk.copy_parts(mut d: Desk) {
+    let chosen = d.moving()
+    let s = d.session.board.plan
+    let clip = Block { parts: [s.parts[i].clone() for i in chosen], nets: [] }
+    for n in s.nets {
+        let pins: Vec<board.PinRef> = []
+        for r in n.pins {
+            for j in 0..chosen.len() {
+                if chosen[j] == r.part { pins.push(board.PinRef { part: j, pin: r.pin }) }
+            }
+        }
+        if pins.len() >= 2 || (pins.len() == 1 && !(n.rail is .None)) {
+            clip.nets.push(board.Net { name: n.name.clone(), rail: n.rail, label: n.label, pins: move pins })
+        }
+    }
+    d.bench.clip = .Some(move clip)
+}
+
+pub fn Desk.paste_parts(mut d: Desk) fails { lab.Trouble } {
+    let .Some(clip) = d.bench.clip.clone() else { return }
+    let plan = d.session.board.plan.clone()
+    let start = plan.parts.len()
+    let group: Vec<u64> = []
+    for original in clip.parts {
+        let part = original.clone()
+        part.id = plan.free_id(part.kind)
+        part.x += clip.offset
+        part.y += clip.offset
+        group.push(plan.parts.len())
+        plan.parts.push(move part)
+    }
+    for net in clip.nets {
+        let pins = [board.PinRef { part: start + r.part, pin: r.pin } for r in net.pins]
+        if !(net.rail is .None) {
+            let merged = false
+            for i in 0..plan.nets.len() {
+                if plan.nets[i].rail == net.rail {
+                    for r in pins { plan.nets[i].pins.push(r) }
+                    merged = true
+                    break
+                }
+            }
+            if merged { continue }
+        }
+        let name = net.name.clone()
+        let k: u64 = 1
+        while plan.net_named(name) is .Some(_) { name = "${net.name}_$k"; k += 1 }
+        plan.nets.push(board.Net { name: move name, rail: net.rail, label: net.label, pins: move pins })
+    }
+    d.apply(move plan)?
+    d.bench.selected = .Some(start)
+    d.bench.group = move group
+    d.bench.placing = .None
+    clip.offset += 3
+    d.bench.clip = .Some(move clip)
+}

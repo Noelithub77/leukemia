@@ -46,7 +46,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         }
         .Debug => { d.ide.debugging = !d.ide.debugging; d.running = false; d.ide.left = if d.ide.debugging { 1 } else { 0 }; d.follow() }
         .Reset => { d.session.reset(); d.running = false; d.follow() }
-        .Run => { if !d.enter()? { return }; d.running = true; d.session.before = lab.registers(d.session.board.cpu) }
+        .Run => { if !d.enter()? { return }; d.running = true; d.note = ""; d.sim_load = .None; d.session.before = lab.registers(d.session.board.cpu) }
         .Stop => { d.running = false; d.follow() }
         .Into => { let kind = d.step_kind("into"); if d.enter()? { let _ = d.step(kind)?; d.follow() } }
         .Over => { let kind = d.step_kind("over"); if d.enter()? { let _ = d.step(kind)?; d.follow() } }
@@ -130,6 +130,24 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .Parts if d.look is .Modern => d.perform(.FindPart)?
         .Parts => { d.bench.picking = !d.bench.picking; d.path = ""; d.bench.result = 0; d.bench.kind = 0; d.focus = if d.bench.picking { .Path } else { .None } }
         .Messages => { d.bench.messages = !d.bench.messages }
+        .SelectParts => {
+            d.perform(.Select)?
+            for i in 0..d.session.board.plan.parts.len() { d.bench.group.push(i) }
+        }
+        .BlockCopy | .BlockCut => {
+            if !d.can_copy_parts() { return }
+            d.copy_parts()
+            if c is .BlockCut { d.perform(.Delete)? }
+        }
+        .BlockPaste => d.paste_parts()?
+        .MirrorX | .MirrorY => {
+            let .Some(i) = d.bench.selected else { return }
+            let plan = d.session.board.plan.clone()
+            let base: u64 = if c is .MirrorX { 4 } else { 6 }
+            plan.parts[i].turns = (base - plan.parts[i].turns) % 4
+            plan.parts[i].mirrored = !plan.parts[i].mirrored
+            d.apply(move plan)?
+        }
         .Rotate => d.rotate(1)
         .TurnLeft => d.rotate(3)
         .Delete => {

@@ -40,6 +40,7 @@ pub struct Desk {
     pub ide: Ide
     pub bench: Bench
     pub running: bool = false
+    pub sim_load: Option<u64> = .None
     /// Machine cycle the current live run stops at.
     pub note: str = ""
     pub dialog: Dialog = .None

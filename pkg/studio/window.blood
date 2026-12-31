@@ -121,6 +121,8 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     let h = 800.0
     let going = false
     let then = std.perf.now_ns()
+    let sample = then
+    let busy: u64 = 0
     let scale = 1.0
     let open = true
     let focused = false
@@ -143,9 +145,20 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         let passed = std.num.min(now - then, 100000000)
         then = now
         // Building comes first and takes a while; the program's own time starts after it.
-        if d.running && !going { passed = 0 }
+        if d.running && !going { passed = 0; sample = now; busy = 0 }
         going = d.running
-        if passed > 0 && d.running { d.run_live(passed); changed = true }
+        if passed > 0 && d.running {
+            d.run_live(passed)
+            let end = std.perf.now_ns()
+            busy += end - now
+            // Wall time spent advancing the simulation, excluding rendering and input.
+            if end - sample >= 250000000 {
+                d.sim_load = .Some(busy * 100 / (end - sample))
+                sample = end
+                busy = 0
+            }
+            changed = true
+        }
         // A message floats over the modern look for four seconds; the legacy status bar keeps it.
         if d.note != said { said = d.note.clone(); said_at = now; changed = true }
         if d.look is .Modern && !d.note.is_empty() && now - said_at > 4000000000 { d.note = ""; said = ""; changed = true }

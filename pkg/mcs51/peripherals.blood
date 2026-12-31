@@ -13,6 +13,8 @@ pub struct Uart {
     tx_left: u64 = 0
     rx_left: u64 = 0
     tx_started: u64 = 0
+    tx_phase: u64 = 0
+    rx_phase: u64 = 0
 }
 
 @derive(Copy)
@@ -33,6 +35,7 @@ priv fn frame_bits(scon: u64) -> u64 { match scon >> 6 { 0 => 8, 1 => 10, _ => 1
 pub fn Uart.start(mut u: Uart, byte: u8, scon: u64) {
     u.sending = byte
     u.tx_left = frame_bits(scon) * 32
+    u.tx_phase = 0
     u.tx_started = std.u64.MAX
 }
 
@@ -154,6 +157,23 @@ priv fn Cpu.serial(mut c: Cpu, n: u64, over1: u64, over2: u64, t2con: u64) {
     // Units per call: 32 per bit. Mode 0 sends a bit per cycle, mode 2 one per 64 or 32 clocks.
     let tx = if mode == 0 { n * 32 } else if mode == 2 { n * 6 * (1 + smod) } else if t2con & 0x10 != 0 { by_t2 } else { by_t1 }
     let rx = if mode == 0 || mode == 2 { tx } else if t2con & 0x20 != 0 { by_t2 } else { by_t1 }
+    // uVision clocks ordinary asynchronous frames from TH1, even before TL1
+    // reaches its first overflow. Keep the real timer and its flags independent.
+    if (mode == 1 || mode == 3) && c.reg(TMOD) >> 4 == 2 && c.reg(TMOD) & 3 != 3 && c.reg(TCON) & 0x40 != 0 {
+        let period = 256 - c.reg(TH1)
+        if t2con & 0x10 == 0 && c.uart.tx_left > 0 {
+            if c.uart.tx_started == std.u64.MAX { c.uart.tx_started = c.cycles - n }
+            c.uart.tx_phase += n
+            tx = c.uart.tx_phase / period * (1 + smod)
+            c.uart.tx_phase %= period
+        }
+        if t2con & 0x20 == 0 && scon & 0x10 != 0 && c.uart.inbox.len() > 0 {
+            if c.uart.rx_left == 0 { c.uart.rx_phase = 0 }
+            c.uart.rx_phase += n
+            rx = c.uart.rx_phase / period * (1 + smod)
+            c.uart.rx_phase %= period
+        }
+    }
     if c.uart.tx_left > 0 {
         // The start bit waits for a tick of the baud clock.
         if c.uart.tx_started == std.u64.MAX { if tx > 0 { c.uart.tx_started = c.cycles } }

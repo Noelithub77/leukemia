@@ -1,6 +1,7 @@
 /// `broteus`: the 8051 schematic and peripheral simulator. A thin start for `studio`, which does the work.
 Package {
     name: "broteus"
+    windows: Windows { icon: "broteus.ico" }
     caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
     deps: [
         Dep { name: "studio", allow_ffi: true, caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio] }

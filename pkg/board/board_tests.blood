@@ -174,3 +174,12 @@ test "two outputs pulling one net opposite ways are marked, a pull-up losing is 
     assert b.level(vcc).clash && b.level(vcc).high
     assert !b.level(both).clash && !b.level(both).high
 }
+
+test "mirrored quarter turn saves the pin exit and position together" {
+    let s = parse_schematic("clock: 12MHz\nparts:\n  - {id: U1, type: AT89C51, at: [3, 5], mirror: x, rotate: 90}\nnets: {}\n")?
+    let saved = parse_schematic(s.to_yaml())?
+    let part = saved.parts[0]
+    let (_, left) = part.place(0.0, 0.0)
+    let (_, right) = part.place(2.0, 0.0)
+    assert left == right + 2.0 && part.side(.Left) is .Bottom
+}

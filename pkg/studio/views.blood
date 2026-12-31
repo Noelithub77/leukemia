@@ -74,6 +74,7 @@ pub struct Bench {
     pub list: u64 = 0
     /// Parts tagged by a box drawn around them.
     pub group: Vec<u64>
+    pub clip: Option<Block> = .None
     /// The sheet's place in the last frame.
     pub room: Area
     /// The device picker: the row chosen in it, and the category, 0 for all.

@@ -82,7 +82,7 @@ priv fn tracks_for(s: Schematic) -> Tracks {
         // A pin's stem belongs to the part; its tip is claimed by the net in `claim_pins`.
         for i in 0..p.pins.len() {
             let (px, py) = p.pin_at(i)
-            let side = p.pins[i].side.turned(p.turns)
+            let side = p.side(p.pins[i].side)
             let (sx, sy): (i64, i64) = match side { .Left => (1, 0), .Right => (-1, 0), .Top => (0, 1), .Bottom => (0, -1) }
             for k in 0..3i64 {
                 let x = px + sx * k

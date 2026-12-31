@@ -124,10 +124,16 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
         .Sheet => {
             d.focus = .None
             if d.bench.placing is .Some(_) { d.place(p, x, y)?; return }
+            let f = d.bench.frame(at)
+            let net = d.wire_near((x - f.ox) / f.unit, (y - f.oy) / f.unit)
+            if (d.bench.wiring || d.bench.wire_from is .Some(_)) && net is .Some(i) && d.session.board.plan.nets[i].pins.len() > 0 {
+                let pin = d.session.board.plan.nets[i].pins[0]
+                d.click_pin(pin)?
+                return
+            }
             d.bench.wire_from = .None
             d.bench.selected = .None
-            let f = d.bench.frame(at)
-            d.bench.chosen_net = d.wire_near((x - f.ox) / f.unit, (y - f.oy) / f.unit)
+            d.bench.chosen_net = net
             d.bench.group = []
             // Dragging moves the sheet; with Shift it draws a box around parts to tag them.
             if d.bench.chosen_net is .None { d.drag = if shift && d.look is .Legacy { .Block { x, y } } else { .Sheet { x, y } } }
@@ -399,6 +405,7 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
                 'e' => if sheet { .Some(.EditPart) } else { .None }
                 'z' => if sheet { if shift { .Some(.SheetRedo) } else { .Some(.SheetUndo) } } else if shift { .Some(.Redo) } else { .Some(.Undo) }
                 'y' => if sheet { .Some(.SheetRedo) } else { .Some(.Redo) }
+                'x' if sheet => .Some(.BlockCut), 'c' if sheet => .Some(.BlockCopy), 'v' if sheet => .Some(.BlockPaste), 'a' if sheet => .Some(.SelectParts)
                 'x' => .Some(.Cut), 'c' => .Some(.Copy), 'v' => .Some(.Paste), 'a' => .Some(.SelectAll)
                 'p' => .Some(.Picture), 'r' => .Some(.Film), 'm' => .Some(.SwapLook)
                 '=' | '+' => .Some(.Bigger), '-' => .Some(.Smaller), '0' => .Some(.PlainSize)
@@ -416,6 +423,9 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
         return
     }
     if chosen is .Some(c) {
+        if c is .BlockCut | .BlockCopy | .BlockPaste | .SelectParts {
+            if d.shell.finding || d.bench.picking || !(d.dialog is .None) { return }
+        }
         d.context = .None
         // A question that is open keeps the keys of its own text.
         if !(d.dialog is .None) && c is .Cut | .Copy | .SelectAll | .Undo | .Redo { return }

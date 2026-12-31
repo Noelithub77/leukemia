@@ -56,15 +56,15 @@ From the maker's manuals. Not compared with the running program.
 
 - [x] Colours: sheet `E0E0D0`, bodies `C9C9AB`, outlines `810101`, wires `014101`, border `0000C0`.
 - [x] Menus: File, Edit, View, Tool, Design, Graph, Debug, Library, Template, System, Help.
-- [~] Mode strip: selection, component, junction, wire label, text, bus, subcircuit, terminals, pins, graph, popup, generator, probe, instruments, then the drawing tools; rotation and mirror buttons beside it. Selection, component, label, terminals and instruments work; the others are grey. Mirroring is not built.
+- [~] Mode strip: selection, component, junction, wire label, text, bus, subcircuit, terminals, pins, graph, popup, generator, probe, instruments, then the drawing tools; rotation and mirror buttons beside it. Selection, component, wire branching, label, terminals, instruments, rotation and both mirrors work. The other modes are grey. A horizontal reflection saves as `mirror: x`. A vertical reflection combines it with a half turn.
 - [x] Overview becomes a preview of the chosen part. Blue sheet edge, green visible area; a click moves the view.
 - [x] Device picker with search, categories, results and a preview. A double click adds to the device list; the picker stays open.
-- [~] Wiring straight from a pin, with corner anchors, right click to undo one, `Ctrl` for free lines, junction dots, wire labels. Wires route themselves; there are no hand-placed corners.
+- [~] Wiring straight from a pin, with corner anchors, right click to undo one, `Ctrl` for free lines, junction dots, wire labels. A pin can join an existing wire. In wire mode a branch can also start on a wire. Routes are automatic, with no hand-placed corners or free lines.
 - [x] Edit component: reference, value, program file with a browse button, clock.
-- [~] Undo and redo, block select, copy, move and delete. Dragging empty sheet moves it, as people expect today; `Shift` with a drag draws the block. Right click menu. No copy and paste of blocks.
+- [~] Undo and redo, block select, copy, move and delete. Dragging empty sheet moves it, as people expect today; `Shift` with a drag draws the block. Right click menu. Ctrl+X/C/V use a private sheet clipboard. Internal nets and rails survive paste, external signal connections do not. A block containing the processor cannot be copied because a lab has one processor.
 - [~] Keys: `P`, `G` grid (dots, lines, off), `R` redraw, `F5` centre, `F6`, `F7`, `F8` zoom, `F12` run, `Ctrl+F12` debug, `Pause`, `Shift+Pause` stop. Middle button pans. `Pause` is not reported by Blood, so `Esc` and `Shift+F12` stand in.
 - [x] Play, advance by a set time, pause, stop. Yellow pins when two outputs fight.
-- [~] Status bar: sheet, messages, coordinates; simulated time and load while running. No processor load.
+- [~] Status bar: sheet, messages, coordinates; simulated time and load while running. Two rows separate transport from sheet coordinates. The live load is the share of wall time spent advancing the simulation, sampled over at least 250 ms. It is not system CPU usage.
 
 ## Runs measured against Keil
 
@@ -74,8 +74,10 @@ On 31 December 2026 the three sample labs were built unchanged with C51 9.60.7 a
 | --- | --- | --- |
 | LED blink | 3 over 1.2 s | Same cycle, ports and final registers |
 | 16x2 LCD | 100 | Same cycle, ports and final registers; the text is out at cycle 95,134 in both |
-| Keypad and serial | 24 | Same ports and scan timing. Serial differs: the first character leaves 224 cycles (0.24 ms) later here, and each next one takes 2 cycles more |
+| Keypad and serial | 24 | Original scan intervals matched. After the serial fix, writes to SBUF at cycles 429 and 1,417, scan at 7,348 and PC 0x084F at cycle 20,528 match the Keil capture |
 
-The serial gap has a cause: the lab sets `TH1` but not `TL1`, so Timer 1 first counts from zero, and characters start on a tick of the baud clock. µVision appears to use the nominal bit time from the moment of the write.
+[chosen] For serial modes 1 and 3 with internally clocked, ungated Timer 1 in mode 2, use the nominal reload period from the frame start. The keypad program leaves TL1 at zero, which previously delayed the second write to cycle 1,641. Timer 1 itself still counts from zero, with its first overflow at cycle 256. Timer 2 and external clocks retain their own timing.
+
+The replay used the original captured binaries. The LCD sample text has since changed. The Windows builds of both apps embed their own icon so the title bar does not depend on a shortcut.
 
 Proteus has not been measured. The LCD and the board follow the HD44780 datasheet and the vendor's manuals.

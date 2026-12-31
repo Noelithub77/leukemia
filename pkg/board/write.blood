@@ -32,6 +32,7 @@ pub fn Schematic.to_yaml(s: Schematic) -> str {
     for p in s.parts {
         out.push("  - {id: ${quoted(p.id)}, type: ${type_name(p.kind)}, at: [${p.x}, ${p.y}]")
         if p.turns > 0 { out.push(", rotate: ${p.turns * 90}") }
+        if p.mirrored { out.push(", mirror: x") }
         if !p.value.is_empty() { out.push(", value: ${quoted(p.value)}") }
         if p.kind is .Terminal { out.push(", baud: ${s.baud}") }
         out.push("}\n")

@@ -111,3 +111,20 @@ test "every opcode disassembles to the length the core consumes" {
         assert known
     }
 }
+
+test "nominal serial clock does not preload timer 1 or trigger an early overflow" {
+    let c = Cpu.new(.At89c51)
+    c.put(TMOD, 0x20)
+    c.put(TH1, 0xFD)
+    c.put(TCON, 0x40)
+    c.put(SCON, 0x50)
+    c.uart.start(65, 0x50)
+    for tick in 1..961 {
+        c.cycles = tick
+        c.run_peripherals(1)
+        if tick == 255 { assert c.reg(TL1) == 255 && c.reg(TCON) == 0x40 }
+        if tick == 256 { assert c.reg(TL1) == 0xFD && c.reg(TCON) == 0xC0 }
+        if tick == 959 { assert c.uart.outbox.len() == 0 }
+    }
+    assert c.uart.outbox.len() == 1 && c.uart.outbox[0].at == 960
+}

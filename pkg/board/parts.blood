@@ -152,6 +152,7 @@ pub struct Part {
     pub y: i64
     /// Quarter turns clockwise, 0 to 3.
     pub turns: u64 = 0
+    pub mirrored: bool = false
     /// Printed under the name, such as `330` or `12MHz`.
     pub value: str = ""
     pub pins: Vec<Pin>
@@ -162,14 +163,16 @@ pub fn Part.place(p: Part, x: f64, y: f64) -> (f64, f64) {
     let (w, h) = p.kind.size()
     let cx = w.to_f64() / 2.0
     let cy = h.to_f64() / 2.0
-    let dx = x - cx
+    let dx = if p.mirrored { cx - x } else { x - cx }
     let dy = y - cy
     let (rx, ry) = match p.turns { 1 => (0.0 - dy, dx), 2 => (0.0 - dx, 0.0 - dy), 3 => (dy, 0.0 - dx), _ => (dx, dy) }
     (p.x.to_f64() + cx + rx, p.y.to_f64() + cy + ry)
 }
 
-pub fn Side.turned(s: Side, turns: u64) -> Side {
-    let r = s
+/// Reflect before rotating, so routing and drawing use the same pin directions.
+pub fn Part.side(p: Part, s: Side) -> Side {
+    let turns = p.turns
+    let r = if p.mirrored { match s { .Left => Side.Right, .Right => Side.Left, _ => s } } else { s }
     for _ in 0..turns { r = match r { .Left => .Top, .Top => .Right, .Right => .Bottom, .Bottom => .Left } }
     r
 }

@@ -66,7 +66,7 @@ pub enum Cmd {
     Indent, Unindent, Comment, Uncomment, BreakList, BreakOff, BreaksOff, Rebuild, Options
     /// In the menus of the original, but with nothing to do here. Always grey.
     Absent
-    Select, Wire, Parts, SheetUndo, SheetRedo, TurnLeft, Redraw, Grid, Centre, Frame, NetName, Devices { at: u64 }, Rotate, ZoomIn, ZoomOut, Fit
+    Select, Wire, Parts, SheetUndo, SheetRedo, MirrorX, MirrorY, BlockCut, BlockCopy, BlockPaste, SelectParts, TurnLeft, Redraw, Grid, Centre, Frame, NetName, Devices { at: u64 }, Rotate, ZoomIn, ZoomOut, Fit
     Legacy, Modern, SwapLook, GotIt, Dark, Themes, Theme { at: u64 }
     Bigger, Smaller, PlainSize
     Find, FindPart, FindLab, CodeSide, InfoSide, Info { tab: u64 }, RunOrPause, EditPart, ShowIde, ShowSheet, ShowSplit

@@ -113,9 +113,14 @@ priv fn Schematic.read_part(mut s: Schematic, d: yaml.Doc, p: yaml.NodeId) fails
     }
     let turn = text_of(d, p, "rotate")
     let turns: u64 = if turn.is_empty() || turn == "0" { 0 } else if turn == "90" { 1 } else if turn == "180" { 2 } else if turn == "270" { 3 } else { fail BadLab { message: "`$id`: rotate must be 0, 90, 180 or 270" } }
+    let mirrored = match text_of(d, p, "mirror") {
+        "" => false
+        "x" => true
+        _ => fail BadLab { message: "`$id`: mirror must be x" }
+    }
     let value = text_of(d, p, "value")
     if kind is .Terminal && !text_of(d, p, "baud").is_empty() { s.baud = std.num.parse_u64(text_of(d, p, "baud")) ?? 9600 }
-    s.parts.push(Part { id: move id, kind, x: xy[0], y: xy[1], turns, value: move value, pins: kind.pins() })
+    s.parts.push(Part { id: move id, kind, x: xy[0], y: xy[1], turns, mirrored, value: move value, pins: kind.pins() })
 }
 
 priv fn Schematic.read_net(mut s: Schematic, d: yaml.Doc, name: str, v: yaml.NodeId) fails { BadLab } {

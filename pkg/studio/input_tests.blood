@@ -392,3 +392,21 @@ test "Alt+S and Alt+D reach the sidebars in each form the systems send, and plai
     assert asked(.Text { text: "d" }, true) == .Some(.InfoSide) && asked(.Text { text: "∂" }, true) == .Some(.InfoSide)
     assert asked(.Text { text: "s" }, false) is .None
 }
+
+test "pasting an LED keeps its rail without shorting the new anode to the old signal" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        d.look = .Legacy
+        d.bench.selected = .Some(2)
+        let copied = click(mut d, .Do(.BlockCopy))
+        let pasted = click(mut d, .Do(.BlockPaste))
+        let s = d.session.board.plan.clone()
+        let undone = click(mut d, .Do(.SheetUndo))
+        let count = d.session.board.plan.parts.len()
+        d.close()
+        assert copied && pasted && s.parts.len() == 4
+        assert s.net_of(2, "K") is .Some(n) && s.net_of(3, "K") == .Some(n)
+        assert s.net_of(3, "A") is .None
+        assert undone && count == 3
+    }
+}

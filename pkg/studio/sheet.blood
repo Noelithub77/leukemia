@@ -42,10 +42,10 @@ pub fn Bench.frame(b: Bench, room: Area) -> Frame {
 }
 
 /// Draws a part in its own coordinates, turned as placed.
-priv struct Pen { part: u64, turns: u64, x: f64, y: f64, w: f64, h: f64, f: Frame, ink: Ink }
+priv struct Pen { part: u64, turns: u64, mirrored: bool, x: f64, y: f64, w: f64, h: f64, f: Frame, ink: Ink }
 
 priv fn Pen.at(q: Pen, x: f64, y: f64) -> (f64, f64) {
-    let dx = x - q.w / 2.0
+    let dx = if q.mirrored { q.w / 2.0 - x } else { x - q.w / 2.0 }
     let dy = y - q.h / 2.0
     let (rx, ry) = match q.turns { 1 => (0.0 - dy, dx), 2 => (0.0 - dx, 0.0 - dy), 3 => (dy, 0.0 - dx), _ => (dx, dy) }
     (q.f.x(q.x + q.w / 2.0 + rx), q.f.y(q.y + q.h / 2.0 + ry))
@@ -148,7 +148,7 @@ priv fn draw_tag(mut p: Paper, s: board.Schematic, r: board.PinRef, net: u64, f:
     let x = f.x(px.to_f64())
     let y = f.y(py.to_f64())
     let u = f.unit
-    let side = part.pins[r.pin].side.turned(part.turns)
+    let side = part.side(part.pins[r.pin].side)
     let (dx, dy): (f64, f64) = match side { .Left => (-1.0, 0.0), .Right => (1.0, 0.0), .Top => (0.0, -1.0), .Bottom => (0.0, 1.0) }
     let thick = std.num.max(0.12 * u, 1.0)
     match s.nets[net].rail {
@@ -217,7 +217,7 @@ pub fn draw_preview(mut p: Paper, a: Area, kind: board.Kind, turns: u64) {
 priv fn draw_part(b: board.Board, live: bool, chosen: bool, mut p: Paper, i: u64, f: Frame, ink: Ink) {
     let part = b.plan.parts[i]
     let (w, h) = part.kind.size()
-    let q = Pen { part: i, turns: part.turns, x: part.x.to_f64(), y: part.y.to_f64(), w: w.to_f64(), h: h.to_f64(), f, ink }
+    let q = Pen { part: i, turns: part.turns, mirrored: part.mirrored, x: part.x.to_f64(), y: part.y.to_f64(), w: w.to_f64(), h: h.to_f64(), f, ink }
     let u = f.unit
     let body = q.area(0.0, 0.0, q.w, q.h)
     let pen = if chosen { Ink { outline: ink.chosen, ..ink } } else { ink }
@@ -284,7 +284,7 @@ priv fn draw_pins(b: board.Board, live: bool, mut p: Paper, q: Pen, i: u64) {
         let (ix, iy) = part.pin_at(k)
         let x = q.f.x(ix.to_f64())
         let y = q.f.y(iy.to_f64())
-        let side = pin.side.turned(part.turns)
+        let side = part.side(pin.side)
         let (dx, dy): (f64, f64) = match side { .Left => (1.0, 0.0), .Right => (-1.0, 0.0), .Top => (0.0, 1.0), .Bottom => (0.0, -1.0) }
         let deep = match pin.side { .Left => 0.0 - pin.x.to_f64(), .Right => pin.x.to_f64() - q.w, .Top => 0.0 - pin.y.to_f64(), .Bottom => pin.y.to_f64() - q.h }
         if !(part.kind is .Power | .Ground) { p.line(x, y, x + dx * deep * u, y + dy * deep * u, ink.outline, std.num.max(0.12 * u, 1.0)) }

@@ -5,12 +5,15 @@ namespace studio
 priv const PALE: u32 = 0xD6E4F2
 priv const EDGE: u32 = 0x8098B0
 
-priv const SHEET_TOOLS: [(str, Option<Cmd>, str); 30] = [
+priv const VIEW_TOOLS: [(str, Option<Cmd>, str); 11] = [
     ("new", .Some(.New), "New Project (Ctrl+N)"), ("open", .Some(.Open), "Open Project (Ctrl+O)"), ("save", .Some(.Save), "Save Project (Ctrl+S)"), ("", .None, "")
     ("redraw", .Some(.Redraw), "Redraw (R)"), ("grid", .Some(.Grid), "Toggle Grid (G)"), ("origin", .Some(.Absent), "Origin"), ("centre", .Some(.Centre), "Center At Cursor (F5)")
-    ("zoom-in", .Some(.ZoomIn), "Zoom In (F6)"), ("zoom-out", .Some(.ZoomOut), "Zoom Out (F7)"), ("fit", .Some(.Fit), "Zoom To View Entire Sheet (F8)"), ("", .None, "")
+    ("zoom-in", .Some(.ZoomIn), "Zoom In (F6)"), ("zoom-out", .Some(.ZoomOut), "Zoom Out (F7)"), ("fit", .Some(.Fit), "Zoom To View Entire Sheet (F8)")
+]
+
+priv const SHEET_TOOLS: [(str, Option<Cmd>, str); 18] = [
     ("undo", .Some(.SheetUndo), "Undo (Ctrl+Z)"), ("redo", .Some(.SheetRedo), "Redo (Ctrl+Y)"), ("", .None, "")
-    ("cut", .Some(.Absent), "Cut To Clipboard"), ("copy", .Some(.Absent), "Copy To Clipboard"), ("paste", .Some(.Absent), "Paste From Clipboard"), ("", .None, "")
+    ("cut", .Some(.BlockCut), "Cut To Clipboard"), ("copy", .Some(.BlockCopy), "Copy To Clipboard"), ("paste", .Some(.BlockPaste), "Paste From Clipboard"), ("", .None, "")
     ("rotate", .Some(.Rotate), "Rotate"), ("delete", .Some(.Delete), "Block Delete (Del)"), ("part", .Some(.Parts), "Pick Parts (P)"), ("", .None, "")
     ("wire", .Some(.Wire), "Wire Autorouter (W)"), ("", .None, "")
     ("build", .Some(.Build), "Build Project (Ctrl+B)"), ("", .None, "")
@@ -18,13 +21,12 @@ priv const SHEET_TOOLS: [(str, Option<Cmd>, str); 30] = [
 ]
 
 /// The strip of modes, top to bottom. An empty name leaves a gap.
-priv const MODES: [(str, Cmd, str); 26] = [
-    ("select", .Select, "Selection Mode"), ("part", .Devices { at: 0 }, "Component Mode"), ("dot", .Absent, "Junction Dot Mode"), ("label", .NetName, "Wire Label Mode"), ("script", .Absent, "Text Script Mode"), ("bus", .Absent, "Buses Mode"), ("block", .Absent, "Subcircuit Mode"), ("", .Absent, "")
+priv const MODES: [(str, Cmd, str); 25] = [
+    ("select", .Select, "Selection Mode"), ("part", .Devices { at: 0 }, "Component Mode"), ("dot", .Wire, "Start a branch on an existing wire"), ("label", .NetName, "Wire Label Mode"), ("script", .Absent, "Text Script Mode"), ("bus", .Absent, "Buses Mode"), ("block", .Absent, "Subcircuit Mode"), ("", .Absent, "")
     ("terminal", .Devices { at: 1 }, "Terminals Mode"), ("pin", .Absent, "Device Pins Mode"), ("graph", .Absent, "Graph Mode"), ("popup", .Absent, "Active Popup Mode"), ("generator", .Absent, "Generator Mode"), ("probe", .Absent, "Probe Mode"), ("meter", .Devices { at: 2 }, "Virtual Instruments Mode"), ("", .Absent, "")
     ("line", .Absent, "2D Graphics Line Mode"), ("box", .Absent, "2D Graphics Box Mode"), ("circle", .Absent, "2D Graphics Circle Mode"), ("arc", .Absent, "2D Graphics Arc Mode"), ("path", .Absent, "2D Graphics Closed Path Mode"), ("text", .Absent, "2D Graphics Text Mode"), ("symbol", .Absent, "2D Graphics Symbols Mode"), ("marker", .Absent, "2D Graphics Markers Mode"), ("", .Absent, "")
-    ("rotate", .Rotate, "Rotate Clockwise")
 ]
-priv const TURNS: [(str, Cmd, str); 3] = [("left-turn", .TurnLeft, "Rotate Anti-Clockwise"), ("flip-x", .Absent, "X-Mirror"), ("flip-y", .Absent, "Y-Mirror")]
+priv const TURNS: [(str, Cmd, str); 4] = [("rotate", .Rotate, "Rotate Clockwise"), ("left-turn", .TurnLeft, "Rotate Anti-Clockwise"), ("flip-x", .MirrorX, "X-Mirror"), ("flip-y", .MirrorY, "Y-Mirror")]
 
 /// Part types in the list now: used or picked devices, or the terminals and instruments there are.
 pub fn Desk.devices(d: Desk) -> Vec<u64> {
@@ -49,6 +51,10 @@ pub fn legacy_bench(d: Desk, mut p: Paper, room: Area, framed: bool) {
     let menu_at = area(room.x, y, room.w, 23.0)
     menu_row(d, mut p, menu_at, .Schematic, framed)
     y += 23.0
+    let top = p.clip_to(area(room.x, y, room.w, 28.0))
+    let _ = tool_row(d, mut p, area(room.x, y, room.w, 28.0), VIEW_TOOLS)
+    p.unclip(top)
+    y += 28.0
     let old = p.clip_to(area(room.x, y, room.w, 28.0))
     let _ = tool_row(d, mut p, area(room.x, y, room.w, 28.0), SHEET_TOOLS)
     p.unclip(old)
@@ -68,7 +74,7 @@ pub fn legacy_bench(d: Desk, mut p: Paper, room: Area, framed: bool) {
         x += w + 3.0
     }
     y += 24.0
-    let bar = area(room.x, room.bottom() - 28.0, room.w, 28.0)
+    let bar = area(room.x, room.bottom() - 50.0, room.w, 28.0)
     let strip = draw_modes(d, mut p, area(room.x, y + 2.0, 24.0, bar.y - y - 4.0))
     let side = area(room.x + strip + 1.0, y + 2.0, std.num.min(170.0, room.w * 0.22), bar.y - y - 4.0)
     let sheet = area(side.right() + 4.0, y + 2.0, room.right() - side.right() - 5.0, bar.y - y - 4.0)
@@ -85,29 +91,38 @@ pub fn legacy_bench(d: Desk, mut p: Paper, room: Area, framed: bool) {
 /// Draws the modes in one column, or two when the window is too low. Returns the strip's width.
 priv fn draw_modes(d: Desk, mut p: Paper, a: Area) -> f64 {
     let all = [(m.0.clone(), m.1, m.2.clone()) for m in MODES]
-    for m in TURNS { all.push((m.0.clone(), m.1, m.2.clone())) }
+
     let step: f64 = 22.0
     let need = all.len().to_f64() * step - 3.0 * 15.0
     let columns: u64 = if need > a.h { 2 } else { 1 }
     let x = a.x + 1.0
     let y = a.y
     let k: u64 = 0
+    for m in TURNS { all.push((m.0.clone(), m.1, m.2.clone())) }
+    let turning = false
     for m in all {
+        if m.1 is .Rotate {
+            turning = true
+            x += columns.to_f64() * 23.0
+            y = a.y
+            k = 0
+        }
+        let across = if turning { 1 } else { columns }
         if m.0.is_empty() {
-            if k % columns != 0 { y += step }
+            if k % across != 0 { y += step }
             k = 0
             y += 7.0
             continue
         }
-        let c = area(x + (k % columns).to_f64() * 23.0, y, 22.0, 21.0)
+        let c = area(x + (k % across).to_f64() * 23.0, y, 22.0, 21.0)
         let live = d.can(m.1)
         if d.on(m.1) { p.box(c, 0xFFFFFF); p.frame(c, PICK) } else if live && c.holds(d.pointer_x, d.pointer_y) { p.box(c, 0xEAF3FC); p.frame(c, 0x90C0F0) }
         p.picture(m.0, c.x + 3.0, c.y + 2.5, live)
         p.hit(c, if live { .Do(m.1) } else { .Nothing }, m.2)
         k += 1
-        if k % columns == 0 { y += step }
+        if k % across == 0 { y += step }
     }
-    columns.to_f64() * 23.0 + 2.0
+    (columns + 1).to_f64() * 23.0 + 2.0
 }
 
 /// How the whole sheet fits in the overview.
@@ -218,14 +233,18 @@ priv fn draw_player(d: Desk, mut p: Paper, a: Area, sheet: Area) {
     p.text(mx + 19.0, m, if n == 0 { "No Messages" } else { "$n Message(s)" }, INK, .Sans, UI)
     p.hit(area(mx, a.y, 110.0, a.h), .Do(.Messages), "Simulation messages")
     p.box(area(a.x + 256.0, a.y + 4.0, 1.0, a.h - 8.0), 0x9CB6D1)
+    let status = area(a.x, a.bottom(), a.w, 22.0)
+    p.box(status, 0xEAF3FC)
+    p.box(area(status.x, status.y, status.w, 1.0), 0x9CB6D1)
     let where_ = a.right() - 170.0
-    let tail = if a.w > 760.0 { where_ - 90.0 } else { a.right() }
+    let tail = a.x
     let state = if !d.note.is_empty() { d.note.clone() } else if !d.session.program.ok { "No program. Press Ctrl+B to build." } else if !begun { "Ready" } else { "${if d.running { "ANIMATING" } else { "PAUSED" }}: ${clock_time(d.session.board)}" }
-    p.text(a.x + 264.0, m, fit(state, .Sans, UI, std.num.max(tail - a.x - 270.0, 40.0)), if begun { 0x006000 } else { INK }, .Sans, UI)
-    if a.w <= 760.0 { return }
-    p.box(area(tail, a.y + 4.0, 1.0, a.h - 8.0), 0x9CB6D1)
+    if d.running && d.sim_load is .Some(load) { state = "$state  (simulation load $load%)" }
+    p.text(a.x + 264.0, m, fit(state, .Sans, UI, std.num.max(a.w - 270.0, 40.0)), if begun { 0x006000 } else { INK }, .Sans, UI)
+    m = status.y + 11.0
+    if a.w <= 270.0 { return }
     p.text(tail + 8.0, m, "Root sheet 1", INK, .Sans, UI)
-    p.box(area(where_, a.y + 4.0, 1.0, a.h - 8.0), 0x9CB6D1)
+    p.box(area(where_, status.y + 4.0, 1.0, status.h - 8.0), 0x9CB6D1)
     if sheet.holds(d.pointer_x, d.pointer_y) {
         let f = d.bench.frame(sheet)
         p.text(where_ + 8.0, m, thou((d.pointer_x - f.ox) / f.unit), INK, .Sans, UI)

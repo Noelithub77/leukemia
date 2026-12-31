@@ -124,6 +124,7 @@ pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool, board: bool) -> O
             match c {
                 'k' => .Some(.Find), 'b' => .Some(.CodeSide), 'i' => .Some(.InfoSide)
                 '1' => .Some(.Info { tab: 0 }), '2' => .Some(.Info { tab: 1 }), '3' => .Some(.Info { tab: 2 }), '4' => .Some(.Info { tab: 3 })
+                'x' | 'c' | 'v' | 'a' if board => shortcut(.Schematic, key, shift, ctrl)
                 'z' | 'y' if board => if shift || c == 'y' { .Some(.SheetRedo) } else { .Some(.SheetUndo) }
                 _ => shortcut(.Ide, key, shift, ctrl)
             }

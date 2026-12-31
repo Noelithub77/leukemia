@@ -1,6 +1,7 @@
 /// `beil`: the 8051 IDE and debugger. A thin start for `studio`, which does the work.
 Package {
     name: "beil"
+    windows: Windows { icon: "beil.ico" }
     caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
     deps: [
         Dep { name: "studio", allow_ffi: true, caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio] }

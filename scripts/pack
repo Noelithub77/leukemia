@@ -41,6 +41,6 @@ END
     ;;
 *)
     mkdir $to/bin
-    cp build/beil.exe build/broteus.exe assets/app/beil.ico assets/app/broteus.ico $to/bin/
+    cp build/beil.exe build/broteus.exe apps/beil/beil.ico apps/broteus/broteus.ico $to/bin/
     ;;
 esac
