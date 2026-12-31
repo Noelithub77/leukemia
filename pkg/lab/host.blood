@@ -1,11 +1,18 @@
 /// Where this computer keeps things: the programs' own folders, and the tools they call.
 namespace lab
 
-priv fn home() -> str needs { std.sys.Env } { (std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? "").clone() }
+/// The path with forward slashes: Blood's path functions need them, and Windows takes them too.
+pub fn slashes(path: str) -> str {
+    if !(std.os.target() is .Windows) { return path.clone() }
+    let p = path.replace("\\", "/")
+    if p.starts_with("//?/") { p[4..p.len()].clone() } else { p }
+}
+
+priv fn home() -> str needs { std.sys.Env } { slashes(std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? "") }
 
 /// The folder for installed labs and templates.
 pub fn data_home() -> str needs { std.sys.Env } {
-    if std.os.target() is .Windows { return (std.sys.Env.var("LOCALAPPDATA") ?? home()).clone() }
+    if std.os.target() is .Windows { return slashes(std.sys.Env.var("LOCALAPPDATA") ?? home()) }
     (std.sys.Env.var("XDG_DATA_HOME") ?? std.path.join(home(), ".local/share")).clone()
 }
 
@@ -20,7 +27,7 @@ pub fn state_home() -> str needs { std.sys.Env } {
 pub fn tool(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
     let folders: Vec<str> = match std.os.target() {
         .MacOs => ["/opt/homebrew/bin", "/usr/local/bin"]
-        .Windows => ["C:/Program Files/SDCC/bin", "C:/Program Files (x86)/SDCC/bin", "${std.sys.Env.var("LOCALAPPDATA") ?? ""}/Microsoft/WinGet/Links"]
+        .Windows => ["C:/Program Files/SDCC/bin", "C:/Program Files (x86)/SDCC/bin", "${data_home()}/Microsoft/WinGet/Links"]
         // Fedora keeps the assembler out of the path.
         _ => if name.starts_with("sd") { ["/usr/libexec/sdcc"] } else { [] }
     }
@@ -29,4 +36,26 @@ pub fn tool(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
         for e in entries { if e.name == name || e.name == "$name.exe" { return "$f/${e.name}" } }
     }
     name.clone()
+}
+
+/// SDCC 4.5 and 4.6 for Windows ship their preprocessor as `cc1`, which Windows will not start
+/// without `.exe`. A copy with the right name, in a folder of our own, is found through this
+/// environment. `None` where nothing needs mending.
+pub fn compiler_env() -> Option<Vec<str>> needs { std.sys.Env, std.sys.Fs } {
+    if !(std.os.target() is .Windows) { return .None }
+    let own = std.path.join(data_home(), "leukemia/sdcc")
+    let ours = std.path.join(own, "cc1.exe")
+    let folders: Vec<str> = [slashes(std.path.parent(tool("sdcc")) ?? "")]
+    for f in (std.sys.Env.var("PATH") ?? "").split(";") { folders.push(slashes(f)) }
+    for f in folders {
+        if f.is_empty() { continue }
+        let from = std.path.join(f, "cc1")
+        // Copied each time, so an updated SDCC never meets an older preprocessor.
+        std.sys.Fs.make_dir_all(own) catch { std.sys.IoError { .. } => { continue } }
+        let _ = std.sys.Fs.copy_file(from, ours) catch { std.sys.IoError { .. } => { continue } }
+        let out: Vec<str> = ["COMPILER_PATH=$own"]
+        for k in ["PATH", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"] { if std.sys.Env.var(k) is .Some(v) { out.push("$k=$v") } }
+        return .Some(out)
+    }
+    .None
 }

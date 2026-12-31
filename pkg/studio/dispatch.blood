@@ -42,7 +42,7 @@ priv fn Desk.time(d: Desk, text: str) -> u64 fails { lab.Trouble } {
 
 /// Where a capture goes: the path given, or a numbered file in the lab's `out` folder.
 priv fn Desk.target(mut d: Desk, c: Call, name: str) -> str needs { std.sys.Fs } fails { lab.Trouble } {
-    let path = c.text("path")
+    let path = lab.slashes(c.text("path"))
     if path.is_empty() { path = std.path.join(std.path.join(d.session.dir, "out"), name) }
     let dir = std.path.parent(path) ?? ""
     if !dir.is_empty() { std.sys.Fs.make_dir_all(dir) catch { e => fail lab.io_trouble(dir, e) } }

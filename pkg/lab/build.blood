@@ -25,11 +25,12 @@ pub struct Program {
     /// Line starts, by rising address.
     pub lines: Vec<LineAt>
     pub symbols: Vec<mcs51.Name>
+    pub variables: Vec<Variable>
     pub hex_path: str = ""
     pub tool: str = ""
 }
 
-pub fn Program.empty() -> Program { Program { image: mcs51.Image.blank(), diagnostics: [], lines: [], symbols: [] } }
+pub fn Program.empty() -> Program { Program { image: mcs51.Image.blank(), diagnostics: [], lines: [], symbols: [], variables: [] } }
 
 pub fn Program.count(p: Program, severity: str) -> u64 {
     let n: u64 = 0
@@ -113,10 +114,19 @@ pub fn parse_cdb(text: str, file: str, mut p: Program) {
             functions.push(f[0].clone())
         }
     }
+    // Each variable is described on one line and given its address on another.
+    let named: Vec<(str, Variable)> = []
+    for l in text.lines() {
+        if !l.starts_with("S:") { continue }
+        let t = l[2..l.len()].clone()
+        let .Some(v) = parse_variable(t) else { continue }
+        named.push((t[0..t.find("(") ?? 0].clone(), v))
+    }
     for l in text.lines() {
         if !l.starts_with("L:") { continue }
         let parts = l.split(":")
         let at = number("0x${parts[parts.len() - 1]}") ?? 0
+        for i in 0..named.len() { if parts.len() == 3 && named[i].0 == parts[1] { named[i].1.at = at } }
         let f = l[2..l.len()].clone().split("$")
         if f.len() < 3 { continue }
         if (f[0] == "C" || f[0] == "A") && f[1] == file {
@@ -128,6 +138,7 @@ pub fn parse_cdb(text: str, file: str, mut p: Program) {
             if is_function { p.symbols.push(mcs51.Name { at, name: f[1].clone() }) }
         }
     }
+    p.variables = [n.1.clone() for n in named]
     p.lines.sort_by { a, b => if a.at == b.at { a.line.cmp(b.line) } else { a.at.cmp(b.at) } }
 }
 
@@ -173,6 +184,7 @@ priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { 
     let cmd = std.sys.command(tool(program))
     for a in args { std.sys.arg(mut cmd, a) }
     std.sys.in_dir(mut cmd, cwd)
+    if program == "sdcc" { cmd.env = compiler_env() }
     std.sys.timeout(mut cmd, 60000000000)
     let result = try { let o = std.sys.Process.run(cmd)?; (true, "${o.stdout}\n${o.stderr}") } catch {
         std.sys.Nonzero { output } => (false, "${output.stdout}\n${output.stderr}")
@@ -190,7 +202,7 @@ priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { 
 pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
     let work = std.r#test.TempDir.with_prefix("leukemia") catch { e => fail io_trouble("the temporary folder", e) }
     defer std.r#test.TempDir.close_quiet(move work)
-    let p = compile(path, work.path(), model)?
+    let p = compile(slashes(path), slashes(work.path()), model)?
     let made = p.ok && p.hex_path != path
     if made {
         std.sys.Fs.make_dir_all(out) catch { e => fail io_trouble(out, e) }
@@ -216,7 +228,7 @@ priv fn compile(path: str, out: str, model: mcs51.Model) -> Program needs { std.
         let copy = "// Generated from ${p.file}. Edit that file instead.\n#line 1 \"${p.file}\"\n${if is_keil(source) { from_keil(source) } else { source.clone() }}"
         write_file(std.path.join(out, "$name.c"), copy)?
         write_file(std.path.join(out, "intrins.h"), INTRINS)?
-        let from = std.path.parent(std.path.resolve(path) ?? path.clone()) ?? "."
+        let from = std.path.parent(slashes(std.path.resolve(path) ?? path.clone())) ?? "."
         let args: Vec<str> = ["-mmcs51", "--debug", "--iram-size", "${model.ram()}", "--code-size", "$flash", "-I.", "-I$from", "$name.c", "-o", "$name.ihx"]
         // `char code *` is ordinary Keil C; SDCC wants `const` as well.
         if is_keil(source) { args.push("--disable-warning"); args.push("357") }

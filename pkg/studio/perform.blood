@@ -21,7 +21,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .New => { d.dialog = .New; d.path = free_folder(); d.focus = .Path; d.found = templates(); d.titles = [lab_title(std.path.join(templates_home(), n)) for n in d.found]; d.start = 0 }
         .Open if d.look is .Modern => d.perform(.FindLab)?
         .Open => { d.dialog = .Open; d.path = ""; d.focus = .Path; d.found = find_labs() }
-        .Close => { d.dialog = .None; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
+        .Close => { d.dialog = .None; d.note = ""; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
         .Save => d.save()?
         .About => { d.dialog = .About }
         .Quit => { d.quit = true }
@@ -31,7 +31,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .Copy => { d.copied = .Some(d.ide.editor.selected()) }
         .Paste => { d.wants_paste = true }
         .SelectAll => { d.ide.editor.go(Spot { line: 0, col: 0 }, false); let n = d.ide.editor.lines.len(); d.ide.editor.go(Spot { line: n, col: 100000 }, true) }
-        .Build | .Translate => {
+        .Build | .Translate | .Rebuild => {
             if d.ide.editor.dirty { d.save()? }
             d.running = false
             let before = d.ide.debugging
@@ -40,14 +40,15 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
             // The legacy look keeps its build output in view; debugging starts on request.
             if d.look is .Legacy && !before && p.ok { d.ide.debugging = false; d.ide.left = 0 }
             d.note = if p.ok { "Built ${p.file}: ${p.image.used} bytes" } else { "Build failed: ${p.count("error")} error(s)" }
-            if !p.ok { d.ide.debugging = false; if p.diagnostics.len() > 0 && p.diagnostics[0].line > 0 { let l = p.diagnostics[0].line - 1; d.ide.editor.go(Spot { line: l, col: 0 }, false); let rows = d.ide.rows; d.ide.editor.show(rows) } }
+            d.ide.issue = .None
+            if !p.ok { d.ide.debugging = false; d.show_issue(0) }
         }
         .Debug => { d.ide.debugging = !d.ide.debugging; d.running = false; d.ide.left = if d.ide.debugging { 1 } else { 0 }; d.follow() }
         .Reset => { d.session.reset(); d.running = false; d.follow() }
         .Run => { if !d.enter()? { return }; d.running = true; d.session.before = lab.registers(d.session.board.cpu) }
         .Stop => { d.running = false; d.follow() }
-        .Into => { if d.enter()? { let _ = d.step("into")?; d.follow() } }
-        .Over => { if d.enter()? { let _ = d.step("over")?; d.follow() } }
+        .Into => { let kind = d.step_kind("into"); if d.enter()? { let _ = d.step(kind)?; d.follow() } }
+        .Over => { let kind = d.step_kind("over"); if d.enter()? { let _ = d.step(kind)?; d.follow() } }
         .Out => { if d.enter()? { let _ = d.step("out")?; d.follow() } }
         .ToCursor => {
             let line = d.ide.editor.at.line + 1
@@ -56,35 +57,92 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
             let _ = d.advance(.Address { at: b.at, sp: 255 }, d.session.board.cycles_in(10.0))?
             d.follow()
         }
+        .Frame => { if d.enter()? { let _ = d.advance(.Time, d.session.board.cycles_in(0.05))?; d.follow() } }
         .ShowNow => d.follow()
-        .Break => { let b = d.session.locate("${d.ide.editor.at.line + 1}")?; let _ = d.session.toggle_break(b) }
-        .ClearBreaks => d.session.set_breaks([])
+        .Break => { let line = d.ide.editor.at.line + 1; d.toggle_line(line)? }
+        .ClearBreaks => { d.session.set_breaks([]); d.ide.off = [] }
+        .BreakOff => {
+            let line = d.ide.editor.at.line + 1
+            for i in 0..d.session.breaks.len() + d.ide.off.len() { if d.break_at(i).line == line { d.flip_break(i); return } }
+            fail lab.Trouble { message: "There is no breakpoint on this line" }
+        }
+        .BreaksOff => { while d.session.breaks.len() > 0 { d.flip_break(0) } }
+        .BreakList => { d.dialog = .Breaks; d.path = ""; d.focus = .Path }
+        .Seek | .Swap => {
+            let picked = d.ide.editor.selected()
+            d.path = if picked.is_empty() || picked.contains("\n") { d.ide.sought.clone() } else { picked }
+            d.second = ""
+            d.dialog = .Seek { swap: c is .Swap }
+            d.focus = .Path
+        }
+        .SeekNext | .SeekBack => { let text = d.ide.sought.clone(); d.look_for(text, c is .SeekBack) }
+        .SwapOne => { let (a, b) = (d.path.clone(), d.second.clone()); d.ide.sought = a.clone(); if !d.ide.editor.replace(a, b) { d.note = "Cannot find the string '$a'" }; let rows = d.ide.rows; d.ide.editor.show(rows) }
+        .SwapAll => { let (a, b) = (d.path.clone(), d.second.clone()); d.ide.sought = a.clone(); d.note = "${d.ide.editor.replace_all(a, b)} occurrence(s) replaced" }
+        .GoLine => { d.dialog = .GoLine; d.path = ""; d.focus = .Path }
+        .Mark => d.ide.editor.toggle_mark()
+        .NextMark | .LastMark => { d.ide.editor.next_mark(c is .LastMark); let rows = d.ide.rows; d.ide.editor.show(rows) }
+        .ClearMarks => { d.ide.editor.marks = [] }
+        .NextIssue | .LastIssue => {
+            let n = d.session.program.diagnostics.len()
+            if n == 0 { return }
+            let at = if d.ide.issue is .Some(i) { (i + (if c is .NextIssue { 1 } else { n - 1 })) % n } else { 0 }
+            d.show_issue(at)
+        }
+        .Indent => d.ide.editor.indent()
+        .Unindent => d.ide.editor.unindent()
+        .Comment => { let asm = d.in_asm(); d.ide.editor.comment(asm) }
+        .Uncomment => { let asm = d.in_asm(); d.ide.editor.uncomment(asm) }
+        .Options => {
+            let .Some(k) = d.chip() else { return }
+            d.start = if d.session.board.cpu.model is .At89s52 { 1 } else { 0 }
+            let _ = k
+            d.path = board.clock_text(d.session.board.plan.clock_hz)
+            d.ide.page = 1
+            d.dialog = .Options
+            d.focus = .Path
+        }
+        .Absent => {}
         .PaneCommand => { d.ide.command_open = !d.ide.command_open }
         .PaneDisasm => { d.ide.disasm_open = !d.ide.disasm_open }
-        .PaneSerial => { d.ide.dock = if d.ide.dock == 2 { 0 } else { 2 }; d.focus = .Terminal }
-        .PaneRegs => { d.ide.left = 1 - std.num.min(d.ide.left, 1) }
-        .Port0 => d.ide.show_port(0)
-        .Port1 => d.ide.show_port(1)
-        .Port2 => d.ide.show_port(2)
-        .Port3 => d.ide.show_port(3)
-        .Select => { d.bench.wiring = false; d.bench.wire_from = .None; d.bench.placing = .None; d.bench.selected = .None; d.bench.chosen_net = .None }
+        .PaneStack => { d.ide.dock = 0 }
+        .PaneMemory => { d.ide.dock = 1 }
+        .PaneSerial => { d.ide.dock = 2; d.focus = .Terminal }
+        .PaneWatch => { d.ide.dock = 3 }
+        .PaneRegs => { let on = d.on(.PaneRegs); d.ide.side_open = !on; d.ide.left = 1 }
+        .PaneProject => { let on = d.on(.PaneProject); d.ide.side_open = !on; d.ide.left = 0 }
+        .PaneOutput => { d.ide.output_open = !d.ide.output_open }
+        .StatusBar => { d.ide.status_open = !d.ide.status_open }
+        .Port0 | .Port1 | .Port2 | .Port3 | .Interrupts | .SerialPort | .Timer0 | .Timer1 => d.ide.show_tool(c)
+        .Devices { at } => { d.perform(.Select)?; d.bench.list = at }
+        .Redraw => {}
+        .Grid => { d.bench.grid = (d.bench.grid + 1) % 3 }
+        .Centre => {
+            let r = d.bench.room
+            d.bench.pan_x += r.x + r.w / 2.0 - d.bench.mouse_x
+            d.bench.pan_y += r.y + r.h / 2.0 - d.bench.mouse_y
+        }
+        .SheetUndo => { let .Some(old) = (try d.past.pop()).ok() else { return }; d.future.push(d.session.board.plan.clone()); d.swap_plan(move old)? }
+        .SheetRedo => { let .Some(old) = (try d.future.pop()).ok() else { return }; d.past.push(d.session.board.plan.clone()); d.swap_plan(move old)? }
+        .NetName => { if d.bench.chosen_net is .Some(n) { d.path = d.session.board.plan.nets[n].name.clone(); d.dialog = .Net { at: n }; d.focus = .Path } }
+        .Select => { d.bench.list = 0; d.bench.group = []; d.bench.wiring = false; d.bench.wire_from = .None; d.bench.placing = .None; d.bench.selected = .None; d.bench.chosen_net = .None }
         .Wire => { d.bench.wiring = !d.bench.wiring; d.bench.wire_from = .None }
         .Parts if d.look is .Modern => d.perform(.FindPart)?
-        .Parts => { d.bench.picking = !d.bench.picking }
+        .Parts => { d.bench.picking = !d.bench.picking; d.path = ""; d.bench.result = 0; d.bench.kind = 0; d.focus = if d.bench.picking { .Path } else { .None } }
         .Messages => { d.bench.messages = !d.bench.messages }
-        .Rotate => {
-            if d.bench.selected is .Some(i) {
-                let plan = d.session.board.plan.clone()
-                plan.parts[i].turns = (plan.parts[i].turns + 1) % 4
-                d.apply(move plan)?
-            }
-        }
+        .Rotate => d.rotate(1)
+        .TurnLeft => d.rotate(3)
         .Delete => {
             let plan = d.session.board.plan.clone()
-            if d.bench.selected is .Some(i) { plan.remove_part(i) }
+            let gone = d.moving()
+            if gone.len() > 0 {
+                // From the last one down, so the earlier places stay right.
+                gone.sort()
+                for k in 0..gone.len() { plan.remove_part(gone[gone.len() - 1 - k]) }
+            }
             else if d.bench.chosen_net is .Some(n) { let _ = plan.nets.remove(n) ?? board.Net { name: "", pins: [] } }
             d.apply(move plan)?
             d.bench.selected = .None
+            d.bench.group = []
         }
         .ZoomIn => { d.bench.zoom = std.num.min(d.bench.zoom * 1.25, 6.0) }
         .ZoomOut => { d.bench.zoom = std.num.max(d.bench.zoom / 1.25, 0.3) }
@@ -112,12 +170,13 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
             if d.bench.selected is .Some(k) {
                 let q = d.session.board.plan.parts[k]
                 d.path = if q.kind is .Mcu(_) { board.clock_text(d.session.board.plan.clock_hz) } else { q.value.clone() }
+                d.second = q.id.clone()
                 d.dialog = .Value { part: k }
                 d.focus = .Path
             }
         }
         .GotIt => { d.hello = false }
-        .ShowIde => { d.home = .Ide; d.focus = .Editor }
+        .ShowIde => { d.dialog = .None; d.home = .Ide; d.focus = .Editor }
         .ShowSheet => { d.home = .Schematic; d.focus = .None }
         .ShowSplit => { d.home = if d.home is .Split { .Ide } else { .Split } }
         .Picture => {
@@ -133,7 +192,39 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
 
 priv fn path_in(v: std.json.Value) -> str { if v.get_view("path") is .Some(x) { x.as_str() ?? "" } else { "" } }
 
-priv fn Ide.show_port(mut e: Ide, n: u64) { e.port = if e.port == .Some(n) { .None } else { .Some(n) } }
+/// The disassembly steps by instruction while it has the keys, as the original does.
+priv fn Desk.step_kind(d: Desk, kind: str) -> str { if d.focus is .Disasm && d.look is .Legacy { if kind == "over" { "over" } else { "instruction" } } else { kind.clone() } }
+
+priv fn Desk.in_asm(d: Desk) -> bool { !std.text.ascii_lower_str(d.session.board.plan.source).ends_with(".c") }
+
+/// Puts the caret on a mistake the build found.
+pub fn Desk.show_issue(mut d: Desk, at: u64) {
+    if at >= d.session.program.diagnostics.len() { return }
+    let line = d.session.program.diagnostics[at].line
+    d.ide.issue = .Some(at)
+    if line == 0 { return }
+    d.ide.editor.go(Spot { line: line - 1, col: 0 }, false)
+    let rows = d.ide.rows
+    d.ide.editor.show(rows)
+    d.focus = .Editor
+}
+
+priv fn Desk.look_for(mut d: Desk, text: str, back: bool) {
+    d.ide.sought = text.clone()
+    if !d.ide.editor.seek(text, back) { d.note = "Cannot find the string '$text'" }
+    let rows = d.ide.rows
+    d.ide.editor.show(rows)
+}
+
+/// Breakpoints as one list: the ones that are on, then the ones switched off.
+pub fn Desk.break_at(d: Desk, i: u64) -> lab.Break { if i < d.session.breaks.len() { d.session.breaks[i] } else { d.ide.off[i - d.session.breaks.len()] } }
+
+/// Switches one breakpoint off without losing it, or back on.
+pub fn Desk.flip_break(mut d: Desk, i: u64) {
+    let b = d.break_at(i)
+    if i >= d.session.breaks.len() { d.ide.off = [x for x in d.ide.off if x.at != b.at] } else { d.ide.off.push(b) }
+    let _ = d.session.toggle_break(b)
+}
 
 /// Saves the source and any schematic edits.
 pub fn Desk.save(mut d: Desk) needs { std.sys.Fs } fails { lab.Trouble } {
@@ -148,11 +239,56 @@ pub fn Desk.save(mut d: Desk) needs { std.sys.Fs } fails { lab.Trouble } {
 /// Enter in a dialog.
 pub fn Desk.accept(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     let path = d.path.trim().clone()
+    if d.bench.picking { d.list_marked(); if d.bench.placing is .None { d.bench.placing = d.marked() }; d.bench.picking = false; d.focus = .None; return }
     match d.dialog {
         .New => { create_lab(path, "", if d.start == 0 { "" } else { d.found[d.start - 1].clone() })?; d.reopen(lab_path(path))? }
         .Open => { if path.is_empty() { fail lab.Trouble { message: "Type a folder, or pick a lab below" } }; d.reopen(find_lab(path)?)? }
+        .Seek { .. } => { d.look_for(path, false); return }
+        .GoLine => {
+            let .Some(n) = lab.number(path) else { fail lab.Trouble { message: "Type a line number" } }
+            d.ide.editor.go(Spot { line: std.num.max(n, 1) - 1, col: 0 }, false)
+            let rows = d.ide.rows
+            d.ide.editor.show(rows)
+        }
+        .Breaks => {
+            let b = d.session.locate(path)?
+            let there = false
+            for i in 0..d.session.breaks.len() + d.ide.off.len() { if d.break_at(i).at == b.at { there = true } }
+            if !there { let _ = d.session.toggle_break(b) }
+            d.path = ""
+            return
+        }
+        .Options => {
+            let .Some(hz) = board.parse_clock(path) else { fail lab.Trouble { message: "Write a clock such as 12MHz" } }
+            let .Some(k) = d.chip() else { return }
+            let plan = d.session.board.plan.clone()
+            let kind: board.Kind = .Mcu(CHIPS[std.num.min(d.start, 1)])
+            if hz != plan.clock_hz || plan.parts[k].kind != kind {
+                plan.clock_hz = hz
+                plan.parts[k].kind = kind
+                plan.parts[k].pins = kind.pins()
+                d.apply(move plan)?
+            }
+        }
+        .Net { at } => {
+            let plan = d.session.board.plan.clone()
+            if path.is_empty() { fail lab.Trouble { message: "A wire needs a name" } }
+            plan.nets[at].name = path
+            d.apply(move plan)?
+        }
+        .Register { at } => {
+            let .Some(n) = lab.number(path) else { fail lab.Trouble { message: "Write a number such as 0x3F" } }
+            let name = register_rows(d)[at].0.replace(" $", "")
+            d.session.assign(name, n)?
+        }
+        .Watch { at } => {
+            if path.is_empty() { if at < d.ide.watch.len() { let _ = (try d.ide.watch.remove(at)).ok() } }
+            else if at < d.ide.watch.len() { d.ide.watch[at] = path }
+            else { d.ide.watch.push(path) }
+        }
         .Value { part } => {
             let plan = d.session.board.plan.clone()
+            if d.look is .Legacy && !d.second.trim().is_empty() { plan.parts[part].id = d.second.trim().clone() }
             if plan.parts[part].kind is .Mcu(_) {
                 let .Some(hz) = board.parse_clock(path) else { fail lab.Trouble { message: "Write a clock such as 12MHz" } }
                 plan.clock_hz = hz
@@ -164,12 +300,27 @@ pub fn Desk.accept(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process
     d.perform(.Close)?
 }
 
+/// Adds the marked part type to the device list.
+pub fn Desk.list_marked(mut d: Desk) {
+    let .Some(k) = d.marked() else { return }
+    for l in d.bench.listed { if l == k { return } }
+    d.bench.listed.push(k)
+    d.bench.list = 0
+}
+
 /// The command window takes the classic one-letter commands and every method.
 pub fn Desk.run_command(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     let line = d.ide.command.trim().clone()
     d.ide.command = ""
     if line.is_empty() { return }
     d.ide.log.push(">$line")
+    // A bare name shows its value, and `name = value` writes it.
+    if (try line.find("=")).ok() is .Some(i) && find_method(line[0..i].trim().split(" ")[0]) is .None && !line[0..i].trim().contains(" ") {
+        let .Some(v) = lab.number(line[i + 1..line.len()].trim()) else { d.ide.log.push("*** error: `${line[i + 1..line.len()].trim()}` is not a number"); return }
+        d.session.assign(line[0..i].trim(), v) catch { lab.Trouble { message } => d.ide.log.push("*** error: $message") }
+        return
+    }
+    if find_method(line) is .None && line.len() > 2 && d.session.evaluate(line) is .Some(v) { d.ide.log.push(v.0.clone()); return }
     let words = split_words(line)?
     let rest = [words[i].clone() for i in 1..words.len()]
     let (name, args): (str, Vec<str>) = match std.text.ascii_lower_str(words[0]) {
@@ -177,6 +328,25 @@ pub fn Desk.run_command(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Pr
         "t" => ("step", ["into"])
         "p" => ("step", ["over"])
         "o" => ("step", ["out"])
+        "display" => ("memory", rest.clone())
+        "breakset" => ("break", rest.clone())
+        "breaklist" => ("breaks", [])
+        "breakkill" => ("clear", if rest.len() > 0 && rest[0] == "*" { [] } else { rest.clone() })
+        "breakdisable" | "breakenable" => {
+            if rest.len() == 0 { d.ide.log.push("*** error: name a breakpoint number, or *"); return }
+            let off = std.text.ascii_lower_str(words[0]) == "breakdisable"
+            let n = lab.number(rest[0])
+            if rest[0] == "*" && off { while d.session.breaks.len() > 0 { d.flip_break(0) } }
+            else if rest[0] == "*" { while d.ide.off.len() > 0 { let i = d.session.breaks.len(); d.flip_break(i) } }
+            else if n is .Some(i) && i < d.session.breaks.len() + d.ide.off.len() { if off == (i < d.session.breaks.len()) { d.flip_break(i) } }
+            else { d.ide.log.push("*** error: there is no breakpoint ${rest[0]}") }
+            return
+        }
+        "tstep" => ("step", ["into"])
+        "pstep" => ("step", ["over"])
+        "ostep" => ("step", ["out"])
+        "go" => { d.perform(.Run)?; return }
+        "exit" => { d.perform(.Debug)?; return }
         "bs" => ("break", rest.clone())
         "bk" => ("clear", if rest.len() > 0 && rest[0] == "*" { [] } else { rest.clone() })
         "bl" => ("breaks", [])

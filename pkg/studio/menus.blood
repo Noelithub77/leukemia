@@ -1,34 +1,95 @@
-/// Commands with their names, shortcuts and menus. Both looks show the same ones.
+/// The legacy menus, and when each command is available.
 namespace studio
 
-pub struct Entry { pub label: str, pub keys: str, pub cmd: Option<Cmd> }
+pub struct Entry { pub label: str, pub keys: str, pub cmd: Option<Cmd>, pub sub: Vec<Entry> }
 pub struct Menu { pub title: str, pub entries: Vec<Entry> }
 
-priv fn e(label: str, keys: str, cmd: Cmd) -> Entry { Entry { label: label.clone(), keys: keys.clone(), cmd: .Some(cmd) } }
-priv fn gap() -> Entry { Entry { label: "", keys: "", cmd: .None } }
+priv fn e(label: str, keys: str, cmd: Cmd) -> Entry { Entry { label: label.clone(), keys: keys.clone(), cmd: .Some(cmd), sub: [] } }
+/// Named in the original, without a counterpart here.
+priv fn no(label: str, keys: str = "") -> Entry { e(label, keys, .Absent) }
+priv fn gap() -> Entry { Entry { label: "", keys: "", cmd: .None, sub: [] } }
+priv fn more(label: str, move sub: Vec<Entry>) -> Entry { Entry { label: label.clone(), keys: "", cmd: .None, sub } }
 priv fn menu(title: str, move entries: Vec<Entry>) -> Menu { Menu { title: title.clone(), entries } }
 
-pub fn menus(view: View) -> Vec<Menu> {
-    let file = menu("File", [e("New Lab...", "Ctrl+N", .New), e("Open Lab...", "Ctrl+O", .Open), e("Save", "Ctrl+S", .Save), gap(), e("Save Picture", "Ctrl+P", .Picture), e("Record Video", "Ctrl+R", .Film), gap(), e("Exit", "", .Quit)])
-    let views = [e("Legacy Look", "", .Legacy), e("Modern Look", "", .Modern)]
-    let help = menu("Help", [e("About leukemia", "", .About)])
-    if view is .Schematic {
-        return [
-            file
-            menu("Edit", [e("Select", "Esc", .Select), e("Wire", "W", .Wire), e("Pick Parts...", "P", .Parts), gap(), e("Rotate", "Num+", .Rotate), e("Delete", "Del", .Delete)])
-            menu("View", [e("Zoom In", "F6", .ZoomIn), e("Zoom Out", "F7", .ZoomOut), e("Zoom to Fit", "F8", .Fit), gap(), views[0].clone(), views[1].clone(), gap(), e("Source and Debugger", "", .ShowIde), e("Both Side by Side", "", .ShowSplit)])
-            menu("Debug", [e("Build", "Ctrl+B", .Build), gap(), e("Run", "F12", .Run), e("Pause", "Pause", .Stop), e("Step", "F11", .Into), e("Reset", "Shift+F12", .Reset)])
-            help
-        ]
-    }
+pub fn menus(view: View) -> Vec<Menu> { if view is .Schematic { sheet_menus() } else { ide_menus() } }
+
+priv fn looks() -> Entry { more("Look", [e("Legacy", "", .Legacy), e("Modern", "Ctrl+M", .Modern)]) }
+priv fn capture() -> Vec<Entry> { [gap(), e("Save Picture", "Ctrl+P", .Picture), e("Record Video", "Ctrl+R", .Film), gap()] }
+
+priv fn ide_menus() -> Vec<Menu> {
+    let file: Vec<Entry> = [e("New...", "Ctrl+N", .New), e("Open...", "Ctrl+O", .Open), no("Close"), gap(), e("Save", "Ctrl+S", .Save), no("Save As..."), e("Save All", "", .Save), gap(), no("Device Database..."), no("License Management...")]
+    for x in capture() { file.push(x.clone()) }
+    file.push(e("Exit", "", .Quit))
     [
-        file
-        menu("Edit", [e("Undo", "Ctrl+Z", .Undo), e("Redo", "Ctrl+Y", .Redo), gap(), e("Cut", "Ctrl+X", .Cut), e("Copy", "Ctrl+C", .Copy), e("Paste", "Ctrl+V", .Paste), e("Select All", "Ctrl+A", .SelectAll)])
-        menu("View", [e("Command Window", "", .PaneCommand), e("Disassembly Window", "", .PaneDisasm), e("Registers Window", "", .PaneRegs), e("Serial Window", "", .PaneSerial), gap(), views[0].clone(), views[1].clone(), gap(), e("Schematic", "", .ShowSheet), e("Both Side by Side", "", .ShowSplit)])
-        menu("Project", [e("Translate", "Ctrl+F7", .Translate), e("Build Target", "F7", .Build)])
-        menu("Debug", [e("Start/Stop Debug Session", "Ctrl+F5", .Debug), gap(), e("Reset CPU", "", .Reset), e("Run", "F5", .Run), e("Stop", "Esc", .Stop), gap(), e("Step", "F11", .Into), e("Step Over", "F10", .Over), e("Step Out", "Ctrl+F11", .Out), e("Run to Cursor Line", "Ctrl+F10", .ToCursor), e("Show Next Statement", "", .ShowNow), gap(), e("Insert/Remove Breakpoint", "F9", .Break), e("Kill All Breakpoints", "Ctrl+Shift+F9", .ClearBreaks)])
-        menu("Peripherals", [e("I/O Port 0", "", .Port0), e("I/O Port 1", "", .Port1), e("I/O Port 2", "", .Port2), e("I/O Port 3", "", .Port3)])
-        help
+        menu("File", move file)
+        menu("Edit", [
+            e("Undo", "Ctrl+Z", .Undo), e("Redo", "Ctrl+Y", .Redo), gap()
+            e("Cut", "Ctrl+X", .Cut), e("Copy", "Ctrl+C", .Copy), e("Paste", "Ctrl+V", .Paste), e("Select All", "Ctrl+A", .SelectAll), gap()
+            no("Navigate Backwards"), no("Navigate Forwards"), gap()
+            e("Insert/Remove Bookmark", "Ctrl+F2", .Mark), e("Go to Next Bookmark", "F2", .NextMark), e("Go to Previous Bookmark", "Shift+F2", .LastMark), e("Clear All Bookmarks", "Ctrl+Shift+F2", .ClearMarks), gap()
+            e("Find...", "Ctrl+F", .Seek), e("Replace...", "Ctrl+H", .Swap), no("Find in Files...", "Ctrl+Shift+F"), e("Find Next", "F3", .SeekNext), gap()
+            e("Go To Line...", "Ctrl+G", .GoLine), e("Next Error", "F4", .NextIssue), e("Previous Error", "Shift+F4", .LastIssue), gap()
+            more("Advanced", [e("Indent Selection", "", .Indent), e("Unindent Selection", "", .Unindent), e("Comment Selection", "", .Comment), e("Uncomment Selection", "", .Uncomment)])
+        ])
+        menu("View", [
+            e("Status Bar", "", .StatusBar), gap()
+            e("Project Window", "", .PaneProject), no("Books Window"), no("Functions Window"), no("Templates Window"), no("Source Browser Window"), e("Build Output Window", "", .PaneOutput), no("Error List Window"), no("Find In Files Window"), gap()
+            e("Command Window", "", .PaneCommand), e("Disassembly Window", "", .PaneDisasm), no("Symbols Window"), e("Registers Window", "", .PaneRegs), e("Call Stack Window", "", .PaneStack)
+            more("Watch Windows", [e("Watch 1", "", .PaneWatch), no("Watch 2")]), more("Memory Windows", [e("Memory 1", "", .PaneMemory), no("Memory 2"), no("Memory 3"), no("Memory 4")]), more("Serial Windows", [e("UART #1", "", .PaneSerial), no("Debug (printf) Viewer")])
+            more("Analysis Windows", [no("Logic Analyzer"), no("Performance Analyzer"), no("Code Coverage")]), no("Trace"), no("System Viewer"), no("Toolbox Window"), gap()
+            looks(), e("Schematic", "", .ShowSheet), e("Both Side by Side", "", .ShowSplit)
+        ])
+        menu("Project", [
+            e("New Project...", "", .New), no("New Multi-Project Workspace..."), e("Open Project...", "", .Open), no("Close Project"), gap()
+            no("Import"), no("Export"), more("Manage", [no("Project Items..."), no("Multi-Project Workspace...")]), gap()
+            no("Select Device for Target 'Target 1'..."), no("Remove Item"), e("Options for Target 'Target 1'...", "Alt+F7", .Options), gap()
+            no("Clean Targets"), e("Build Target", "F7", .Build), e("Rebuild all target files", "", .Rebuild), no("Batch Build..."), no("Batch Setup..."), e("Translate", "Ctrl+F7", .Translate), no("Stop Build")
+        ])
+        menu("Flash", [no("Download", "F8"), no("Erase"), gap(), no("Configure Flash Tools...")])
+        menu("Debug", [
+            e("Start/Stop Debug Session", "Ctrl+F5", .Debug), gap()
+            e("Reset CPU", "", .Reset), e("Run", "F5", .Run), e("Stop", "Esc", .Stop), gap()
+            e("Step", "F11", .Into), e("Step Over", "F10", .Over), e("Step Out", "Ctrl+F11", .Out), e("Run to Cursor Line", "Ctrl+F10", .ToCursor), e("Show Next Statement", "", .ShowNow), gap()
+            e("Breakpoints...", "Ctrl+B", .BreakList), e("Insert/Remove Breakpoint", "F9", .Break), e("Enable/Disable Breakpoint", "Ctrl+F9", .BreakOff), e("Disable All Breakpoints", "", .BreaksOff), e("Kill All Breakpoints", "Ctrl+Shift+F9", .ClearBreaks), gap()
+            no("OS Support"), no("Execution Profiling"), no("Memory Map..."), no("Inline Assembly..."), no("Function Editor (Open Ini File)...")
+        ])
+        menu("Peripherals", [e("Interrupt", "", .Interrupts), more("I/O-Ports", [e("Port 0", "", .Port0), e("Port 1", "", .Port1), e("Port 2", "", .Port2), e("Port 3", "", .Port3)]), e("Serial", "", .SerialPort), more("Timer", [e("Timer 0", "", .Timer0), e("Timer 1", "", .Timer1)])])
+        menu("Tools", [no("Set-up PC-Lint..."), no("Lint"), no("Configure Merge Tool..."), gap(), no("Customize Tools Menu...")])
+        menu("SVCS", [no("Configure Software Version Control...")])
+        menu("Window", [no("Reset View to Defaults"), no("Split"), no("Close All"), gap(), e("main editor", "", .ShowIde)])
+        menu("Help", [no("Open Books Window"), no("Simulated Peripherals for 'AT89C51'"), gap(), e("About leukemia...", "", .About)])
+    ]
+}
+
+priv fn sheet_menus() -> Vec<Menu> {
+    let file: Vec<Entry> = [e("New Project...", "Ctrl+N", .New), e("Open Project...", "Ctrl+O", .Open), e("Save Project", "Ctrl+S", .Save), no("Save Project As..."), no("Close Project")]
+    for x in capture() { file.push(x.clone()) }
+    file.push(e("Exit Application", "", .Quit))
+    [
+        menu("File", move file)
+        menu("Edit", [
+            e("Undo Changes", "Ctrl+Z", .SheetUndo), e("Redo Changes", "Ctrl+Y", .SheetRedo), gap()
+            no("Find/Edit Component..."), e("Select", "Esc", .Select), no("Select All Objects"), no("Clear Selection"), gap()
+            no("Cut To Clipboard"), no("Copy To Clipboard"), no("Paste From Clipboard"), gap()
+            e("Edit Properties", "Ctrl+E", .EditPart), e("Rotate Clockwise", "Num--", .Rotate), e("Rotate Anti-Clockwise", "Num-+", .TurnLeft), e("Delete Object", "Del", .Delete)
+        ])
+        menu("View", [
+            e("Redraw Display", "R", .Redraw), e("Toggle Grid", "G", .Grid), no("Toggle False Origin"), no("Toggle X-Cursor"), gap()
+            e("Center At Cursor", "F5", .Centre), e("Zoom In", "F6", .ZoomIn), e("Zoom Out", "F7", .ZoomOut), e("Zoom To View Entire Sheet", "F8", .Fit), no("Zoom To Area"), gap()
+            looks(), e("Source Code", "", .ShowIde), e("Both Side by Side", "", .ShowSplit)
+        ])
+        menu("Tool", [e("Wire Autorouter", "W", .Wire), no("Search & Tag"), no("Property Assignment Tool"), gap(), no("Global Annotator"), no("Electrical Rule Check")])
+        menu("Design", [no("Edit Design Properties..."), no("Edit Sheet Properties..."), no("Edit Design Notes..."), gap(), no("Configure Power Rails..."), gap(), no("New (Root) Sheet"), no("Remove/Delete Sheet"), gap(), no("Previous Sheet", "PgUp"), no("Next Sheet", "PgDn")])
+        menu("Graph", [no("Edit Graph..."), no("Add Traces..."), no("Simulate Graph", "Space"), no("View Simulation Log")])
+        menu("Debug", [
+            e("Start VSM Debugging", "Ctrl+F12", .Debug), e("Pause VSM Debugging", "Pause", .Stop), e("Stop VSM Debugging", "Shift+Pause", .Reset), gap()
+            e("Run Simulation", "F12", .Run), gap(), e("Step Over Source Line", "F10", .Over), e("Step Into Source Line", "F11", .Into), e("Step Out from Source Line", "Ctrl+F11", .Out), gap()
+            e("Build Project", "Ctrl+B", .Build), e("Simulation Log", "", .Messages)
+        ])
+        menu("Library", [e("Pick Parts...", "P", .Parts), no("Make Device..."), no("Packaging Tool..."), no("Library Manager...")])
+        menu("Template", [no("Goto Master Sheet"), no("Set Design Colours..."), no("Set Graph & Trace Colours..."), no("Set Graphics Styles..."), no("Set Text Styles...")])
+        menu("System", [no("System Settings..."), no("Text Viewer..."), gap(), no("Set Animation Options..."), no("Set Simulator Options...")])
+        menu("Help", [no("Schematic Capture Help"), no("Simulation Help"), gap(), e("About leukemia...", "", .About)])
     ]
 }
 
@@ -36,20 +97,30 @@ pub fn menus(view: View) -> Vec<Menu> {
 pub fn Desk.can(d: Desk, c: Cmd) -> bool {
     let debug = d.ide.debugging && d.session.program.ok
     match c {
+        .Absent => false
         .Save => d.ide.editor.dirty || d.session.unsaved
         .Undo => d.ide.editor.can_undo(false)
         .Redo => d.ide.editor.can_undo(true)
+        .SheetUndo => d.past.len() > 0
+        .SheetRedo => d.future.len() > 0
         .Cut | .Copy => d.ide.editor.at != d.ide.editor.mark
-        .Rotate => d.bench.selected is .Some(_)
-        .Delete => d.bench.selected is .Some(_) || d.bench.chosen_net is .Some(_)
-        .Build | .Translate => !d.session.board.plan.source.is_empty() && !d.running
+        .SeekNext | .SeekBack => !d.ide.sought.is_empty()
+        .NextMark | .LastMark | .ClearMarks => d.ide.editor.marks.len() > 0
+        .NextIssue | .LastIssue => d.session.program.diagnostics.len() > 0
+        .Rotate | .TurnLeft | .EditPart => d.bench.selected is .Some(_)
+        .Delete => d.bench.selected is .Some(_) || d.bench.group.len() > 0 || d.bench.chosen_net is .Some(_)
+        .Build | .Translate | .Rebuild => !d.session.board.plan.source.is_empty() && !d.running && !(debug && d.look is .Legacy && d.home is .Ide)
+        .Options => !debug && d.chip() is .Some(_)
+        .NetName => d.bench.chosen_net is .Some(_)
+        .SwapOne | .SwapAll => !d.path.is_empty()
         .Debug => d.session.program.ok
         .Reset => debug
-        .Run | .Into | .Over | .Out | .ToCursor => !d.running && d.session.board.cpu.fault is .None && (d.session.program.ok || !d.session.board.plan.source.is_empty())
+        .Run | .Into | .Over | .Out | .ToCursor | .Frame => !d.running && d.session.board.cpu.fault is .None && (d.session.program.ok || !d.session.board.plan.source.is_empty())
         .Stop => d.running
-        .ShowNow | .PaneCommand | .PaneDisasm | .PaneSerial | .PaneRegs | .Port0 | .Port1 | .Port2 | .Port3 => debug
-        .EditPart => d.bench.selected is .Some(_)
-        .ClearBreaks => d.session.breaks.len() > 0
+        .ShowNow | .PaneCommand | .PaneDisasm | .PaneSerial | .PaneRegs | .PaneStack | .PaneWatch | .PaneMemory | .Port0 | .Port1 | .Port2 | .Port3 | .Interrupts | .SerialPort | .Timer0 | .Timer1 => debug
+        .PaneOutput => !debug
+        .ClearBreaks => d.session.breaks.len() + d.ide.off.len() > 0
+        .BreaksOff => d.session.breaks.len() > 0
         _ => true
     }
 }
@@ -58,22 +129,43 @@ pub fn Desk.can(d: Desk, c: Cmd) -> bool {
 pub fn Desk.on(d: Desk, c: Cmd) -> bool {
     match c {
         .Debug => d.ide.debugging
+        .StatusBar => d.ide.status_open
+        .PaneProject => d.ide.side_open && (d.ide.left == 0 || !d.ide.debugging)
+        .PaneRegs => d.ide.side_open && d.ide.left == 1 && d.ide.debugging
+        .PaneOutput => d.ide.output_open && !d.ide.debugging
         .PaneCommand => d.ide.command_open
         .PaneDisasm => d.ide.disasm_open
+        .PaneStack => d.ide.dock == 0
+        .PaneMemory => d.ide.dock == 1
         .PaneSerial => d.ide.dock == 2
-        .PaneRegs => d.ide.left == 1
-        .Port0 => d.ide.port == .Some(0)
-        .Port1 => d.ide.port == .Some(1)
-        .Port2 => d.ide.port == .Some(2)
-        .Port3 => d.ide.port == .Some(3)
+        .PaneWatch => d.ide.dock == 3
+        .Port0 | .Port1 | .Port2 | .Port3 | .Interrupts | .SerialPort | .Timer0 | .Timer1 => { for t in d.ide.tools { if t.cmd == c { return true } }; false }
+        .Devices { at } => d.bench.list == at && (at > 0 || d.bench.placing is .Some(_) || d.bench.picking)
         .Legacy => d.look is .Legacy
         .Modern => d.look is .Modern
         .Wire => d.bench.wiring
-        .Select => !d.bench.wiring && !d.bench.picking
+        .Select => !d.bench.wiring && !d.bench.picking && d.bench.placing is .None && (d.bench.list == 0 || d.look is .Modern)
+        .Parts => d.bench.picking
         .Messages => d.bench.messages
         .CodeSide => d.shell.code
         .InfoSide => d.shell.info
         .Film => d.recorder is .Some(_)
         _ => false
     }
+}
+
+/// The menu under the right button, for whatever is selected.
+pub fn context_entries(d: Desk) -> Vec<Entry> {
+    if d.focus is .Editor {
+        return [
+            e("Insert/Remove Breakpoint", "F9", .Break), e("Enable/Disable Breakpoint", "Ctrl+F9", .BreakOff), e("Run to Cursor Line", "Ctrl+F10", .ToCursor), e("Show Next Statement", "", .ShowNow), gap()
+            e("Insert/Remove Bookmark", "Ctrl+F2", .Mark), gap()
+            e("Undo", "Ctrl+Z", .Undo), e("Redo", "Ctrl+Y", .Redo), e("Cut", "Ctrl+X", .Cut), e("Copy", "Ctrl+C", .Copy), e("Paste", "Ctrl+V", .Paste), e("Select All", "Ctrl+A", .SelectAll)
+        ]
+    }
+    if d.bench.selected is .Some(_) || d.bench.group.len() > 0 {
+        return [e("Edit Properties", "Ctrl+E", .EditPart), e("Delete Object", "Del", .Delete), gap(), e("Rotate Clockwise", "Num--", .Rotate), e("Rotate Anti-Clockwise", "Num-+", .TurnLeft)]
+    }
+    if d.bench.chosen_net is .Some(_) { return [e("Edit Wire Label...", "", .NetName), e("Delete Wire", "Del", .Delete)] }
+    [e("Place Component...", "P", .Parts), gap(), e("Center At Cursor", "F5", .Centre), e("Zoom In", "F6", .ZoomIn), e("Zoom Out", "F7", .ZoomOut), e("Zoom To View Entire Sheet", "F8", .Fit)]
 }

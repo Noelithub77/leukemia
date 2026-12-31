@@ -160,3 +160,17 @@ test "every wired net of the LCD lab gets a wire that reaches each pin and cross
         } }
     }
 }
+
+test "two outputs pulling one net opposite ways are marked, a pull-up losing is not" {
+    let plan = parse_schematic("parts:\n  - {id: U1, type: AT89C51, at: [22, 8]}\nnets:\n  VCC: [VCC, U1.P1.0]\n  B: [U1.P1.1, U1.P1.2]\n")?
+    let b = Board.new(move plan)
+    let vcc = b.plan.net_of(0, "P1.0") ?? OPEN
+    let both = b.plan.net_of(0, "P1.1") ?? OPEN
+    b.settle()
+    assert !b.level(vcc).clash && !b.level(both).clash
+    // P1.0 drives low into the supply; P1.1 low only beats P1.2's weak pull-up.
+    b.cpu.put(mcs51.P1, 0xFC)
+    b.settle()
+    assert b.level(vcc).clash && b.level(vcc).high
+    assert !b.level(both).clash && !b.level(both).high
+}

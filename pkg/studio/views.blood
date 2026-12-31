@@ -6,13 +6,32 @@ pub struct Ide {
     pub debugging: bool = false
     /// Left dock: 0 project, 1 registers.
     pub left: u64 = 0
-    /// Bottom right dock: 0 call stack, 1 memory, 2 serial.
+    /// Bottom right dock: 0 call stack, 1 memory, 2 serial, 3 watch.
     pub dock: u64 = 0
     /// Modern drawer: 0 disassembly, 1 memory, 2 serial, 3 command.
     pub drawer: u64 = 0
     pub command_open: bool = true
     pub disasm_open: bool = true
-    pub port: Option<u64> = .None
+    /// Peripheral windows that are open, and the row picked in the interrupt list.
+    pub tools: Vec<Tool>
+    pub source: u64 = 0
+    /// Pane sizes, changed by dragging the gaps between them.
+    pub side_wide: f64 = 205.0
+    pub disasm_high: f64 = 146.0
+    pub foot_high: f64 = 166.0
+    pub output_high: f64 = 146.0
+    pub side_open: bool = true
+    pub output_open: bool = true
+    pub status_open: bool = true
+    pub flags_open: bool = false
+    /// Breakpoints that are switched off but kept.
+    pub off: Vec<lab.Break>
+    pub watch: Vec<str>
+    /// Last text looked for, and the page of the target options.
+    pub sought: str = ""
+    pub page: u64 = 1
+    /// The mistake `F4` showed last.
+    pub issue: Option<u64> = .None
     pub address: str = "D:0x00"
     pub command: str = ""
     pub output: Vec<str>
@@ -22,22 +41,24 @@ pub struct Ide {
     pub row_high: f64 = 16.0
 }
 
-pub fn Ide.new(source: str) -> Ide { Ide { editor: Editor.new(source), output: [], log: [] } }
+pub fn Ide.new(source: str) -> Ide { Ide { editor: Editor.new(source), output: [], log: [], tools: [], off: [], watch: [] } }
 
 /// Build output in the wording the classic tool uses.
 pub fn Ide.report(mut e: Ide, s: lab.Session) {
     let p = s.program
-    let out: Vec<str> = ["Build target 'Target 1'", "compiling ${p.file}..."]
+    let out: Vec<str> = ["Rebuild target 'Target 1'", "${if p.file.ends_with(".c") { "compiling" } else { "assembling" }} ${p.file}..."]
     for x in p.diagnostics { out.push("${x.file}(${x.line}): ${x.severity}${if x.code.is_empty() { "" } else { " ${x.code}" }}: ${x.message}") }
     if p.ok {
         out.push("linking...")
         out.push("Program Size: code=${p.image.used}")
-        out.push("creating hex file from \"${std.path.file_name(p.hex_path) ?? ""}\"...")
+        out.push("creating hex file from \"${stem_of(p.file)}\"...")
         e.log.push("Load \"${p.hex_path}\"")
     } else { out.push("Target not created.") }
-    out.push("\"${p.file}\" - ${p.count("error")} Error(s), ${p.count("warning")} Warning(s).")
+    out.push("\"${stem_of(p.file)}\" - ${p.count("error")} Error(s), ${p.count("warning")} Warning(s).")
     e.output = move out
 }
+
+pub fn stem_of(file: str) -> str { let n = file.len(); for i in 0..n { if file.byte(n - 1 - i) == '.' { return file[0..n - 1 - i].clone() } }; file.clone() }
 
 pub struct Bench {
     pub layout: board.Layout
@@ -48,6 +69,18 @@ pub struct Bench {
     /// Part type picked in the device list, waiting to be placed.
     pub placing: Option<u64> = .None
     pub picking: bool = false
+    /// Part types added to the device list, and which list is showing: devices, terminals or instruments.
+    pub listed: Vec<u64>
+    pub list: u64 = 0
+    /// Parts tagged by a box drawn around them.
+    pub group: Vec<u64>
+    /// The sheet's place in the last frame.
+    pub room: Area
+    /// The device picker: the row chosen in it, and the category, 0 for all.
+    pub result: u64 = 0
+    pub kind: u64 = 0
+    /// Sheet grid: 0 dots, 1 lines, 2 none.
+    pub grid: u64 = 1
     pub messages: bool = false
     /// A part being dragged, by whole grid steps.
     pub drag_x: i64 = 0
@@ -60,12 +93,11 @@ pub struct Bench {
     pub foot: f64 = 0.0
     pub pan_y: f64 = 0.0
 }
-pub fn Bench.new(s: board.Schematic) -> Bench { Bench { layout: board.layout(s) } }
+pub fn Bench.new(s: board.Schematic) -> Bench { Bench { layout: board.layout(s), listed: [], group: [], room: area(0.0, 0.0, 1.0, 1.0) } }
 
 /// Draws one view. `framed` adds the title bar a real window would get from the system.
 pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
     let all = p.visible()
-    let tone = if look is .Modern { modern_tone(d) } else { CLASSIC_TONE }
     if look is .Modern { modern(d, mut p, all) } else {
         match view {
             .Ide => legacy_ide(d, mut p, all, framed)
@@ -83,9 +115,12 @@ pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
             }
         }
     }
-    if look is .Legacy && !framed { look_button(d, mut p, all) }
-    if look is .Legacy { draw_picker(d, mut p, all, tone) }
-    draw_dialog(d, mut p, all, tone)
+    if look is .Legacy {
+        if !framed { look_button(d, mut p, all) }
+        draw_picker(d, mut p, all)
+        legacy_dialog(d, mut p, all)
+        draw_context(d, mut p, all)
+    } else { modern_dialog(d, mut p, all) }
     if look is .Modern && !framed { draw_finder(d, mut p, all) }
     if !framed { draw_hello(d, mut p, all) }
 }

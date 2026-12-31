@@ -37,6 +37,13 @@ pub fn draw_hello(d: Desk, mut p: Paper, room: Area) {
     p.hit(old, .Do(.Legacy))
 }
 
+priv fn modern_field(mut p: Paper, f: Area, text: str, on: bool, focus: Focus, h: Hue) {
+    p.box(f, h.page, 10.0, 1.0, if on { h.red } else { h.rule })
+    p.text(f.x + 13.0, f.y + 19.0, text, h.ink, .Mono, 14.0)
+    if on { p.box(area(f.x + 15.0 + width(text, .Mono, 14.0), f.y + 10.0, 2.0, 18.0), h.red) }
+    p.hit(f, .Focus { at: focus })
+}
+
 priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
     let h = d.hue()
     match d.dialog {
@@ -49,14 +56,20 @@ priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
         }
         _ => {
             let new = d.dialog is .New
+            let swap = d.dialog is .Seek { swap: true }
             let rows = if new { d.found.len() + 1 } else { 0 }
-            let a = float_card(mut p, room, 480.0, 206.0 + (if new { rows.to_f64() * 38.0 + 34.0 } else { 0.0 }), h, .Do(.Close))
+            let a = float_card(mut p, room, 480.0, 206.0 + (if new { rows.to_f64() * 38.0 + 34.0 } else if swap { 74.0 } else { 0.0 }), h, .Do(.Close))
             p.text(a.x + 30.0, a.y + 42.0, heading(d), h.ink, .Bold, 19.0)
             p.text(a.x + 30.0, a.y + 78.0, asks(d), h.soft, .Sans, 13.0)
-            let f = area(a.x + 30.0, a.y + 92.0, a.w - 60.0, 38.0)
-            p.box(f, h.page, 10.0, 1.0, h.red)
-            p.text(f.x + 13.0, f.y + 19.0, d.path, h.ink, .Mono, 14.0)
-            p.box(area(f.x + 15.0 + width(d.path, .Mono, 14.0), f.y + 10.0, 2.0, 18.0), h.red)
+            modern_field(mut p, area(a.x + 30.0, a.y + 92.0, a.w - 60.0, 38.0), d.path, !(d.focus is .Second), .Path, h)
+            if swap {
+                p.text(a.x + 30.0, a.y + 152.0, "Replace with", h.soft, .Sans, 13.0)
+                modern_field(mut p, area(a.x + 30.0, a.y + 166.0, a.w - 60.0, 38.0), d.second, d.focus is .Second, .Second, h)
+                let every = area(a.right() - 240.0, a.bottom() - 58.0, 112.0, 38.0)
+                p.box(every, h.wash, 11.0)
+                p.text_mid(every.x + 56.0, every.y + 19.0, "Replace all", h.ink, .Sans, 14.0)
+                p.hit(every, .Do(.SwapAll))
+            }
             if new {
                 p.text(a.x + 30.0, a.y + 154.0, "Start with", h.soft, .Sans, 13.0)
                 for i in 0..rows {
@@ -68,10 +81,10 @@ priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
                     p.hit(r, .Start { at: i })
                 }
             }
-            if !d.note.is_empty() { p.text(a.x + 30.0, a.bottom() - 38.0, fit(d.note, .Sans, 13.0, a.w - 160.0), h.rose_ink, .Sans, 13.0) }
+            if !d.note.is_empty() { p.text(a.x + 30.0, a.bottom() - 38.0, fit(d.note, .Sans, 13.0, a.w - (if swap { 280.0 } else { 160.0 })), h.rose_ink, .Sans, 13.0) }
             let ok = area(a.right() - 30.0 - 88.0, a.bottom() - 58.0, 88.0, 38.0)
             p.box(ok, h.red, 11.0)
-            p.text_mid(ok.x + 44.0, ok.y + 19.0, if new { "Create" } else { "Done" }, 0xFFFFFF, .Bold, 14.0)
+            p.text_mid(ok.x + 44.0, ok.y + 19.0, if new { "Create" } else if d.dialog is .Seek { .. } { "Find" } else { "Done" }, 0xFFFFFF, .Bold, 14.0)
             p.hit(ok, .Accept)
         }
     }

@@ -14,6 +14,8 @@ priv fn commands(d: Desk) -> Vec<Found> {
         f(if d.running { "Pause" } else { "Run" }, "Ctrl Enter", if d.running { .Stop } else { .Run })
         f("Step over", "F10", .Over), f("Step into", "F11", .Into), f("Step out", "Shift F11", .Out)
         f("Run to the cursor", "Ctrl F10", .ToCursor), f("Reset", "Ctrl Shift R", .Reset), f("Build", "F7", .Build)
+        f("Find in the code", "Ctrl F", .Seek), f("Replace in the code", "Ctrl H", .Swap), f("Go to line", "Ctrl G", .GoLine), f("Bookmark this line", "Ctrl F2", .Mark), f("Next mistake", "F4", .NextIssue)
+        f("Undo on the board", "Ctrl Z", .SheetUndo), f("Redo on the board", "Ctrl Y", .SheetRedo)
         f("Breakpoint on this line", "F9", .Break), f("Remove all breakpoints", "", .ClearBreaks)
         f(if d.shell.code { "Hide code" } else { "Show code" }, "Ctrl B", .CodeSide)
         f(if d.shell.info { "Hide inspector" } else { "Show inspector" }, "Ctrl I", .InfoSide)
@@ -100,9 +102,11 @@ pub fn Desk.choose(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process
 }
 
 /// Modern keys. Letters without Ctrl belong to the board and are handled where text arrives.
-pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cmd> {
+/// `board` says the keys belong to the schematic, so undo is about parts and wires.
+pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool, board: bool) -> Option<Cmd> {
     match key {
         .F { n } => match n {
+            2 | 3 | 4 => shortcut(.Ide, key, shift, ctrl)
             5 => .Some(.RunOrPause), 7 => .Some(.Build), 9 => .Some(.Break)
             10 => if ctrl { .Some(.ToCursor) } else { .Some(.Over) }
             11 => if shift || ctrl { .Some(.Out) } else { .Some(.Into) }
@@ -118,6 +122,7 @@ pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cmd> {
             match c {
                 'k' => .Some(.Find), 'b' => .Some(.CodeSide), 'i' => .Some(.InfoSide)
                 '1' => .Some(.Info { tab: 0 }), '2' => .Some(.Info { tab: 1 }), '3' => .Some(.Info { tab: 2 }), '4' => .Some(.Info { tab: 3 })
+                'z' | 'y' if board => if shift || c == 'y' { .Some(.SheetRedo) } else { .Some(.SheetUndo) }
                 _ => shortcut(.Ide, key, shift, ctrl)
             }
         }

@@ -144,8 +144,8 @@ jobs:
           Remove-Item blood.zip
           (Get-ChildItem "$env:RUNNER_TEMP\blood" -Recurse -Filter blood.exe | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
           'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
-          Invoke-WebRequest 'https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.5.0/sdcc-4.5.0-x64-setup.exe' -OutFile sdcc.exe -UserAgent curl
-          if ((Get-FileHash sdcc.exe).Hash -ne 'F459EFFE986F4C09F0EFA64877A753D44D3B78355C36B5055854A032F543AEC5') { throw 'wrong checksum for SDCC' }
+          Invoke-WebRequest 'https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.6.0/sdcc-4.6.0-x64-setup.exe' -OutFile sdcc.exe -UserAgent curl
+          if ((Get-FileHash sdcc.exe).Hash -ne '0A165E155A052FCF7C29EA703EE77D5A8EB578EBA58279E79E885618DC4B2E1A') { throw 'wrong checksum for SDCC' }
           Start-Process .\sdcc.exe /S -Wait
           Remove-Item sdcc.exe
           choco install ffmpeg -y --no-progress

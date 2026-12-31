@@ -185,6 +185,11 @@ test "a click in the margin sets a breakpoint that stops a live run on that line
         let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
         let _ = click(mut d, .Do(.Build))
         press(mut d, 5, true)
+        // Into view first: the panes below may hide it.
+        d.ide.editor.go(Spot { line: 25, col: 0 }, false)
+        let _ = d.picture(1280.0, 800.0)
+        let rows = d.ide.rows
+        d.ide.editor.show(rows)
         let p = d.picture(1280.0, 800.0)
         for h in p.hits {
             if h.act is .Margin { d.handle(.Down { x: h.at.x + 5.0, y: h.at.y + (26.0 - 1.0 - d.ide.editor.top + 0.5) * 16.0, clicks: 1, shift: false }, p); break }
@@ -267,5 +272,91 @@ test "system clicks and keys reach the desk through the window's own routing" {
         assert keys == 1
         assert downs == 1
         assert words == 1
+    }
+}
+
+test "swapping looks in the middle of a run keeps the whole lab as it was" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+        let _ = click(mut d, .Do(.Build))
+        d.ide.editor.go(Spot { line: 25, col: 0 }, false)
+        press(mut d, 9)
+        d.ide.editor.go(Spot { line: 3, col: 0 }, false)
+        d.ide.editor.insert("// kept\n")
+        d.bench.selected = .Some(1)
+        d.bench.pan_x = 40.0
+        d.running = true
+        d.run_live(3000000)
+        let text = d.ide.editor.text()
+        let (time, pc, ram) = (d.session.board.cpu.cycles, d.session.board.cpu.pc, d.session.board.cpu.iram.clone())
+        let m: u32 = 'm'
+        let swapped = true
+        for look in [Look.Modern, Look.Legacy, Look.Modern] {
+            let p = d.picture(1280.0, 800.0)
+            d.handle(.Key { key: .Char { ch: m }, shift: false, ctrl: true }, p)
+            let _ = d.picture(1280.0, 800.0)
+            swapped = swapped && d.look == look
+        }
+        let same = d.ide.editor.text() == text && d.ide.editor.dirty && d.ide.editor.can_undo(false) && d.ide.editor.at.line == 4
+        let machine = d.session.board.cpu.cycles == time && d.session.board.cpu.pc == pc && d.session.board.cpu.iram == ram
+        let around = d.session.breaks.len() == 1 && d.bench.selected == .Some(1) && d.bench.pan_x == 40.0 && d.running
+        d.close()
+        assert swapped && same
+        assert machine
+        assert around
+    }
+}
+
+test "undo on the sheet brings back a deleted part with its wires" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        let before = d.session.board.plan.to_yaml()
+        d.bench.selected = .Some(d.session.board.plan.find_part("D1") ?? 0)
+        let p = d.picture(1280.0, 800.0)
+        d.focus = .None
+        d.handle(.Key { key: .Delete, shift: false, ctrl: false }, p)
+        let gone = d.session.board.plan.to_yaml()
+        let z: u32 = 'z'
+        d.handle(.Key { key: .Char { ch: z }, shift: false, ctrl: true }, p)
+        let back = d.session.board.plan.to_yaml()
+        let y: u32 = 'y'
+        d.handle(.Key { key: .Char { ch: y }, shift: false, ctrl: true }, p)
+        let again = d.session.board.plan.to_yaml()
+        d.close()
+        assert gone != before && back == before && again == gone
+    }
+}
+
+test "a disabled breakpoint is passed by, and stops again once enabled" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+        let _ = click(mut d, .Do(.Build))
+        press(mut d, 5, true)
+        d.ide.editor.go(Spot { line: 25, col: 0 }, false)
+        press(mut d, 9)
+        press(mut d, 9, true)
+        d.running = true
+        for _ in 0..3 { d.run_live(100000000) }
+        let passed = d.running
+        d.ide.editor.go(Spot { line: 25, col: 0 }, false)
+        press(mut d, 9, true)
+        for _ in 0..3 { if d.running { d.run_live(100000000) } }
+        let stopped = !d.running && d.session.line() == .Some(26)
+        d.close()
+        assert passed && stopped
+    }
+}
+
+test "a click below a folded block lands on the line that is drawn there" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.blank(.Ide)
+        d.ide.editor = Editor.new("a\nvoid f(void) {\n  b;\n  c;\n}\nlast\n")
+        d.ide.editor.fold(1)
+        let p = d.picture(1280.0, 800.0)
+        // Rows now are: a, f, last.
+        for h in p.hits { if h.act is .Editor { d.handle(.Down { x: h.at.x + 60.0, y: h.at.y + 2.5 * 16.0, clicks: 1, shift: false }, p); break } }
+        let line = d.ide.editor.at.line
+        d.close()
+        assert line == 5
     }
 }

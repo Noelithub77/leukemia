@@ -2,7 +2,8 @@
 namespace studio
 
 /// A folder means the `lab.yaml` inside it.
-pub fn lab_path(path: str) -> str {
+pub fn lab_path(place: str) -> str {
+    let path = lab.slashes(place)
     if path.ends_with(".yaml") || path.ends_with(".yml") || path.ends_with(".json") { path.clone() } else { std.path.join(path, "lab.yaml") }
 }
 
@@ -12,7 +13,8 @@ const STARTER_LAB: str = "source: main.c\nclock: 12MHz\n\nparts:\n  - {id: U1, t
 
 /// Creates a lab, blank or as a copy of `from`: a template such as `lab1`, or any lab folder.
 /// Without a name, a copy keeps its title and a blank lab takes the folder's.
-pub fn create_lab(path: str, name: str, from: str) needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
+pub fn create_lab(place: str, name: str, from: str) needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
+    let path = lab.slashes(place)
     let file = std.path.join(path, "lab.yaml")
     if lab.read_if_there(file)? is .Some(_) { fail lab.Trouble { message: "`$file` already exists" } }
     let (text, dir) = if from.is_empty() { ("name: Untitled\n$STARTER_LAB", "") } else {

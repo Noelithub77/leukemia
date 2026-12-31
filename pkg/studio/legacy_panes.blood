@@ -1,0 +1,280 @@
+/// What the docked panes of the legacy IDE hold.
+namespace studio
+
+/// The newest lines that fit, in the code face.
+pub fn draw_lines(mut p: Paper, a: Area, lines: Vec<str>) {
+    let old = p.clip_to(a)
+    let rows = (a.h / 16.0).to_u64()
+    let skip = if lines.len() > rows { lines.len() - rows } else { 0 }
+    for i in skip..lines.len() { p.text(a.x + 3.0, a.y + ((i - skip).to_f64() + 0.5) * 16.0, lines[i], INK, .Mono, 12.0) }
+    p.unclip(old)
+}
+
+/// Build output. A double click on a mistake goes to its line.
+pub fn draw_output(d: Desk, mut p: Paper, a: Area) {
+    draw_lines(mut p, a, d.ide.output)
+    let rows = (a.h / 16.0).to_u64()
+    let skip = if d.ide.output.len() > rows { d.ide.output.len() - rows } else { 0 }
+    for i in skip..d.ide.output.len() { p.hit(area(a.x, a.y + (i - skip).to_f64() * 16.0, a.w, 16.0), .Issue { at: i }) }
+}
+
+priv fn debug_foot(d: Desk, mut p: Paper, a: Area) {
+    let half = if d.ide.command_open { std.f64.floor(a.w / 2.0) } else { 0.0 }
+    if half > 0.0 {
+        pane_title(mut p, area(a.x, a.y, half - 2.0, 20.0), "Command", .Some(.PaneCommand))
+        draw_lines(mut p, pane(mut p, area(a.x, a.y + 20.0, half - 2.0, a.h - 63.0)), d.ide.log)
+        let row = area(a.x, a.bottom() - 42.0, half - 2.0, 18.0)
+        p.box(row, 0xFFFFFF)
+        p.frame(row, LINE)
+        p.text(row.x + 5.0, row.y + 9.0, ">", INK, .Mono, 12.0)
+        p.text(row.x + 16.0, row.y + 9.0, d.ide.command, INK, .Mono, 12.0)
+        if d.focus is .Command { p.box(area(row.x + 16.0 + width(d.ide.command, .Mono, 12.0), row.y + 3.0, 1.0, 12.0), INK) }
+        p.hit(row, .Focus { at: .Command })
+        // What can be typed, narrowed by what has been.
+        let strip = area(a.x, a.bottom() - 24.0, half - 2.0, 24.0)
+        p.box(strip, FACE)
+        let typed = std.text.ascii_lower_str(d.ide.command)
+        let known: Vec<str> = ["BreakDisable", "BreakEnable", "BreakKill", "BreakList", "BreakSet", "Dir", "Display", "Exit", "Go", "Ostep", "Pstep", "Reset", "Tstep"]
+        for m in methods() { known.push(m.name.clone()) }
+        let words = [k.clone() for k in known if std.text.ascii_lower_str(k).starts_with(typed)]
+        p.text(strip.x + 5.0, strip.y + 11.0, fit(std.text.join(words, " "), .Sans, UI, strip.w - 10.0), INK, .Sans, UI)
+    }
+    let r = area(a.x + half, a.y, a.w - half, a.h)
+    let names: [(str, str); 4] = [("stack", "Call Stack + Locals"), ("memory", "Memory 1"), ("serial", "UART #1"), ("watch", "Watch 1")]
+    pane_title(mut p, area(r.x, r.y, r.w, 20.0), names[d.ide.dock].1, .None)
+    let inside = pane(mut p, area(r.x, r.y + 20.0, r.w, r.h - 42.0))
+    let old = p.clip_to(inside)
+    match d.ide.dock {
+        1 => draw_memory(d, mut p, inside)
+        2 => { let t = d.session.board.terminal_text(); draw_lines(mut p, inside, [l.clone() for l in t.split("\n")]); p.hit(inside, .Focus { at: .Terminal }) }
+        3 => draw_watch(d, mut p, inside)
+        _ => draw_stack(d, mut p, inside)
+    }
+    p.unclip(old)
+    low_tabs(mut p, area(r.x, r.bottom() - 22.0, r.w, 22.0), 1, names, d.ide.dock)
+}
+
+priv fn draw_stack(d: Desk, mut p: Paper, a: Area) {
+    let c1 = std.f64.floor(a.w * 0.34)
+    let c2 = std.f64.floor(a.w * 0.6)
+    let heads: [(f64, str); 3] = [(0.0, "Name"), (c1, "Location/Value"), (c2, "Type")]
+    p.box(area(a.x, a.y, a.w, 24.0), 0xF8F8F8)
+    for h in heads { p.text(a.x + h.0 + 5.0, a.y + 12.0, h.1, INK, .Sans, UI); p.box(area(a.x + h.0, a.y, 1.0, 24.0), SOFT) }
+    p.box(area(a.x, a.y + 24.0, a.w, 1.0), SOFT)
+    let y = a.y + 25.0
+    // Innermost call first; the last row is where the program started from.
+    // The innermost function's own variables follow its name.
+    let inner = d.session.function_at(d.session.board.cpu.pc)
+    let rows: Vec<(str, u64)> = [(d.session.function_at(d.session.board.cpu.pc), d.session.board.cpu.pc)]
+    for i in 0..d.session.calls.len() { let c = d.session.calls[d.session.calls.len() - 1 - i]; rows.push((d.session.function_at(c.from), c.from)) }
+    for r in rows {
+        if y > a.bottom() { break }
+        let first = y == a.y + 25.0
+        if first { p.box(area(a.x, y, a.w, 17.0), 0xF0F0F0) }
+        p.box(area(a.x + 12.0, y + 5.0, 7.0, 7.0), 0x9040C0, 2.0)
+        p.text(a.x + 25.0, y + 8.5, std.text.ascii_upper_str(r.0), INK, .Sans, UI)
+        p.text(a.x + c1 + 5.0, y + 8.5, "C:0x${mcs51.hex(r.1, 4)}", INK, .Sans, UI)
+        p.box(area(a.x, y + 17.0, a.w, 1.0), 0xE8E8E8)
+        y += 18.0
+        if !first { continue }
+        for v in d.session.locals(inner) {
+            if y > a.bottom() { break }
+            p.box(area(a.x + 30.0, y + 5.0, 7.0, 7.0), 0x3070C0, 2.0)
+            p.text(a.x + 43.0, y + 8.5, v.name, INK, .Sans, UI)
+            p.text(a.x + c1 + 5.0, y + 8.5, d.session.value(v), INK, .Sans, UI)
+            p.text(a.x + c2 + 5.0, y + 8.5, "auto - ${v.kind}", INK, .Sans, UI)
+            p.box(area(a.x, y + 17.0, a.w, 1.0), 0xE8E8E8)
+            y += 18.0
+        }
+    }
+}
+
+/// Watched expressions with their values now, then an empty row to add one.
+priv fn draw_watch(d: Desk, mut p: Paper, a: Area) {
+    let c1 = std.f64.floor(a.w * 0.4)
+    let c2 = std.f64.floor(a.w * 0.75)
+    p.box(area(a.x, a.y, a.w, 24.0), 0xF8F8F8)
+    let heads: [(f64, str); 3] = [(0.0, "Name"), (c1, "Value"), (c2, "Type")]
+    for h in heads { p.text(a.x + h.0 + 5.0, a.y + 12.0, h.1, INK, .Sans, UI); p.box(area(a.x + h.0, a.y, 1.0, 24.0), SOFT) }
+    p.box(area(a.x, a.y + 24.0, a.w, 1.0), SOFT)
+    for i in 0..d.ide.watch.len() + 1 {
+        let y = a.y + 25.0 + i.to_f64() * 18.0
+        if y > a.bottom() { break }
+        let last = i == d.ide.watch.len()
+        p.box(area(a.x + 12.0, y + 5.0, 7.0, 7.0), if last { 0xD0D0D0 } else { 0x3070C0 }, 2.0)
+        p.text(a.x + 25.0, y + 8.5, if last { "<Enter expression>" } else { d.ide.watch[i].clone() }, if last { 0x707070 } else { INK }, .Sans, UI)
+        if !last {
+            let (value, kind) = d.session.evaluate(d.ide.watch[i]) ?? ("<cannot evaluate>", "")
+            p.text(a.x + c1 + 5.0, y + 8.5, value, INK, .Sans, UI)
+            p.text(a.x + c2 + 5.0, y + 8.5, kind, INK, .Sans, UI)
+        }
+        p.box(area(a.x, y + 17.0, a.w, 1.0), 0xE8E8E8)
+        p.hit(area(a.x, y, a.w, 18.0), .Watch { at: i }, if last { "Add" } else { "Double-click to change, empty to remove" })
+    }
+}
+
+/// The address in the Memory box, such as `D:0x30`, as a space and a number.
+pub fn parse_address(s: str) -> (str, u64) {
+    let t = s.trim()
+    if t.len() > 2 && t.byte(1) == ':' { return (std.text.ascii_upper_str(t[0..1].clone()), lab.number(t[2..t.len()]) ?? 0) }
+    ("D", lab.number(t) ?? 0)
+}
+
+pub fn draw_memory(d: Desk, mut p: Paper, a: Area) {
+    let (space, from) = parse_address(d.ide.address)
+    p.box(area(a.x, a.y, a.w, 25.0), FACE)
+    p.text(a.x + 5.0, a.y + 12.5, "Address:", INK, .Sans, UI)
+    let box_ = area(a.x + 58.0, a.y + 3.0, std.num.max(a.w - 90.0, 60.0), 19.0)
+    p.box(box_, 0xFFFFFF)
+    p.frame(box_, if d.focus is .Address { PICK } else { LINE })
+    p.text(box_.x + 4.0, box_.y + 9.5, d.ide.address, INK, .Sans, UI)
+    if d.focus is .Address { p.box(area(box_.x + 5.0 + width(d.ide.address, .Sans, UI), box_.y + 3.0, 1.0, 13.0), INK) }
+    p.hit(box_, .Focus { at: .Address }, "D: direct, I: indirect, X: external, C: code")
+    let wide = space == "X" || space == "C"
+    let left = if wide { 74.0 } else { 60.0 }
+    // As many bytes as the pane has room for, like the original.
+    let per = std.num.max(((a.w - left - 8.0) / 21.6).to_u64(), 1)
+    let rows = ((a.h - 25.0) / 16.0).to_u64() + 1
+    for r in 0..rows {
+        let at = from + r * per
+        let hexes = ""
+        for k in 0..per {
+            let v = d.session.peek(space, at + k) catch { lab.Trouble { .. } => { break } }
+            hexes.push(" ${mcs51.hex(v.to_u64(), 2)}")
+        }
+        if hexes.is_empty() { break }
+        let y = a.y + 25.0 + (r.to_f64() + 0.5) * 16.0
+        p.text(a.x + 4.0, y, "$space:0x${mcs51.hex(at, if wide { 4 } else { 2 })}:", INK, .Mono, 12.0)
+        p.text(a.x + left, y, hexes, INK, .Mono, 12.0)
+    }
+}
+
+priv fn draw_project(d: Desk, mut p: Paper, room: Area) {
+    let a = pane(mut p, room)
+    let old = p.clip_to(a)
+    let rows: [(f64, str, str); 4] = [(0.0, "manage", "Project: ${d.session.board.plan.name}"), (1.0, "target", "Target 1"), (2.0, "group", "Source Group 1"), (3.0, "file", d.session.board.plan.source.clone())]
+    for i in 0..4u64 {
+        let y = a.y + 4.0 + i.to_f64() * 17.0
+        let x = a.x + 18.0 + rows[i].0 * 16.0
+        if i > 0 { p.box(area(x - 9.0, y + 8.0, 8.0, 1.0), LINE); p.box(area(x - 9.0, y - 8.0, 1.0, 17.0), LINE) }
+        if i < 3 { let b = area(x - 13.0, y + 4.0, 9.0, 9.0); p.box(b, 0xFFFFFF, 0.0, 1.0, 0x808080); p.box(area(b.x + 2.0, b.y + 4.0, 5.0, 1.0), INK) }
+        p.picture(rows[i].1, x, y + 1.0, true, 14.0)
+        p.text(x + 18.0, y + 8.5, rows[i].2, INK, .Sans, UI)
+        if i == 1 { p.hit(area(a.x, y, a.w, 17.0), .Do(.Options)) }
+        if i == 3 { p.hit(area(a.x, y, a.w, 17.0), .Do(.ShowIde)) }
+    }
+    p.unclip(old)
+}
+
+priv fn low_hex(n: u64, w: u64) -> str { std.text.ascii_lower_str("0x${mcs51.hex(n, w)}") }
+
+/// Names, values and whether the last stop changed them, in the classic order.
+pub fn register_rows(d: Desk) -> Vec<(str, str, bool)> {
+    let now = lab.registers(d.session.board.cpu)
+    let was = d.session.before
+    let out: Vec<(str, str, bool)> = []
+    for i in 0..8u64 { out.push(("r$i", low_hex(now.r[i].to_u64(), 2), now.r[i] != was.r[i])) }
+    out.push(("a", low_hex(now.a, 2), now.a != was.a))
+    out.push(("b", low_hex(now.b, 2), now.b != was.b))
+    out.push(("sp", low_hex(now.sp, 2), now.sp != was.sp))
+    out.push(("sp_max", low_hex(now.sp_max, 2), now.sp_max != was.sp_max))
+    out.push(("dptr", low_hex(now.dptr, 4), now.dptr != was.dptr))
+    out.push(("PC $", "C:0x${mcs51.hex(now.pc, 4)}", now.pc != was.pc))
+    out.push(("states", "${d.session.board.cpu.cycles}", false))
+    out.push(("sec", seconds_text(d.session.board, 8), false))
+    out.push(("psw", low_hex(now.psw, 2), now.psw != was.psw))
+    out
+}
+
+/// Simulated seconds with exact decimals, never rounded by floating point.
+pub fn seconds_text(b: board.Board, places: u64) -> str {
+    let nanos = (b.micros() * 1000.0 + 0.5).to_u64()
+    let frac = "${1000000000 + nanos % 1000000000}"
+    let digits = "${frac[1..10]}00"
+    "${nanos / 1000000000}.${digits[0..places]}"
+}
+
+priv fn draw_registers(d: Desk, mut p: Paper, room: Area) {
+    let a = pane(mut p, room)
+    let old = p.clip_to(a)
+    let split = std.f64.floor(a.w * 0.5)
+    p.box(area(a.x, a.y, a.w, 21.0), FACE)
+    p.text(a.x + 4.0, a.y + 10.5, "Register", INK, .Sans, UI)
+    p.text(a.x + split + 4.0, a.y + 10.5, "Value", INK, .Sans, UI)
+    let rows = register_rows(d)
+    p.box(area(a.x + split, a.y + 3.0, 1.0, 15.0), SOFT)
+    let y = a.y + 21.0
+    for i in 0..rows.len() {
+        if i == 0 || i == 8 {
+            let b = area(a.x + 5.0, y + 3.0, 9.0, 9.0)
+            p.frame(b, 0x808080)
+            p.box(area(b.x + 2.0, b.y + 4.0, 5.0, 1.0), INK)
+            p.text(a.x + 24.0, y + 8.0, if i == 0 { "Regs" } else { "Sys" }, INK, .Sans, UI)
+            y += 16.0
+        }
+        if rows[i].2 { p.box(area(a.x + 30.0, y, a.w - 30.0, 16.0), PICK) }
+        let ink: u32 = if rows[i].2 { 0xFFFFFF } else { INK }
+        p.box(area(a.x + 9.0, y + 8.0, 20.0, 1.0), SOFT)
+        p.text(a.x + 40.0, y + 8.0, rows[i].0, ink, .Sans, UI)
+        p.text(a.x + split + 4.0, y + 8.0, rows[i].1, ink, .Sans, UI)
+        if i != 14 && i != 15 { p.hit(area(a.x + 18.0, y, a.w - 18.0, 16.0), .Register { at: i }, "Double-click to change") }
+        y += 16.0
+    }
+    // `psw` is the last row, and opens to its flags.
+    let b = area(a.x + 24.0, y - 12.0, 9.0, 9.0)
+    p.box(b, 0xFFFFFF, 0.0, 1.0, 0x808080)
+    p.box(area(b.x + 2.0, b.y + 4.0, 5.0, 1.0), INK)
+    if !d.ide.flags_open { p.box(area(b.x + 4.0, b.y + 2.0, 1.0, 5.0), INK) }
+    p.hit(b.inset(-3.0), .Register { at: 99 })
+    if d.ide.flags_open {
+        let psw = d.session.board.cpu.psw()
+        let flags: [str; 7] = ["p", "f1", "ov", "rs", "f0", "ac", "cy"]
+        let shift: [u8; 7] = [0, 1, 2, 3, 5, 6, 7]
+        for i in 0..7u64 {
+            let v = (psw >> shift[i]) & (if i == 3 { 3 } else { 1 })
+            p.text(a.x + 52.0, y + 8.0, flags[i], INK, .Sans, UI)
+            p.text(a.x + split + 4.0, y + 8.0, "$v", INK, .Sans, UI)
+            y += 16.0
+        }
+    }
+    p.unclip(old)
+}
+
+pub fn pad_left(s: str, n: u64) -> str { let out = s.clone(); while out.len() < n { out = " $out" }; out }
+pub fn pad_right(s: str, n: u64) -> str { let out = s.clone(); while out.len() < n { out.push(" ") }; out }
+
+priv fn untabbed(l: str) -> str { l.replace("\t", "    ") }
+
+/// Disassembly mixed with source lines, opening at the current instruction.
+pub fn disasm_rows(d: Desk, count: u64) -> Vec<(str, bool, bool, u64)> {
+    let s = d.session
+    let out: Vec<(str, bool, bool, u64)> = []
+    let at: u64 = s.board.cpu.pc
+    while out.len() < count && at < 0x10000 {
+        let line = s.line_starting(at)
+        if line > 0 { out.push(("${pad_left("$line", 6)}: ${if line <= d.ide.editor.lines.len() { untabbed(d.ide.editor.lines[line - 1]) } else { "" }}", true, false, at)) }
+        let l = mcs51.disassemble(s.board.cpu.code, at)
+        let bytes = std.text.join([mcs51.hex(b.to_u64(), 2) for b in l.bytes], "")
+        out.push(("C:0x${mcs51.hex(at, 4)}    ${pad_right(bytes, 9)}${l.text}", false, at == s.board.cpu.pc, at))
+        at += l.bytes.len()
+    }
+    out
+}
+
+priv fn draw_disasm(d: Desk, mut p: Paper, room: Area) {
+    let a = pane(mut p, room)
+    let old = p.clip_to(a)
+    p.box(area(a.x, a.y, 16.0, a.h), 0xE8E8E8)
+    let rows = disasm_rows(d, (a.h / 16.0).to_u64() + 1)
+    for i in 0..rows.len() {
+        let y = a.y + i.to_f64() * 16.0
+        if rows[i].2 { p.box(area(a.x + 16.0, y, a.w - 16.0, 16.0), 0xFFFF00); p.tri(a.x + 3.0, y + 3.0, a.x + 3.0, y + 13.0, a.x + 13.0, y + 8.0, 0xE0B000) }
+        if !rows[i].1 { p.box(area(a.x, y, 5.0, 16.0), if d.session.visited[rows[i].3] { 0x008000 } else { 0xC0C0C0 }) }
+        for b in d.session.breaks { if b.at == rows[i].3 && !rows[i].1 { p.disc(a.x + 8.0, y + 8.0, 5.0, 0xFF0000, 1.0, 0x600000) } }
+        p.text(a.x + 22.0, y + 8.0, rows[i].0, if rows[i].1 { 0x800000 } else { INK }, .Mono, CODE)
+        if !rows[i].1 { p.hit(area(a.x, y, a.w, 16.0), .Code { at: rows[i].3 }) }
+    }
+    if d.focus is .Disasm { p.frame(a, PICK) }
+    p.unclip(old)
+}
+

@@ -1,0 +1,192 @@
+/// The larger windows of the legacy look: find and replace, breakpoints, target options and
+/// component properties.
+namespace studio
+
+/// A plain push button. `None` draws it grey.
+pub fn button(d: Desk, mut p: Paper, a: Area, label: str, act: Act, live: bool = true) {
+    let here = live && a.holds(d.pointer_x, d.pointer_y)
+    p.box(a, if here { 0xE5F1FB } else { 0xE1E1E1 }, 0.0, 1.0, if here { PICK } else { 0xADADAD })
+    p.text_mid(a.x + a.w / 2.0, a.y + a.h / 2.0, label, if live { INK } else { 0x9A9A9A }, .Sans, UI)
+    if live { p.hit(a, act) }
+}
+
+/// A text box that takes typing while `on`.
+priv fn entry(mut p: Paper, a: Area, text: str, on: bool, focus: Focus) {
+    p.box(a, 0xFFFFFF)
+    p.frame(a, if on { PICK } else { 0x7A7A7A })
+    let old = p.clip_to(a.inset(1.0))
+    p.text(a.x + 5.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
+    if on { p.box(area(a.x + 6.0 + width(text, .Sans, UI), a.y + 4.0, 1.0, a.h - 8.0), INK) }
+    p.unclip(old)
+    p.hit(a, .Focus { at: focus })
+}
+
+priv fn note_line(d: Desk, mut p: Paper, x: f64, y: f64, w: f64) { p.text(x, y, fit(d.note, .Sans, UI, w), 0xC02020, .Sans, UI) }
+
+pub fn draw_seek(d: Desk, mut p: Paper, room: Area, swap: bool) {
+    let a = sheet_at(mut p, room, 460.0, if swap { 150.0 } else { 118.0 }, if swap { "Replace" } else { "Find" }, CLASSIC_TONE, .Close)
+    p.text(a.x + 14.0, a.y + 46.0, "Find what:", INK, .Sans, UI)
+    entry(mut p, area(a.x + 90.0, a.y + 35.0, 250.0, 22.0), d.path, d.focus is .Path, .Path)
+    if swap {
+        p.text(a.x + 14.0, a.y + 76.0, "Replace with:", INK, .Sans, UI)
+        entry(mut p, area(a.x + 90.0, a.y + 65.0, 250.0, 22.0), d.second, d.focus is .Second, .Second)
+    }
+    let some = !d.path.is_empty()
+    button(d, mut p, area(a.right() - 104.0, a.y + 35.0, 90.0, 22.0), "Find Next", .Accept, some)
+    if swap {
+        button(d, mut p, area(a.right() - 104.0, a.y + 65.0, 90.0, 22.0), "Replace", .Do(.SwapOne), some)
+        button(d, mut p, area(a.right() - 104.0, a.y + 93.0, 90.0, 22.0), "Replace All", .Do(.SwapAll), some)
+    }
+    button(d, mut p, area(a.right() - 104.0, a.bottom() - 32.0, 90.0, 22.0), "Close", .Do(.Close))
+    note_line(d, mut p, a.x + 14.0, a.bottom() - 21.0, a.w - 130.0)
+}
+
+/// Every breakpoint, on or off, then a box to add another.
+pub fn draw_breaks(d: Desk, mut p: Paper, room: Area) {
+    let a = sheet_at(mut p, room, 520.0, 320.0, "Breakpoints", CLASSIC_TONE, .Close)
+    p.text(a.x + 14.0, a.y + 42.0, "Current Breakpoints:", INK, .Sans, UI)
+    let list = area(a.x + 14.0, a.y + 52.0, a.w - 28.0, 170.0)
+    p.box(list, 0xFFFFFF)
+    p.frame(list, 0x7A7A7A)
+    let old = p.clip_to(list.inset(1.0))
+    let file = d.session.program.file.clone()
+    for i in 0..d.session.breaks.len() + d.ide.off.len() {
+        let on = i < d.session.breaks.len()
+        let b = if on { d.session.breaks[i] } else { d.ide.off[i - d.session.breaks.len()] }
+        let y = list.y + 13.0 + i.to_f64() * 20.0
+        let c = area(list.x + 6.0, y - 6.5, 13.0, 13.0)
+        tick(mut p, c, on)
+        p.hit(c, .Flip { at: i }, if on { "Disable" } else { "Enable" })
+        let place = if b.line > 0 { "\\\\$file\\${b.line}" } else { "C:0x${mcs51.hex(b.at, 4)}" }
+        p.text(list.x + 28.0, y, "${if i < 10 { "0" } else { "" }}$i: (E C:0x${mcs51.hex(b.at, 4)}) '$place'", INK, .Sans, UI)
+        let x = area(list.right() - 24.0, y - 8.0, 16.0, 16.0)
+        p.line(x.x + 4.0, x.y + 4.0, x.x + 12.0, x.y + 12.0, 0xC02020, 1.6)
+        p.line(x.x + 12.0, x.y + 4.0, x.x + 4.0, x.y + 12.0, 0xC02020, 1.6)
+        p.hit(x, .Unbreak { at: i }, "Kill")
+    }
+    p.unclip(old)
+    p.text(a.x + 14.0, a.y + 244.0, "Expression:", INK, .Sans, UI)
+    entry(mut p, area(a.x + 90.0, a.y + 233.0, 250.0, 22.0), d.path, d.focus is .Path, .Path)
+    button(d, mut p, area(a.x + 350.0, a.y + 233.0, 74.0, 22.0), "Define", .Accept, !d.path.is_empty())
+    button(d, mut p, area(a.x + 90.0, a.bottom() - 34.0, 120.0, 22.0), "Kill All", .Do(.ClearBreaks), d.can(.ClearBreaks))
+    button(d, mut p, area(a.right() - 104.0, a.bottom() - 34.0, 90.0, 22.0), "Close", .Do(.Close))
+    note_line(d, mut p, a.x + 90.0, a.y + 268.0, 330.0)
+}
+
+priv const PAGES: [str; 11] = ["Device", "Target", "Output", "Listing", "User", "C51", "A51", "BL51 Locate", "BL51 Misc", "Debug", "Utilities"]
+
+/// The lab's microcontroller, by its place among the parts.
+pub fn Desk.chip(d: Desk) -> Option<u64> {
+    for i in 0..d.session.board.plan.parts.len() { if d.session.board.plan.parts[i].kind is .Mcu(_) { return .Some(i) } }
+    .None
+}
+
+pub const CHIPS: [mcs51.Model; 2] = [.At89c51, .At89s52]
+
+priv fn radio(mut p: Paper, x: f64, y: f64, label: str, on: bool, act: Act) {
+    p.disc(x + 6.5, y, 6.5, 0xFFFFFF, 1.0, 0x505050)
+    if on { p.disc(x + 6.5, y, 3.5, PICK) }
+    p.text(x + 20.0, y, label, INK, .Sans, UI)
+    p.hit(area(x, y - 9.0, width(label, .Sans, UI) + 24.0, 18.0), act)
+}
+
+/// A setting this toolchain fixes: shown as the original does, without a way to change it.
+priv fn fixed(mut p: Paper, x: f64, y: f64, label: str, on: bool) {
+    let c = area(x, y - 6.5, 13.0, 13.0)
+    p.box(c, 0xF4F4F4)
+    p.frame(c, 0xB0B0B0)
+    if on { p.path([(c.x + 3.0, c.y + 6.5), (c.x + 5.5, c.y + 9.5), (c.x + 10.0, c.y + 3.0)], 0x9A9A9A, 1.6) }
+    p.text(x + 20.0, y, label, 0x808080, .Sans, UI)
+}
+
+pub fn draw_options(d: Desk, mut p: Paper, room: Area) {
+    let a = sheet_at(mut p, room, 640.0, 475.0, "Options for Target 'Target 1'", CLASSIC_TONE, .Close)
+    let page = area(a.x + 10.0, a.y + 54.0, a.w - 20.0, a.h - 100.0)
+    p.box(page, 0xF9F9F9)
+    p.frame(page, 0xDCDCDC)
+    let x = a.x + 12.0
+    for i in 0..PAGES.len() {
+        let w = width(PAGES[i], .Sans, UI) + 14.0
+        let on = d.ide.page == i
+        let t = area(x, a.y + (if on { 32.0 } else { 34.0 }), w, if on { 23.0 } else { 20.0 })
+        p.box(t, if on { 0xF9F9F9 } else { 0xF0F0F0 })
+        p.frame(t, 0xDCDCDC)
+        if on { p.box(area(t.x + 1.0, t.bottom() - 1.0, t.w - 2.0, 2.0), 0xF9F9F9) }
+        p.text(x + 7.0, a.y + 44.0, PAGES[i], INK, .Sans, UI)
+        p.hit(t, .Page { at: i })
+        x += w
+    }
+    let left = page.x + 18.0
+    let top = page.y + 24.0
+    let model = CHIPS[std.num.min(d.start, 1)]
+    let hex = "${stem_of(d.session.board.plan.source)}.hex"
+    match d.ide.page {
+        0 => {
+            p.text(left, top, "Vendor:", INK, .Sans, UI)
+            p.text(left + 70.0, top, "Microchip", INK, .Sans, UI)
+            p.text(left, top + 20.0, "Toolset:", INK, .Sans, UI)
+            p.text(left + 70.0, top + 20.0, "SDCC and A51", INK, .Sans, UI)
+            for i in 0..CHIPS.len() { radio(mut p, left, top + 60.0 + i.to_f64() * 24.0, CHIPS[i].name(), d.start == i, .Start { at: i }) }
+            p.text(left + 180.0, top + 60.0, "8051 core, ${model.flash() / 1024} KB flash, ${model.ram()} bytes RAM", INK, .Sans, UI)
+            p.text(left + 180.0, top + 80.0, "32 I/O lines, ${if d.start == 0 { "two timers, 5" } else { "three timers, 6" }} interrupt sources, serial port", INK, .Sans, UI)
+        }
+        1 => {
+            p.text(left, top, model.name(), INK, .Bold, UI)
+            p.text(left, top + 36.0, "Xtal:", INK, .Sans, UI)
+            entry(mut p, area(left + 36.0, top + 25.0, 90.0, 22.0), d.path, d.focus is .Path, .Path)
+            fixed(mut p, left + 300.0, top + 36.0, "Use On-chip ROM (0x0-0x${mcs51.hex(model.flash() - 1, 4)})", true)
+            p.text(left, top + 78.0, "Memory Model:", INK, .Sans, UI)
+            p.text(left + 110.0, top + 78.0, "Small: variables in DATA", INK, .Sans, UI)
+            p.text(left, top + 102.0, "Code Rom Size:", INK, .Sans, UI)
+            p.text(left + 110.0, top + 102.0, "Large: 64K program", INK, .Sans, UI)
+            p.text(left, top + 126.0, "Operating system:", INK, .Sans, UI)
+            p.text(left + 110.0, top + 126.0, "None", INK, .Sans, UI)
+        }
+        2 => {
+            p.text(left, top, "Name of Executable:", INK, .Sans, UI)
+            p.text(left + 120.0, top, stem_of(hex), INK, .Sans, UI)
+            fixed(mut p, left, top + 36.0, "Debug Information", true)
+            fixed(mut p, left, top + 62.0, "Create HEX File", true)
+            p.text(left + 200.0, top + 62.0, "out/$hex", INK, .Sans, UI)
+            fixed(mut p, left, top + 88.0, "Create Library", false)
+        }
+        5 => {
+            fixed(mut p, left, top, "Keil C51 source is translated for SDCC", true)
+            fixed(mut p, left, top + 26.0, "Keep calls to empty delay functions", true)
+        }
+        9 => {
+            fixed(mut p, left, top, "Use Simulator", true)
+            fixed(mut p, left, top + 26.0, "Load Application at Startup", true)
+            fixed(mut p, left, top + 52.0, "Run to main()", false)
+        }
+        _ => p.text(left, top, "Nothing to set for this toolchain.", 0x808080, .Sans, UI)
+    }
+    note_line(d, mut p, a.x + 14.0, a.bottom() - 24.0, 300.0)
+    button(d, mut p, area(a.right() - 290.0, a.bottom() - 35.0, 84.0, 23.0), "OK", .Accept)
+    button(d, mut p, area(a.right() - 198.0, a.bottom() - 35.0, 84.0, 23.0), "Cancel", .Do(.Close))
+    button(d, mut p, area(a.right() - 106.0, a.bottom() - 35.0, 92.0, 23.0), "Help", .Nothing, false)
+}
+
+/// Component properties: reference, then value, or program file and clock for the chip.
+pub fn draw_component(d: Desk, mut p: Paper, room: Area, part: u64) {
+    let q = d.session.board.plan.parts[part]
+    let chip = q.kind is .Mcu(_)
+    let a = sheet_at(mut p, room, 500.0, if chip { 236.0 } else { 160.0 }, "Edit Component", CLASSIC_TONE, .Close)
+    p.text(a.x + 16.0, a.y + 50.0, "Part Reference:", INK, .Sans, UI)
+    entry(mut p, area(a.x + 130.0, a.y + 39.0, 160.0, 22.0), d.second, d.focus is .Second, .Second)
+    p.text(a.x + 16.0, a.y + 80.0, "Part Value:", INK, .Sans, UI)
+    if chip {
+        p.text(a.x + 135.0, a.y + 80.0, board.type_name(q.kind), INK, .Sans, UI)
+        p.text(a.x + 16.0, a.y + 120.0, "Program File:", INK, .Sans, UI)
+        let f = area(a.x + 130.0, a.y + 109.0, 160.0, 22.0)
+        p.box(f, 0xFFFFFF)
+        p.frame(f, 0x7A7A7A)
+        p.text(f.x + 5.0, f.y + 11.0, fit("out/${stem_of(d.session.board.plan.source)}.hex", .Sans, UI, f.w - 8.0), INK, .Sans, UI)
+        button(d, mut p, area(f.right() + 6.0, f.y, 82.0, 22.0), "Edit Source", .Do(.ShowIde))
+        p.text(a.x + 16.0, a.y + 150.0, "Clock Frequency:", INK, .Sans, UI)
+        entry(mut p, area(a.x + 130.0, a.y + 139.0, 160.0, 22.0), d.path, d.focus is .Path, .Path)
+    } else { entry(mut p, area(a.x + 130.0, a.y + 69.0, 160.0, 22.0), d.path, d.focus is .Path, .Path) }
+    button(d, mut p, area(a.right() - 100.0, a.y + 39.0, 86.0, 23.0), "OK", .Accept)
+    button(d, mut p, area(a.right() - 100.0, a.y + 68.0, 86.0, 23.0), "Cancel", .Do(.Close))
+    note_line(d, mut p, a.x + 16.0, a.bottom() - 18.0, a.w - 32.0)
+}

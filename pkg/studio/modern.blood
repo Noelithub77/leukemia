@@ -296,7 +296,7 @@ priv fn registers_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
             let on = (pins >> (7 - k).to_u8()) & 1 == 1
             let cx = x + 46.0 + k.to_f64() * 22.0
             p.disc(cx, y, 6.0, if on { h.red } else { h.page }, 1.0, if on { h.red } else { h.off })
-            p.hit(area(cx - 11.0, y - 11.0, 22.0, 22.0), .Port { port: n, bit: 7 - k }, "P$n.${7 - k}: click to flip its latch")
+            p.hit(area(cx - 11.0, y - 11.0, 22.0, 22.0), .Bit { at: 0x80 + n * 16, bit: 7 - k }, "P$n.${7 - k}: click to flip its latch")
         }
         y += 24.0
     }

@@ -1,0 +1,150 @@
+/// Values by name: registers, special function registers, bits, memory and the program's own
+/// variables. The watch window, the call stack and typed assignments all read names here.
+namespace lab
+
+/// A variable from SDCC's debug file.
+pub struct Variable {
+    pub name: str
+    /// The function it belongs to, empty for a global.
+    pub scope: str
+    pub kind: str
+    pub size: u64
+    /// Memory space as in `peek`; `R` lives in registers and `B` is a bit.
+    pub space: str
+    pub at: u64
+    pub regs: Vec<u64>
+}
+
+/// Reads `G$count$0_0$0({2}SI:U),E,0,0` or `Lmain.add$i$1_0$2({2}SI:S),R,0,0,[r6,r7]`.
+pub fn parse_variable(l: str) -> Option<Variable> {
+    let .Some(open) = (try l.find("(")).ok() else { return .None }
+    let .Some(shut) = (try l.find(")")).ok() else { return .None }
+    let place = [w.clone() for w in l[0..open].clone().split("$")]
+    let rest = [w.clone() for w in l[shut + 1..l.len()].clone().split(",")]
+    if place.len() < 2 || rest.len() < 2 { return .None }
+    let shape = l[open + 1..shut].clone()
+    let .Some(end) = (try shape.find("}")).ok() else { return .None }
+    let size = std.num.parse_u64(shape[1..end]) ?? 0
+    let kind = type_text(shape[end + 1..shape.len()])
+    if kind.is_empty() || size == 0 { return .None }
+    let scope = if place[0].starts_with("L") { let dot = place[0].find(".") ?? 0; place[0][dot + 1..place[0].len()].clone() } else { "" }
+    let space = match rest[1] { "E" | "I" => "D", "G" => "I", "F" | "A" => "X", "C" | "D" => "C", "H" | "J" => "B", "R" => "R", _ => { return .None } }
+    let regs: Vec<u64> = []
+    if space == "R" {
+        let .Some(a) = (try l.find("[")).ok() else { return .None }
+        for w in l[a + 1..l.len()].clone().replace("]", "").split(",") { if w.starts_with("r") && w.len() == 2 { regs.push((w.byte(1) - '0').to_u64()) } }
+        if regs.len() != size { return .None }
+    }
+    .Some(Variable { name: place[1].clone(), scope, kind, size, space, at: 0, regs })
+}
+
+/// `SC:U` is `uchar`, `DA4d,SI:S` is `array[4] of int`. Empty for functions.
+priv fn type_text(t: str) -> str {
+    let parts = [w.clone() for w in t.split(",")]
+    let last = parts[parts.len() - 1].clone()
+    if parts[0].starts_with("DF") { return "" }
+    let base = if last.starts_with("SB") || last.starts_with("SX") { "bit" }
+        else if last.starts_with("SF") { "float" }
+        else if last.starts_with("SV") { "void" }
+        else if last.starts_with("ST") { "struct" }
+        else {
+            let plain = match last[0..std.num.min(2, last.len())] { "SC" => "char", "SI" => "int", "SL" => "long", "SS" => "short", _ => "" }
+            if last.ends_with(":U") { "u$plain" } else { plain.clone() }
+        }
+    if parts.len() == 1 { return base }
+    let first = parts[0].clone()
+    if first.starts_with("DA") { "array${first.replace("DA", "").replace("d", "")} of $base" } else { "ptr to $base" }
+}
+
+/// The variables a function owns, in the order the compiler lists them.
+pub fn Session.locals(s: Session, function: str) -> Vec<Variable> { [v.clone() for v in s.program.variables if v.scope == function] }
+
+priv fn hex_value(n: u64, bytes: u64) -> str { "0x${mcs51.hex(n, bytes * 2)}" }
+
+pub fn Session.value(s: Session, v: Variable) -> str {
+    if v.kind.starts_with("array") || v.kind == "struct" { return "${v.space}:0x${mcs51.hex(v.at, 2)}" }
+    if v.space == "B" { return if s.board.cpu.read_bit(v.at) { "1" } else { "0" } }
+    let n: u64 = 0
+    // Little end first, in memory and in the register list.
+    for i in 0..v.size {
+        let b: u64 = if v.space == "R" { s.board.cpu.r(v.regs[i]).to_u64() } else { (s.peek(v.space, v.at + i) ?? 0).to_u64() }
+        n = n | (b << (8 * i))
+    }
+    let shown = hex_value(n, v.size)
+    if v.size == 1 && !(v.space == "D" && v.at >= 0x80) && n >= 32 && n < 127 && v.kind.ends_with("char") { let c = std.bytes.Bytes.new(); c.push_byte(n.to_u8()); shown.push(" '${c.to_str() ?? ""}'") }
+    shown
+}
+
+/// What a typed name stands for.
+priv enum Place { Register(str), Var(Variable), None }
+
+priv fn cell(name: str, kind: str, space: str, at: u64) -> Place { .Var(Variable { name: name.clone(), scope: "", kind: kind.clone(), size: 1, space: space.clone(), at, regs: [] }) }
+
+priv fn Session.place(s: Session, text: str) -> Place {
+    let t = text.trim()
+    if t.is_empty() { return .None }
+    let here = s.function_at(s.board.cpu.pc)
+    for own in [here, ""] { for v in s.program.variables { if v.name == t && v.scope == own { return .Var(v.clone()) } } }
+    let up = std.text.ascii_upper_str(t)
+    for r in ["R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "A", "DPTR", "PC"] { if up == r { return .Register(r.clone()) } }
+    for n in mcs51.SFRS { if up == n.name { return cell(up, "uchar", "D", n.at) } }
+    for n in mcs51.BITS { if up == n.name { return cell(up, "bit", "B", n.at) } }
+    if up.len() > 2 && up.byte(1) == ':' {
+        let space = up[0..1].clone()
+        let .Some(at) = number(up[2..up.len()]) else { return .None }
+        if (try s.peek(space, at)).ok() is .Some(_) { return cell(up, "uchar", space, at) }
+        return .None
+    }
+    // P1.0 or P1^0
+    let dot = up.find(".") ?? up.find("^") ?? 0
+    if dot > 0 && dot + 2 == up.len() {
+        let which = (up.byte(dot + 1)).to_u64()
+        for n in mcs51.SFRS { if up[0..dot] == n.name && n.at % 8 == 0 && which >= 48 && which < 56 { return cell(up, "bit", "B", n.at + which - 48) } }
+    }
+    .None
+}
+
+/// A name's value and type, or nothing when it means nothing here.
+pub fn Session.evaluate(s: Session, text: str) -> Option<(str, str)> {
+    let c = s.board.cpu
+    match s.place(text) {
+        .None => .None
+        .Var(v) => .Some((s.value(v), v.kind.clone()))
+        .Register(r) => match r {
+            "A" => .Some((hex_value(c.acc(), 1), "uchar"))
+            "DPTR" => .Some((hex_value(c.dptr(), 2), "uint"))
+            "PC" => .Some((hex_value(c.pc, 2), "uint"))
+            _ => .Some((hex_value(c.r((r.byte(1) - '0').to_u64()).to_u64(), 1), "uchar"))
+        }
+    }
+}
+
+/// Writes a register, bit, byte or variable by name.
+pub fn Session.assign(mut s: Session, name: str, v: u64) fails { Trouble } {
+    let bank = s.board.cpu.reg(mcs51.PSW) & 0x18
+    match s.place(name) {
+        .None => fail Trouble { message: "nothing here is called `$name`" }
+        .Register(r) => match r {
+            "A" => s.poke("D", mcs51.ACC, v)?
+            "DPTR" => { if v > 0xFFFF { fail Trouble { message: "$v does not fit in DPTR" } }; s.poke("D", mcs51.DPH, v >> 8)?; s.poke("D", mcs51.DPL, v & 255)? }
+            "PC" => { if v > 0xFFFF { fail Trouble { message: "$v is past 64 KB" } }; s.board.cpu.pc = v }
+            _ => s.poke("I", bank + (r.byte(1) - '0').to_u64(), v)?
+        }
+        .Var(x) => {
+            if x.kind.starts_with("array") || x.kind == "struct" { fail Trouble { message: "`$name` holds several values; write one with its address, such as X:0x10" } }
+            if x.space == "B" {
+                if v > 1 { fail Trouble { message: "a bit is 0 or 1" } }
+                let at = if x.at < 0x80 { 0x20 + x.at / 8 } else { x.at & 0xF8 }
+                let mask = 1u64 << (x.at & 7)
+                let old = if x.at >= 0x80 { s.board.cpu.reg(at) } else { s.board.cpu.iram[at].to_u64() }
+                s.poke("D", at, if v == 1 { old | mask } else { old & (255 - mask) })?
+                return
+            }
+            if x.size < 8 && v >> (8 * x.size) != 0 { fail Trouble { message: "$v does not fit in `$name`" } }
+            for i in 0..x.size {
+                let b = (v >> (8 * i)) & 255
+                if x.space == "R" { s.poke("I", bank + x.regs[i], b)? } else { s.poke(x.space, x.at + i, b)? }
+            }
+        }
+    }
+}

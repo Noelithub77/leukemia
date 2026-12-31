@@ -1,0 +1,90 @@
+/// The device picker of the legacy simulator: keywords, categories, results and a preview.
+/// A double click adds a type to the device list and the window stays open.
+namespace studio
+
+pub const CATEGORIES: [str; 9] = ["(All Categories)", "Capacitors", "Debugging Tools", "Miscellaneous", "Microprocessor ICs", "Optoelectronics", "Resistors", "Switches & Relays", "Terminals"]
+
+priv fn category(k: board.Kind) -> u64 {
+    match k {
+        .Capacitor => 1
+        .Terminal => 2
+        .Crystal => 3
+        .Mcu(_) => 4
+        .Lcd | .Led(_) | .SevenSegment { .. } => 5
+        .Resistor | .ResistorPack => 6
+        .Button | .Switch | .Keypad { .. } => 7
+        _ => 8
+    }
+}
+
+/// Types that answer the keywords, within the chosen category.
+pub fn Desk.matches(d: Desk) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let all = board.catalogue()
+    for i in 0..all.len() {
+        if d.bench.kind != 0 && category(all[i].kind) != d.bench.kind { continue }
+        let text = std.text.ascii_lower_str("${all[i].name} ${all[i].about}")
+        let fits = true
+        for w in std.text.ascii_lower_str(d.path).split(" ") { if !text.contains(w) { fits = false } }
+        if fits { out.push(i) }
+    }
+    out
+}
+
+/// The part type under the marker in the results.
+pub fn Desk.marked(d: Desk) -> Option<u64> {
+    let all = d.matches()
+    if all.len() == 0 { .None } else { .Some(all[std.num.min(d.bench.result, all.len() - 1)]) }
+}
+
+pub fn draw_picker(d: Desk, mut p: Paper, room: Area) {
+    if !d.bench.picking { return }
+    let w = std.num.min(900.0, room.w - 20.0)
+    let h = std.num.min(520.0, room.h - 20.0)
+    let a = sheet_at(mut p, room, w, h, "Pick Devices", CLASSIC_TONE, .Parts)
+    let all = board.catalogue()
+    let left = area(a.x + 10.0, a.y + 34.0, 170.0, h - 80.0)
+    p.text(left.x, left.y + 6.0, "Keywords:", INK, .Sans, UI)
+    let f = area(left.x, left.y + 16.0, left.w, 22.0)
+    p.box(f, 0xFFFFFF)
+    p.frame(f, PICK)
+    p.text(f.x + 5.0, f.y + 11.0, d.path, INK, .Sans, UI)
+    p.box(area(f.x + 6.0 + width(d.path, .Sans, UI), f.y + 4.0, 1.0, 14.0), INK)
+    p.text(left.x, left.y + 56.0, "Category:", INK, .Sans, UI)
+    let c = pane(mut p, area(left.x, left.y + 66.0, left.w, left.h - 66.0))
+    for i in 0..CATEGORIES.len() {
+        let r = area(c.x, c.y + 1.0 + i.to_f64() * 17.0, c.w, 17.0)
+        let on = d.bench.kind == i
+        if on { p.box(r, PICK) }
+        p.text(r.x + 5.0, r.y + 8.5, CATEGORIES[i], if on { 0xFFFFFF } else { INK }, .Sans, UI)
+        p.hit(r, .Category { at: i })
+    }
+
+    let side = area(a.right() - 230.0, left.y, 220.0, left.h)
+    let mid = area(left.right() + 10.0, left.y, side.x - left.right() - 20.0, left.h)
+    let found = d.matches()
+    p.text(mid.x, mid.y + 6.0, "Results (${found.len()}):", INK, .Sans, UI)
+    let list = pane(mut p, area(mid.x, mid.y + 16.0, mid.w, mid.h - 16.0))
+    let old = p.clip_to(list)
+    p.box(area(list.x, list.y, list.w, 19.0), 0xF4F4F4)
+    p.text(list.x + 5.0, list.y + 9.5, "Device", INK, .Sans, UI)
+    p.text(list.x + 130.0, list.y + 9.5, "Description", INK, .Sans, UI)
+    p.box(area(list.x, list.y + 19.0, list.w, 1.0), SOFT)
+    let mark = d.marked()
+    for i in 0..found.len() {
+        let r = area(list.x, list.y + 20.0 + i.to_f64() * 17.0, list.w, 17.0)
+        let on = mark == .Some(found[i])
+        if on { p.box(r, PICK) }
+        let ink: u32 = if on { 0xFFFFFF } else { INK }
+        p.text(r.x + 5.0, r.y + 8.5, all[found[i]].name, ink, .Sans, UI)
+        p.text(r.x + 130.0, r.y + 8.5, fit(all[found[i]].about, .Sans, UI, r.w - 136.0), ink, .Sans, UI)
+        p.hit(r, .Result { at: i }, "Double-click to add to the device list")
+    }
+    p.unclip(old)
+
+    p.text(side.x, side.y + 6.0, "Schematic Preview:", INK, .Sans, UI)
+    let view = area(side.x, side.y + 16.0, side.w, std.num.min(side.w, side.h - 16.0))
+    if mark is .Some(k) { draw_preview(mut p, view, all[k].kind, 0) } else { p.box(view, CLASSIC.paper); p.frame(view, LINE) }
+    button(d, mut p, area(a.right() - 194.0, a.bottom() - 34.0, 88.0, 23.0), "OK", .Accept, mark is .Some(_))
+    button(d, mut p, area(a.right() - 98.0, a.bottom() - 34.0, 88.0, 23.0), "Cancel", .Do(.Parts))
+}

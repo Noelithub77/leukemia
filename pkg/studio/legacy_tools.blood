@@ -1,0 +1,226 @@
+/// The small windows of the Peripherals menu: ports, interrupts, serial channel and timers.
+/// Every box shows one bit of the chip, and a click flips it.
+namespace studio
+
+/// One open window, moved by its title.
+@derive(Copy)
+pub struct Tool { pub cmd: Cmd, pub x: f64, pub y: f64 }
+
+/// Registers behind a timer window, for timer 0 and timer 1.
+priv const TH: [u64; 2] = [mcs51.TH0, mcs51.TH1]
+priv const TL: [u64; 2] = [mcs51.TL0, mcs51.TL1]
+
+priv fn tool_size(c: Cmd) -> (f64, f64, str) {
+    match c {
+        .Port0 => (208.0, 115.0, "Parallel Port 0")
+        .Port1 => (208.0, 115.0, "Parallel Port 1")
+        .Port2 => (208.0, 115.0, "Parallel Port 2")
+        .Port3 => (208.0, 115.0, "Parallel Port 3")
+        .Interrupts => (343.0, 294.0, "Interrupt System")
+        .SerialPort => (204.0, 213.0, "Serial Channel")
+        .Timer0 => (210.0, 275.0, "Timer/Counter 0")
+        _ => (210.0, 275.0, "Timer/Counter 1")
+    }
+}
+
+/// Opens a window beside the last one, or closes it when it is open.
+pub fn Ide.show_tool(mut e: Ide, c: Cmd) {
+    let kept = [t for t in e.tools if t.cmd != c]
+    if kept.len() == e.tools.len() { let n = (kept.len() % 5).to_f64(); kept.push(Tool { cmd: c, x: 620.0 - n * 60.0, y: 130.0 + n * 26.0 }) }
+    e.tools = move kept
+}
+
+pub fn draw_tools(d: Desk, mut p: Paper, room: Area) {
+    for i in 0..d.ide.tools.len() {
+        let t = d.ide.tools[i]
+        let (w, h, title) = tool_size(t.cmd)
+        let a = area(room.x + std.num.max(0.0, std.num.min(t.x, room.w - w)), room.y + std.num.max(0.0, std.num.min(t.y, room.h - h)), w, h)
+        p.over()
+        p.box(area(a.x + 3.0, a.y + 4.0, a.w, a.h), 0x000000, 0.0, 0.0, 0, 0.22)
+        p.over()
+        p.box(a, FACE)
+        p.frame(a, PICK)
+        p.box(area(a.x + 1.0, a.y + 1.0, a.w - 2.0, 22.0), 0xFFFFFF)
+        p.text(a.x + 7.0, a.y + 12.0, title, INK, .Sans, UI)
+        p.hit(a, .Nothing)
+        p.hit(area(a.x, a.y, a.w, 23.0), .Grip { at: i })
+        let shut = area(a.right() - 22.0, a.y + 3.0, 18.0, 18.0)
+        p.line(shut.x + 5.0, shut.y + 5.0, shut.x + 13.0, shut.y + 13.0, INK, 1.2)
+        p.line(shut.x + 13.0, shut.y + 5.0, shut.x + 5.0, shut.y + 13.0, INK, 1.2)
+        p.hit(shut, .Do(t.cmd), "Close")
+        match t.cmd {
+            .Port0 => draw_port(d, mut p, a, 0)
+            .Port1 => draw_port(d, mut p, a, 1)
+            .Port2 => draw_port(d, mut p, a, 2)
+            .Port3 => draw_port(d, mut p, a, 3)
+            .Interrupts => draw_interrupts(d, mut p, a)
+            .SerialPort => draw_serial(d, mut p, a)
+            .Timer0 => draw_timer(d, mut p, a, 0)
+            _ => draw_timer(d, mut p, a, 1)
+        }
+    }
+}
+
+priv fn group(mut p: Paper, a: Area, title: str) {
+    p.frame(a, SOFT)
+    p.box(area(a.x + 6.0, a.y - 4.0, width(title, .Sans, UI) + 6.0, 9.0), FACE)
+    p.over()
+    p.text(a.x + 9.0, a.y, title, INK, .Sans, UI)
+}
+
+priv fn value_box(mut p: Paper, x: f64, m: f64, label: str, value: str, wide: f64, w: f64 = 38.0) {
+    p.text(x, m, label, INK, .Sans, UI)
+    let b = area(x + wide, m - 9.0, w, 18.0)
+    p.box(b, 0xFFFFFF)
+    p.frame(b, LINE)
+    p.text(b.x + 4.0, m, value, INK, .Sans, UI)
+}
+
+priv fn byte_text(d: Desk, at: u64) -> str { "0x${mcs51.hex(d.session.board.cpu.reg(at), 2)}" }
+
+/// A box for one bit. Without a label it is only the square.
+priv fn check(d: Desk, mut p: Paper, x: f64, m: f64, label: str, at: u64, bit: u64) {
+    let c = area(x, m - 6.5, 13.0, 13.0)
+    tick(mut p, c, (d.session.board.cpu.reg(at) >> bit) & 1 == 1)
+    p.text(x + 17.0, m, label, INK, .Sans, UI)
+    p.hit(area(c.x, c.y, 13.0 + (if label.is_empty() { 0.0 } else { width(label, .Sans, UI) + 6.0 }), 13.0), .Bit { at, bit })
+}
+
+pub fn tick(mut p: Paper, c: Area, on: bool) {
+    p.box(c, 0xFFFFFF)
+    p.frame(c, 0x505050)
+    if on { p.path([(c.x + 3.0, c.y + 6.5), (c.x + 5.5, c.y + 9.5), (c.x + 10.0, c.y + 3.0)], INK, 1.6) }
+}
+
+/// The latch the program wrote, and the levels on the pins.
+priv fn draw_port(d: Desk, mut p: Paper, a: Area, n: u64) {
+    group(mut p, area(a.x + 6.0, a.y + 34.0, a.w - 12.0, a.h - 41.0), "Port $n")
+    let x = a.x + 86.0
+    p.text(x + 1.0, a.y + 48.0, "7", INK, .Sans, UI)
+    p.text(x + 26.0, a.y + 48.0, "Bits", INK, .Sans, UI)
+    p.text(x + 93.0, a.y + 48.0, "0", INK, .Sans, UI)
+    let c = d.session.board.cpu
+    for r in 0..2u64 {
+        let m = a.y + 65.0 + r.to_f64() * 25.0
+        let v = if r == 0 { c.latch(n) } else { c.pins(n) }
+        value_box(mut p, a.x + 12.0, m, if r == 0 { "P$n:" } else { "Pins:" }, "0x${mcs51.hex(v.to_u64(), 2)}", 30.0, 34.0)
+        for k in 0..8u64 {
+            let bit = 7 - k
+            let q = area(x + k.to_f64() * 13.5 - 1.0, m - 6.5, 13.0, 13.0)
+            tick(mut p, q, (v >> bit.to_u8()) & 1 == 1)
+            if r == 0 { p.hit(q, .Bit { at: 0x80 + n * 16, bit }) }
+        }
+    }
+}
+
+/// Name, vector, trigger bit, request, enable and priority of each source.
+priv struct Source { name: str, vector: str, mode: Option<u64>, asks: (u64, u64), on: u64, high: u64, bits: [str; 3] }
+priv const SOURCES: [Source; 5] = [
+    Source { name: "P3.2/Int0", vector: "0003H", mode: .Some(0), asks: (0x88, 1), on: 0, high: 0, bits: ["IT0", "IE0", "EX0"] }
+    Source { name: "Timer 0", vector: "000BH", mode: .None, asks: (0x88, 5), on: 1, high: 1, bits: ["", "TF0", "ET0"] }
+    Source { name: "P3.3/Int1", vector: "0013H", mode: .Some(2), asks: (0x88, 3), on: 2, high: 2, bits: ["IT1", "IE1", "EX1"] }
+    Source { name: "Timer 1", vector: "001BH", mode: .None, asks: (0x88, 7), on: 3, high: 3, bits: ["", "TF1", "ET1"] }
+    Source { name: "Serial", vector: "0023H", mode: .None, asks: (0x98, 0), on: 4, high: 4, bits: ["", "RI", "ES"] }
+]
+
+priv fn draw_interrupts(d: Desk, mut p: Paper, a: Area) {
+    let c = d.session.board.cpu
+    let list = area(a.x + 8.0, a.y + 31.0, a.w - 16.0, 168.0)
+    p.box(list, 0xFFFFFF)
+    p.frame(list, LINE)
+    let xs: [f64; 6] = [6.0, 108.0, 162.0, 204.0, 242.0, 284.0]
+    let heads: [str; 6] = ["Int Source", "Vector", "Mode", "Req", "Ena", "Pri"]
+    for i in 0..6u64 { p.text(list.x + xs[i], list.y + 10.0, heads[i], INK, .Sans, UI); if i > 0 { p.box(area(list.x + xs[i] - 5.0, list.y + 1.0, 1.0, 19.0), SOFT) } }
+    p.box(area(list.x + 1.0, list.y + 20.0, list.w - 2.0, 1.0), SOFT)
+    for i in 0..5u64 {
+        let s = SOURCES[i]
+        let r = area(list.x + 1.0, list.y + 22.0 + i.to_f64() * 18.0, list.w - 2.0, 18.0)
+        let on = d.ide.source == i
+        if on { p.box(r, PICK) }
+        let ink: u32 = if on { 0xFFFFFF } else { INK }
+        let asked = ((c.reg(s.asks.0) >> s.asks.1) & 1) | (if i == 4 { (c.reg(mcs51.SCON) >> 1) & 1 } else { 0 })
+        let cells: [str; 6] = [s.name.clone(), s.vector.clone(), if s.mode is .Some(b) { "${(c.reg(mcs51.TCON) >> b) & 1}" } else { "" }, "$asked", "${(c.reg(mcs51.IE) >> s.on) & 1}", "${(c.reg(mcs51.IP) >> s.high) & 1}"]
+        for k in 0..6u64 { p.text(list.x + xs[k], r.y + 9.0, cells[k], ink, .Sans, UI) }
+        p.hit(r, .Source { at: i })
+    }
+    let s = SOURCES[d.ide.source]
+    let g = area(a.x + 8.0, a.y + 216.0, a.w - 16.0, 66.0)
+    group(mut p, g, "Selected Interrupt")
+    check(d, mut p, g.x + 10.0, g.y + 22.0, "EA", mcs51.IE, 7)
+    if s.mode is .Some(b) { check(d, mut p, g.x + 70.0, g.y + 22.0, s.bits[0], mcs51.TCON, b) }
+    check(d, mut p, g.x + 130.0, g.y + 22.0, s.bits[1], s.asks.0, s.asks.1)
+    check(d, mut p, g.x + 190.0, g.y + 22.0, s.bits[2], mcs51.IE, s.on)
+    check(d, mut p, g.x + 250.0, g.y + 22.0, "Pri.", mcs51.IP, s.high)
+    if d.ide.source == 4 { check(d, mut p, g.x + 130.0, g.y + 45.0, "TI", mcs51.SCON, 1) }
+}
+
+/// The rate timer 1 gives in its auto-reload mode, or the fixed one of mode 2.
+priv fn baud(d: Desk) -> Option<u64> {
+    let c = d.session.board.cpu
+    let clock = d.session.board.plan.clock_hz
+    let double = 1 + (c.reg(mcs51.PCON) >> 7)
+    match c.reg(mcs51.SCON) >> 6 {
+        0 => .Some(clock / 12)
+        2 => .Some(clock * double / 64)
+        _ => {
+            if c.reg(mcs51.TMOD) >> 4 & 3 != 2 { return .None }
+            let count = 256 - c.reg(mcs51.TH1)
+            .Some((clock * double / 192 / count + 1) / 2)
+        }
+    }
+}
+
+priv fn draw_serial(d: Desk, mut p: Paper, a: Area) {
+    let c = d.session.board.cpu
+    let mode = c.reg(mcs51.SCON) >> 6
+    let names: [str; 4] = ["8-Bit Shift Register", "8-Bit var.Baudrate", "9-Bit fixed Baudrate", "9-Bit var.Baudrate"]
+    let g = area(a.x + 8.0, a.y + 34.0, a.w - 16.0, 78.0)
+    group(mut p, g, "Mode")
+    p.text(g.x + 8.0, g.y + 16.0, names[mode], INK, .Sans, UI)
+    value_box(mut p, g.x + 8.0, g.y + 37.0, "SCON:", byte_text(d, mcs51.SCON), 36.0)
+    value_box(mut p, g.x + 98.0, g.y + 37.0, "SBUF:", byte_text(d, mcs51.SBUF), 36.0)
+    let bits: [(str, u64); 4] = [("SM2", 5), ("REN", 4), ("TB8", 3), ("RB8", 2)]
+    for i in 0..4u64 { check(d, mut p, g.x + 8.0 + i.to_f64() * 45.0, g.y + 61.0, bits[i].0, mcs51.SCON, bits[i].1) }
+    let b = area(a.x + 8.0, a.y + 124.0, 118.0, 78.0)
+    group(mut p, b, "Baudrate")
+    check(d, mut p, b.x + 8.0, b.y + 18.0, "SMOD", mcs51.PCON, 7)
+    let rate = if baud(d) is .Some(r) { "$r" } else { "" }
+    p.text(b.x + 8.0, b.y + 40.0, "Transmit: $rate", INK, .Sans, UI)
+    p.text(b.x + 8.0, b.y + 60.0, "Receive: $rate", INK, .Sans, UI)
+    let q = area(a.x + 134.0, a.y + 124.0, 62.0, 78.0)
+    group(mut p, q, "IRQ")
+    check(d, mut p, q.x + 10.0, q.y + 24.0, "TI", mcs51.SCON, 1)
+    check(d, mut p, q.x + 10.0, q.y + 50.0, "RI", mcs51.SCON, 0)
+}
+
+priv fn draw_timer(d: Desk, mut p: Paper, a: Area, n: u64) {
+    let c = d.session.board.cpu
+    let half = (c.reg(mcs51.TMOD) >> (4 * n)) & 15
+    let modes: [str; 4] = ["0: 13 Bit Timer/Counter", "1: 16 Bit Timer/Counter", "2: 8 Bit auto-reload", if n == 0 { "3: Two 8 Bit Timer/Cnt" } else { "3: Disabled" }]
+    let g = area(a.x + 8.0, a.y + 34.0, a.w - 16.0, 62.0)
+    group(mut p, g, "Mode")
+    p.text(g.x + 8.0, g.y + 18.0, modes[half & 3], INK, .Sans, UI)
+    p.text(g.x + 8.0, g.y + 38.0, if half & 4 != 0 { "Counter" } else { "Timer" }, INK, .Sans, UI)
+    let shift = 4 * n
+    check(d, mut p, g.x + 88.0, g.y + 38.0, "C/T", mcs51.TMOD, shift + 2)
+    let v = area(a.x + 8.0, a.y + 104.0, a.w - 16.0, 80.0)
+    p.frame(v, SOFT)
+    value_box(mut p, v.x + 8.0, v.y + 17.0, "TCON:", byte_text(d, mcs51.TCON), 38.0)
+    value_box(mut p, v.x + 102.0, v.y + 17.0, "TMOD:", byte_text(d, mcs51.TMOD), 40.0)
+    value_box(mut p, v.x + 8.0, v.y + 41.0, "TH$n:", byte_text(d, TH[n]), 38.0)
+    value_box(mut p, v.x + 102.0, v.y + 41.0, "TL$n:", byte_text(d, TL[n]), 40.0)
+    let pin = (c.pins(3) >> (4 + n).to_u8()) & 1 == 1
+    tick(mut p, area(v.x + 8.0, v.y + 58.0, 13.0, 13.0), pin)
+    p.text(v.x + 25.0, v.y + 64.5, "T$n Pin", INK, .Sans, UI)
+    check(d, mut p, v.x + 102.0, v.y + 64.5, "TF$n", mcs51.TCON, 5 + 2 * n)
+    let k = area(a.x + 8.0, a.y + 200.0, a.w - 16.0, 64.0)
+    group(mut p, k, "Control")
+    let gate = half & 8 != 0
+    let open = (c.pins(3) >> (2 + n).to_u8()) & 1 == 1
+    let going = (c.reg(mcs51.TCON) >> (4 + 2 * n)) & 1 == 1 && (!gate || open)
+    p.text(k.x + 8.0, k.y + 18.0, "Status: ${if going { "Run" } else { "Stop" }}", INK, .Sans, UI)
+    check(d, mut p, k.x + 8.0, k.y + 44.0, "TR$n", mcs51.TCON, 4 + 2 * n)
+    check(d, mut p, k.x + 66.0, k.y + 44.0, "GATE", mcs51.TMOD, shift + 3)
+    tick(mut p, area(k.x + 126.0, k.y + 37.5, 13.0, 13.0), open)
+    p.text(k.x + 143.0, k.y + 44.0, "INT$n#", INK, .Sans, UI)
+}

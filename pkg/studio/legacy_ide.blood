@@ -2,415 +2,128 @@
 /// disassembly over the source, and command, call stack and memory along the bottom.
 namespace studio
 
-@derive(Copy)
-pub struct Skin {
-    pub back: u32, pub gutter: u32, pub number: u32
-    pub plain: u32, pub key: u32, pub digits: u32, pub quote: u32, pub note: u32
-    pub here: u32, pub ran: u32, pub picked: u32, pub stop: u32, pub now: u32
-}
-
-pub const PAPER_SKIN: Skin = Skin {
-    back: 0xFFFFFF, gutter: 0xE4E4E4, number: 0x202020
-    plain: 0x000000, key: 0x0000C0, digits: 0x008080, quote: 0x800080, note: 0x008000
-    here: 0xDDFFDD, ran: 0x008000, picked: 0xADD6FF, stop: 0xFF0000, now: 0xFFE000
-}
-
-priv const EDIT_TOOLS: [(str, Option<Cmd>, str); 13] = [
-    ("new", .Some(.New), "New lab (Ctrl+N)"), ("open", .Some(.Open), "Open lab (Ctrl+O)"), ("save", .Some(.Save), "Save (Ctrl+S)"), ("", .None, "")
+priv const FILE_TOOLS: [(str, Option<Cmd>, str); 28] = [
+    ("new", .Some(.New), "New (Ctrl+N)"), ("open", .Some(.Open), "Open (Ctrl+O)"), ("save", .Some(.Save), "Save (Ctrl+S)"), ("save-all", .Some(.Save), "Save All"), ("", .None, "")
     ("cut", .Some(.Cut), "Cut (Ctrl+X)"), ("copy", .Some(.Copy), "Copy (Ctrl+C)"), ("paste", .Some(.Paste), "Paste (Ctrl+V)"), ("", .None, "")
     ("undo", .Some(.Undo), "Undo (Ctrl+Z)"), ("redo", .Some(.Redo), "Redo (Ctrl+Y)"), ("", .None, "")
-    ("debug", .Some(.Debug), "Start/Stop Debug Session (Ctrl+F5)"), ("break", .Some(.Break), "Insert/Remove Breakpoint (F9)")
+    ("back", .Some(.Absent), "Navigate Backwards"), ("forward", .Some(.Absent), "Navigate Forwards"), ("", .None, "")
+    ("mark", .Some(.Mark), "Insert/Remove Bookmark (Ctrl+F2)"), ("mark-prev", .Some(.LastMark), "Go to Previous Bookmark (Shift+F2)"), ("mark-next", .Some(.NextMark), "Go to Next Bookmark (F2)"), ("mark-clear", .Some(.ClearMarks), "Clear All Bookmarks (Ctrl+Shift+F2)"), ("", .None, "")
+    ("indent", .Some(.Indent), "Indent Selection"), ("unindent", .Some(.Unindent), "Unindent Selection"), ("comment", .Some(.Comment), "Comment Selection"), ("uncomment", .Some(.Uncomment), "Uncomment Selection"), ("", .None, "")
+    ("find-files", .Some(.Absent), "Find in Files (Ctrl+Shift+F)"), ("", .None, ""), ("find", .Some(.Seek), "Find (Ctrl+F)")
 ]
-priv const MORE_TOOLS: [(str, Option<Cmd>, str); 6] = [
-    ("clear", .Some(.ClearBreaks), "Kill All Breakpoints (Ctrl+Shift+F9)"), ("", .None, "")
-    ("camera", .Some(.Picture), "Save Picture (Ctrl+P)"), ("video", .Some(.Film), "Record Video (Ctrl+R)"), ("", .None, "")
-    ("sheet", .Some(.ShowSheet), "Schematic")
+priv const MARK_TOOLS: [(str, Option<Cmd>, str); 11] = [
+    ("debug", .Some(.Debug), "Start/Stop Debug Session (Ctrl+F5)"), ("", .None, "")
+    ("break", .Some(.Break), "Insert/Remove Breakpoint (F9)"), ("break-off", .Some(.BreakOff), "Enable/Disable Breakpoint (Ctrl+F9)"), ("break-list", .Some(.BreaksOff), "Disable All Breakpoints"), ("clear", .Some(.ClearBreaks), "Kill All Breakpoints (Ctrl+Shift+F9)"), ("", .None, "")
+    ("camera", .Some(.Picture), "Save Picture (Ctrl+P)"), ("video", .Some(.Film), "Record Video (Ctrl+R)"), ("sheet", .Some(.ShowSheet), "Schematic"), ("options", .Some(.Options), "Configuration")
 ]
-priv const BUILD_TOOLS: [(str, Option<Cmd>, str); 2] = [("translate", .Some(.Translate), "Translate (Ctrl+F7)"), ("build", .Some(.Build), "Build (F7)")]
-priv const DEBUG_TOOLS: [(str, Option<Cmd>, str); 16] = [
+priv const BUILD_TOOLS: [(str, Option<Cmd>, str); 8] = [
+    ("translate", .Some(.Translate), "Translate (Ctrl+F7)"), ("build", .Some(.Build), "Build (F7)"), ("rebuild", .Some(.Rebuild), "Rebuild"), ("batch", .Some(.Absent), "Batch Build"), ("stop", .Some(.Absent), "Stop Build"), ("", .None, "")
+    ("download", .Some(.Absent), "Download (F8)"), ("", .None, "")
+]
+priv const TARGET_TOOLS: [(str, Option<Cmd>, str); 3] = [("options", .Some(.Options), "Options for Target (Alt+F7)"), ("", .None, ""), ("manage", .Some(.Absent), "Manage Project Items")]
+priv const DEBUG_TOOLS: [(str, Option<Cmd>, str); 23] = [
     ("reset", .Some(.Reset), "Reset the CPU"), ("run", .Some(.Run), "Run (F5)"), ("halt", .Some(.Stop), "Stop (Esc)"), ("", .None, "")
     ("into", .Some(.Into), "Step (F11)"), ("over", .Some(.Over), "Step Over (F10)"), ("out", .Some(.Out), "Step Out (Ctrl+F11)"), ("cursor", .Some(.ToCursor), "Run to Cursor Line (Ctrl+F10)"), ("", .None, "")
     ("show", .Some(.ShowNow), "Show Next Statement"), ("", .None, "")
-    ("command", .Some(.PaneCommand), "Command Window"), ("disasm", .Some(.PaneDisasm), "Disassembly Window"), ("regs", .Some(.PaneRegs), "Registers Window"), ("serial", .Some(.PaneSerial), "Serial Window"), ("port", .Some(.Port1), "I/O Port 1")
+    ("command", .Some(.PaneCommand), "Command Window"), ("disasm", .Some(.PaneDisasm), "Disassembly Window"), ("symbols", .Some(.Absent), "Symbol Window"), ("regs", .Some(.PaneRegs), "Registers Window"), ("stack", .Some(.PaneStack), "Call Stack Window")
+    ("watch", .Some(.PaneWatch), "Watch Windows"), ("memory", .Some(.PaneMemory), "Memory Windows"), ("serial", .Some(.PaneSerial), "Serial Windows"), ("analysis", .Some(.Absent), "Analysis Windows"), ("port", .Some(.Port1), "I/O Port 1"), ("", .None, "")
+    ("tools", .Some(.Absent), "Toolbox")
 ]
+
+/// A white box in a toolbar, with the arrow of a drop-down.
+priv fn tool_field(mut p: Paper, a: Area, text: str, ink: u32) {
+    p.box(a, 0xFFFFFF)
+    p.frame(a, LINE)
+    p.text(a.x + 5.0, a.y + a.h / 2.0, fit(text, .Sans, UI, a.w - 24.0), ink, .Sans, UI)
+    let m = a.right() - 9.0
+    p.path([(m - 3.0, a.y + a.h / 2.0 - 1.5), (m, a.y + a.h / 2.0 + 1.5), (m + 3.0, a.y + a.h / 2.0 - 1.5)], 0x505050, 1.3)
+}
 
 pub fn legacy_ide(d: Desk, mut p: Paper, room: Area, framed: bool) {
     let debug = d.ide.debugging && d.session.program.ok
     p.box(room, FACE)
     let y = room.y
     if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.path} - beil"); y += 18.0 }
-    let menu_at = area(room.x, y, room.w, 20.0)
+    let menu_at = area(room.x, y, room.w, 23.0)
     menu_row(d, mut p, menu_at, .Ide, framed)
-    y += 20.0
-    let tools = [(t.0.clone(), t.1, t.2.clone()) for t in EDIT_TOOLS]
-    for t in MORE_TOOLS { tools.push((t.0.clone(), t.1, t.2.clone())) }
-    tool_row(d, mut p, area(room.x, y, room.w, 28.0), tools)
+    y += 23.0
+    let x = tool_row(d, mut p, area(room.x, y, room.w, 28.0), FILE_TOOLS)
+    let look = area(x + 4.0, y + 4.0, std.num.max(std.num.min(150.0, room.right() - x - 250.0), 0.0), 19.0)
+    if look.w > 60.0 {
+        tool_field(mut p, look, d.ide.sought, INK)
+        p.hit(look, .Do(.Seek), "Find")
+        let _ = tool_row(d, mut p, area(look.right() + 4.0, y, room.right() - look.right() - 4.0, 28.0), MARK_TOOLS, false)
+    }
     y += 28.0
-    if debug { tool_row(d, mut p, area(room.x, y, room.w, 28.0), DEBUG_TOOLS) }
+    if debug { let _ = tool_row(d, mut p, area(room.x, y, room.w, 28.0), DEBUG_TOOLS) }
     else {
-        tool_row(d, mut p, area(room.x, y, room.w, 28.0), BUILD_TOOLS)
-        let box_ = area(room.x + 70.0, y + 4.0, 130.0, 18.0)
-        p.box(box_, 0xFFFFFF)
-        p.frame(box_, LINE)
-        p.text(box_.x + 5.0, box_.y + 9.0, "Target 1", INK, .Sans, UI)
+        let x = tool_row(d, mut p, area(room.x, y, room.w, 28.0), BUILD_TOOLS)
+        let box_ = area(x + 2.0, y + 4.0, 160.0, 19.0)
+        tool_field(mut p, box_, "Target 1", INK)
+        let _ = tool_row(d, mut p, area(box_.right() + 4.0, y, room.right() - box_.right() - 4.0, 28.0), TARGET_TOOLS, false)
     }
     y += 28.0
-    let status = area(room.x, room.bottom() - 19.0, room.w, 19.0)
-    let low = std.num.min(150.0, room.h * 0.24)
-    let foot = area(room.x, status.y - low, room.w, low)
-    let mid = area(room.x, y, room.w, foot.y - y - 2.0)
-    let side = std.num.min(166.0, room.w * 0.26)
 
+    let e = d.ide
+    let end = if e.status_open { room.bottom() - 19.0 } else { room.bottom() }
+    let foot_open = debug || e.output_open
+    let low = if foot_open { std.num.max(60.0, std.num.min(if debug { e.foot_high } else { e.output_high }, (end - y) * 0.45)) } else { 0.0 }
+    let foot = area(room.x, end - low, room.w, low)
+    let mid = area(room.x, y, room.w, end - low - y - (if foot_open { 4.0 } else { 0.0 }))
+    let side = if e.side_open { std.num.min(e.side_wide, room.w * 0.4) } else { 0.0 }
     let left = area(mid.x, mid.y, side, mid.h)
-    if d.ide.left == 1 && debug { pane_title(mut p, area(left.x, left.y, left.w, 16.0), "Registers", .None); draw_registers(d, mut p, area(left.x, left.y + 16.0, left.w, left.h - 38.0)) }
-    else { pane_title(mut p, area(left.x, left.y, left.w, 16.0), "Project", .None); draw_project(d, mut p, area(left.x, left.y + 16.0, left.w, left.h - 38.0)) }
-    let tabs: Vec<(str, str)> = [("file", "Project")]
-    if debug { tabs.push(("regs", "Registers")) }
-    low_tabs(mut p, area(left.x, left.bottom() - 22.0, left.w, 22.0), 0, tabs, if debug { d.ide.left } else { 0 })
-
-    let main = area(left.right() + 4.0, mid.y, mid.right() - left.right() - 4.0, mid.h)
-    if debug && d.ide.disasm_open {
-        let h = std.num.min(std.f64.floor(main.h * 0.28), 116.0)
-        pane_title(mut p, area(main.x, main.y, main.w, 16.0), "Disassembly", .Some(.PaneDisasm))
-        draw_disasm(d, mut p, area(main.x, main.y + 16.0, main.w, h - 20.0))
-        main = area(main.x, main.y + h, main.w, main.h - h)
+    if e.side_open {
+        let regs = debug && e.left == 1
+        pane_title(mut p, area(left.x, left.y, left.w, 20.0), if regs { "Registers" } else { "Project" }, .Some(if regs { .PaneRegs } else { .PaneProject }))
+        let inside = area(left.x, left.y + 20.0, left.w, left.h - 42.0)
+        if regs { draw_registers(d, mut p, inside) } else { draw_project(d, mut p, inside) }
+        let tabs: Vec<(str, str)> = [("manage", "Project")]
+        if debug { tabs.push(("regs", "Registers")) }
+        low_tabs(mut p, area(left.x, left.bottom() - 22.0, left.w, 22.0), 0, tabs, if debug { e.left } else { 0 })
+        p.hit(area(left.right(), left.y, 4.0, left.h), .Splitter { at: 0 })
     }
-    p.box(area(main.x, main.y, main.w, 22.0), 0x9CB6D1)
+
+    let from = if e.side_open { left.right() + 4.0 } else { mid.x }
+    let main = area(from, mid.y, mid.right() - from, mid.h)
+    if debug && e.disasm_open {
+        let h = std.num.max(50.0, std.num.min(e.disasm_high, main.h * 0.5))
+        pane_title(mut p, area(main.x, main.y, main.w, 20.0), "Disassembly", .Some(.PaneDisasm))
+        draw_disasm(d, mut p, area(main.x, main.y + 20.0, main.w, h - 20.0))
+        p.hit(area(main.x, main.y + h, main.w, 4.0), .Splitter { at: 1 })
+        main = area(main.x, main.y + h + 4.0, main.w, main.h - h - 4.0)
+    }
+    // Document tabs
+    p.box(area(main.x, main.y, main.w, 27.0), 0x9CB6D1)
     let file = d.session.board.plan.source.clone()
-    let shown = "$file${if d.ide.editor.dirty { "*" } else { "" }}"
-    let tab = width(shown, .Bold, UI) + 34.0
-    p.box(area(main.x + 6.0, main.y + 2.0, tab, 20.0), 0xD6E4F2, 3.0)
-    p.box(area(main.x + 6.0, main.y + 12.0, tab, 10.0), 0xD6E4F2)
-    p.picture("file", main.x + 11.0, main.y + 4.0)
-    p.text(main.x + 29.0, main.y + 12.0, shown, INK, .Bold, UI)
-    draw_editor(d, mut p, area(main.x, main.y + 22.0, main.w, main.h - 22.0), PAPER_SKIN, true)
+    let shown = "$file${if e.editor.dirty { "*" } else { "" }}"
+    let tab = width(shown, .Bold, UI) + 36.0
+    p.box(area(main.x + 6.0, main.y + 4.0, tab, 23.0), 0xD6E4F2, 3.0)
+    p.box(area(main.x + 6.0, main.y + 15.0, tab, 12.0), 0xD6E4F2)
+    p.picture("file", main.x + 11.0, main.y + 7.0)
+    p.text(main.x + 30.0, main.y + 16.0, shown, INK, .Bold, UI)
+    draw_editor(d, mut p, area(main.x, main.y + 27.0, main.w, main.h - 27.0), PAPER_SKIN, true)
 
-    if debug { debug_foot(d, mut p, foot) } else {
-        pane_title(mut p, area(foot.x, foot.y, foot.w, 16.0), "Build Output", .None)
-        draw_lines(mut p, pane(mut p, area(foot.x, foot.y + 16.0, foot.w, foot.h - 18.0)), d.ide.output)
+    if foot_open { p.hit(area(foot.x, foot.y - 4.0, foot.w, 4.0), .Splitter { at: 2 }) }
+    if debug { debug_foot(d, mut p, foot) } else if foot_open {
+        pane_title(mut p, area(foot.x, foot.y, foot.w, 20.0), "Build Output", .Some(.PaneOutput))
+        let inside = pane(mut p, area(foot.x, foot.y + 20.0, foot.w, foot.h - 20.0))
+        draw_output(d, mut p, inside)
     }
-    draw_status(d, mut p, status, debug)
-    if d.ide.port is .Some(n) && debug { draw_port(d, mut p, n, area(room.right() - 300.0, room.y + 120.0, 270.0, 104.0)) }
+    if e.status_open { draw_status(d, mut p, area(room.x, room.bottom() - 19.0, room.w, 19.0), debug) }
+    if debug { draw_tools(d, mut p, room) }
     menu_popup(d, mut p, menu_at, .Ide)
-}
-
-/// The newest lines that fit, in the code face.
-pub fn draw_lines(mut p: Paper, a: Area, lines: Vec<str>) {
-    let old = p.clip_to(a)
-    let rows = (a.h / 14.0).to_u64()
-    let skip = if lines.len() > rows { lines.len() - rows } else { 0 }
-    for i in skip..lines.len() { p.text(a.x + 3.0, a.y + ((i - skip).to_f64() + 0.5) * 14.0 + 1.0, lines[i], INK, .Mono, 12.0) }
-    p.unclip(old)
-}
-
-priv fn debug_foot(d: Desk, mut p: Paper, a: Area) {
-    let half = if d.ide.command_open { std.f64.floor(a.w / 2.0) } else { 0.0 }
-    if half > 0.0 {
-        pane_title(mut p, area(a.x, a.y, half - 2.0, 16.0), "Command", .Some(.PaneCommand))
-        let inside = pane(mut p, area(a.x, a.y + 16.0, half - 2.0, a.h - 38.0))
-        draw_lines(mut p, inside, d.ide.log)
-        let row = area(a.x, a.bottom() - 21.0, half - 2.0, 19.0)
-        p.box(row, 0xFFFFFF)
-        p.frame(row, LINE)
-        p.text(row.x + 5.0, row.y + 10.0, ">", INK, .Mono, 12.0)
-        p.text(row.x + 16.0, row.y + 10.0, d.ide.command, INK, .Mono, 12.0)
-        if d.focus is .Command { p.box(area(row.x + 16.0 + width(d.ide.command, .Mono, 12.0), row.y + 3.0, 1.0, 13.0), INK) }
-        p.hit(row, .Focus { at: .Command })
-    }
-    let r = area(a.x + half, a.y, a.w - half, a.h)
-    let names: [(str, str); 3] = [("regs", "Call Stack + Locals"), ("disasm", "Memory 1"), ("serial", "UART #1")]
-    pane_title(mut p, area(r.x, r.y, r.w, 16.0), names[d.ide.dock].1, .None)
-    let inside = pane(mut p, area(r.x, r.y + 16.0, r.w, r.h - 40.0))
-    let old = p.clip_to(inside)
-    match d.ide.dock {
-        1 => draw_memory(d, mut p, inside)
-        2 => { let t = d.session.board.terminal_text(); draw_lines(mut p, inside, [l.clone() for l in t.split("\n")]); p.hit(inside, .Focus { at: .Terminal }) }
-        _ => draw_stack(d, mut p, inside)
-    }
-    p.unclip(old)
-    low_tabs(mut p, area(r.x, r.bottom() - 23.0, r.w, 22.0), 1, names, d.ide.dock)
-}
-
-priv fn draw_stack(d: Desk, mut p: Paper, a: Area) {
-    let c1 = std.f64.floor(a.w * 0.34)
-    let c2 = std.f64.floor(a.w * 0.6)
-    let heads: [(f64, str); 3] = [(0.0, "Name"), (c1, "Location/Value"), (c2, "Type")]
-    p.box(area(a.x, a.y, a.w, 18.0), 0xF8F8F8)
-    for h in heads { p.text(a.x + h.0 + 5.0, a.y + 9.0, h.1, INK, .Sans, UI); p.box(area(a.x + h.0, a.y, 1.0, 18.0), SOFT) }
-    p.box(area(a.x, a.y + 18.0, a.w, 1.0), SOFT)
-    let y = a.y + 19.0
-    // Innermost call first; the last row is where the program started from.
-    let rows: Vec<(str, u64)> = [(d.session.function_at(d.session.board.cpu.pc), d.session.board.cpu.pc)]
-    for i in 0..d.session.calls.len() { let c = d.session.calls[d.session.calls.len() - 1 - i]; rows.push((d.session.function_at(c.from), c.from)) }
-    for r in rows {
-        if y > a.bottom() { break }
-        if y == a.y + 19.0 { p.box(area(a.x, y, a.w, 17.0), 0xF0F0F0) }
-        p.box(area(a.x + 12.0, y + 5.0, 7.0, 7.0), 0x9040C0, 2.0)
-        p.text(a.x + 25.0, y + 8.5, std.text.ascii_upper_str(r.0), INK, .Sans, UI)
-        p.text(a.x + c1 + 5.0, y + 8.5, "C:0x${mcs51.hex(r.1, 4)}", INK, .Sans, UI)
-        p.box(area(a.x, y + 17.0, a.w, 1.0), 0xE8E8E8)
-        y += 18.0
-    }
-}
-
-/// The address in the Memory box, such as `D:0x30`, as a space and a number.
-pub fn parse_address(s: str) -> (str, u64) {
-    let t = s.trim()
-    if t.len() > 2 && t.byte(1) == ':' { return (std.text.ascii_upper_str(t[0..1].clone()), lab.number(t[2..t.len()]) ?? 0) }
-    ("D", lab.number(t) ?? 0)
-}
-
-pub fn draw_memory(d: Desk, mut p: Paper, a: Area) {
-    let (space, from) = parse_address(d.ide.address)
-    p.box(area(a.x, a.y, a.w, 21.0), FACE)
-    p.text(a.x + 5.0, a.y + 10.5, "Address:", INK, .Sans, UI)
-    let box_ = area(a.x + 56.0, a.y + 2.0, 130.0, 17.0)
-    p.box(box_, 0xFFFFFF)
-    p.frame(box_, if d.focus is .Address { PICK } else { LINE })
-    p.text(box_.x + 4.0, box_.y + 8.5, d.ide.address, INK, .Sans, UI)
-    if d.focus is .Address { p.box(area(box_.x + 5.0 + width(d.ide.address, .Sans, UI), box_.y + 3.0, 1.0, 11.0), INK) }
-    p.hit(box_, .Focus { at: .Address })
-    let rows = ((a.h - 22.0) / 15.0).to_u64() + 1
-    for r in 0..rows {
-        let at = from + r * 16
-        let hexes = ""
-        let chars = std.bytes.Bytes.new()
-        for k in 0..16u64 {
-            let v = d.session.peek(space, at + k) catch { lab.Trouble { .. } => { break } }
-            hexes.push(" ${mcs51.hex(v.to_u64(), 2)}")
-            chars.push_byte(if v >= 32 && v < 127 { v } else { '.' })
-        }
-        if hexes.is_empty() { break }
-        let y = a.y + 22.0 + (r.to_f64() + 0.5) * 15.0
-        p.text(a.x + 4.0, y, "$space:0x${mcs51.hex(at, if space == "D" || space == "I" { 2 } else { 4 })}:", 0x606060, .Mono, 12.0)
-        p.text(a.x + 72.0, y, hexes, INK, .Mono, 12.0)
-        p.text(a.x + 430.0, y, chars.to_str() ?? "", INK, .Mono, 12.0)
-    }
-}
-
-priv fn draw_project(d: Desk, mut p: Paper, room: Area) {
-    let a = pane(mut p, room)
-    let old = p.clip_to(a)
-    let rows: [(f64, str, str); 4] = [(0.0, "part", "Project: ${d.session.board.plan.name}"), (1.0, "port", "Target 1"), (2.0, "open", "Source Group 1"), (3.0, "file", d.session.board.plan.source.clone())]
-    for i in 0..4u64 {
-        let y = a.y + 4.0 + i.to_f64() * 17.0
-        let x = a.x + 6.0 + rows[i].0 * 14.0
-        if i > 0 { p.box(area(x - 9.0, y + 8.0, 8.0, 1.0), SOFT); p.box(area(x - 9.0, y - 8.0, 1.0, 17.0), SOFT) }
-        p.picture(rows[i].1, x, y + 1.0, true, 14.0)
-        p.text(x + 18.0, y + 8.5, rows[i].2, INK, .Sans, UI)
-    }
-    p.unclip(old)
-}
-
-priv fn low_hex(n: u64, w: u64) -> str { std.text.ascii_lower_str("0x${mcs51.hex(n, w)}") }
-
-/// Names, values and whether the last stop changed them, in the classic order.
-pub fn register_rows(d: Desk) -> Vec<(str, str, bool)> {
-    let now = lab.registers(d.session.board.cpu)
-    let was = d.session.before
-    let out: Vec<(str, str, bool)> = []
-    for i in 0..8u64 { out.push(("r$i", low_hex(now.r[i].to_u64(), 2), now.r[i] != was.r[i])) }
-    out.push(("a", low_hex(now.a, 2), now.a != was.a))
-    out.push(("b", low_hex(now.b, 2), now.b != was.b))
-    out.push(("sp", low_hex(now.sp, 2), now.sp != was.sp))
-    out.push(("sp_max", low_hex(now.sp_max, 2), now.sp_max != was.sp_max))
-    out.push(("dptr", low_hex(now.dptr, 4), now.dptr != was.dptr))
-    out.push(("PC $", "C:0x${mcs51.hex(now.pc, 4)}", now.pc != was.pc))
-    out.push(("states", "${d.session.board.cpu.cycles}", false))
-    out.push(("sec", seconds_text(d.session.board, 6), false))
-    out.push(("psw", low_hex(now.psw, 2), now.psw != was.psw))
-    out
-}
-
-/// Simulated seconds with exact decimals, never rounded by floating point.
-pub fn seconds_text(b: board.Board, places: u64) -> str {
-    let nanos = (b.micros() * 1000.0 + 0.5).to_u64()
-    let frac = "${1000000000 + nanos % 1000000000}"
-    let digits = "${frac[1..10]}00"
-    "${nanos / 1000000000}.${digits[0..places]}"
-}
-
-priv fn draw_registers(d: Desk, mut p: Paper, room: Area) {
-    let a = pane(mut p, room)
-    let old = p.clip_to(a)
-    let split = std.f64.floor(a.w * 0.58)
-    p.box(area(a.x, a.y, a.w, 17.0), FACE)
-    p.text(a.x + 4.0, a.y + 8.5, "Register", INK, .Sans, UI)
-    p.text(a.x + split + 4.0, a.y + 8.5, "Value", INK, .Sans, UI)
-    let rows = register_rows(d)
-    let y = a.y + 18.0
-    for i in 0..rows.len() {
-        if i == 0 || i == 8 {
-            let b = area(a.x + 5.0, y + 3.0, 9.0, 9.0)
-            p.frame(b, 0x808080)
-            p.box(area(b.x + 2.0, b.y + 4.0, 5.0, 1.0), INK)
-            p.text(a.x + 24.0, y + 8.0, if i == 0 { "Regs" } else { "Sys" }, INK, .Sans, UI)
-            y += 16.0
-        }
-        if rows[i].2 { p.box(area(a.x + 30.0, y, a.w - 30.0, 16.0), PICK) }
-        let ink: u32 = if rows[i].2 { 0xFFFFFF } else { INK }
-        p.box(area(a.x + 9.0, y + 8.0, 20.0, 1.0), SOFT)
-        p.text(a.x + 40.0, y + 8.0, rows[i].0, ink, .Sans, UI)
-        p.text(a.x + split + 4.0, y + 8.0, rows[i].1, ink, .Sans, UI)
-        y += 16.0
-    }
-    let psw = d.session.board.cpu.psw()
-    let flags: [str; 7] = ["p", "f1", "ov", "rs", "f0", "ac", "cy"]
-    let shift: [u8; 7] = [0, 1, 2, 3, 5, 6, 7]
-    for i in 0..7u64 {
-        let v = (psw >> shift[i]) & (if i == 3 { 3 } else { 1 })
-        p.text(a.x + 52.0, y + 8.0, flags[i], INK, .Sans, UI)
-        p.text(a.x + split + 4.0, y + 8.0, "$v", INK, .Sans, UI)
-        y += 16.0
-    }
-    p.unclip(old)
-}
-
-pub fn pad_left(s: str, n: u64) -> str { let out = s.clone(); while out.len() < n { out = " $out" }; out }
-pub fn pad_right(s: str, n: u64) -> str { let out = s.clone(); while out.len() < n { out.push(" ") }; out }
-
-priv fn untabbed(l: str) -> str { l.replace("\t", "    ") }
-
-/// Disassembly mixed with source lines, opening at the current instruction.
-pub fn disasm_rows(d: Desk, count: u64) -> Vec<(str, bool, bool, u64)> {
-    let s = d.session
-    let out: Vec<(str, bool, bool, u64)> = []
-    let at: u64 = s.board.cpu.pc
-    while out.len() < count && at < 0x10000 {
-        let line = s.line_starting(at)
-        if line > 0 { out.push(("${pad_left("$line", 6)}: ${if line <= d.ide.editor.lines.len() { untabbed(d.ide.editor.lines[line - 1]) } else { "" }}", true, false, at)) }
-        let l = mcs51.disassemble(s.board.cpu.code, at)
-        let bytes = std.text.join([mcs51.hex(b.to_u64(), 2) for b in l.bytes], "")
-        out.push(("C:0x${mcs51.hex(at, 4)}    ${pad_right(bytes, 9)}${l.text}", false, at == s.board.cpu.pc, at))
-        at += l.bytes.len()
-    }
-    out
-}
-
-priv fn draw_disasm(d: Desk, mut p: Paper, room: Area) {
-    let a = pane(mut p, room)
-    let old = p.clip_to(a)
-    p.box(area(a.x, a.y, 16.0, a.h), 0xE4E4E4)
-    let rows = disasm_rows(d, (a.h / 16.0).to_u64() + 1)
-    for i in 0..rows.len() {
-        let y = a.y + i.to_f64() * 16.0
-        if rows[i].2 { p.box(area(a.x + 16.0, y, a.w - 16.0, 16.0), 0xFFFF00); p.tri(a.x + 3.0, y + 3.0, a.x + 3.0, y + 13.0, a.x + 13.0, y + 8.0, 0xE0B000) }
-        for b in d.session.breaks { if b.at == rows[i].3 && !rows[i].1 { p.disc(a.x + 8.0, y + 8.0, 5.0, 0xFF0000) } }
-        p.text(a.x + 22.0, y + 8.0, rows[i].0, if rows[i].1 { 0x800000 } else { INK }, .Mono, CODE)
-        if !rows[i].1 { p.hit(area(a.x, y, a.w, 16.0), .Code { at: rows[i].3 }) }
-    }
-    p.unclip(old)
-}
-
-/// Source with its margin: green where code has run, breakpoints, the current line, and the caret.
-pub fn draw_editor(d: Desk, mut p: Paper, room: Area, skin: Skin, classic: bool) {
-    let a = if classic { pane(mut p, room) } else { p.box(room, skin.back); room }
-    let bar = if classic { 16.0 } else { 0.0 }
-    let old = p.clip_to(a)
-    let e = d.ide.editor
-    let high = if classic { 16.0 } else { 21.0 }
-    let size = if classic { CODE } else { 13.0 }
-    let gut = if classic { 56.0 } else { 60.0 }
-    let col = size * 0.6
-    let text_x = a.x + gut + (if classic { 18.0 } else { 14.0 })
-    let asm = !d.session.board.plan.source.ends_with(".c")
-    let debug = d.ide.debugging && d.session.program.ok && !e.dirty
-    p.box(area(a.x, a.y, gut, a.h), skin.gutter)
-    let rows = a.h / high
-    let first = std.f64.floor(e.top).to_u64()
-    let now = if debug { d.session.line() ?? 0 } else { 0 }
-    let has: Vec<bool> = Vec.filled(e.lines.len() + 2, false)
-    let ran: Vec<bool> = Vec.filled(e.lines.len() + 2, false)
-    if debug { for l in d.session.program.lines { if l.line < has.len() { has[l.line] = true; if d.session.visited[l.at] { ran[l.line] = true } } } }
-    let open = false
-    for i in 0..std.num.min(first, e.lines.len()) { open = colour(e.lines[i], asm, open).1 }
-    let (from, to) = e.range()
-    for i in first..std.num.min(first + rows.to_u64() + 1, e.lines.len()) {
-        let y = a.y + (i - first).to_f64() * high
-        let m = y + high / 2.0
-        let line = i + 1
-        if has[line] {
-            if classic { p.box(area(a.x, y, 16.0, high), if ran[line] { skin.ran } else { 0xB8B8B8 }) }
-            else if ran[line] { p.box(area(a.x + gut - 4.0, y, 3.0, high), skin.ran) }
-        }
-        if line == now { p.box(area(a.x + gut, y, a.w - gut, high), skin.here) }
-        if from != to && i >= from.line && i <= to.line {
-            let x0 = if i == from.line { columns(e.lines[i], from.col).to_f64() * col } else { 0.0 }
-            let x1 = if i == to.line { columns(e.lines[i], to.col).to_f64() * col } else { (columns(e.lines[i], e.lines[i].len()) + 1).to_f64() * col }
-            p.box(area(text_x + x0, y, x1 - x0, high), skin.picked)
-        }
-        for b in d.session.breaks { if b.line == line { p.disc(a.x + 8.0, m, 5.0, skin.stop) } }
-        if line == now { p.tri(a.x + 6.0, m - 5.0, a.x + 6.0, m + 5.0, a.x + 15.0, m, skin.now) }
-        for x in d.session.program.diagnostics { if x.line == line && !debug { p.box(area(a.x + 3.0, m - 4.0, 8.0, 8.0), if x.severity == "error" { skin.stop } else { 0xF0A000 }, 2.0) } }
-        p.text_end(a.x + gut - (if classic { 4.0 } else { 10.0 }), m, "$line", skin.number, .Mono, size)
-        let (runs, still) = colour(e.lines[i], asm, open)
-        open = still
-        for r in runs {
-            let ink = match r.word { .Plain => skin.plain, .Key => skin.key, .Number => skin.digits, .Text => skin.quote, .Note => skin.note, .Rule => if classic { 0x7F7F00 } else { skin.key }, .Rare => if classic { 0xB00040 } else { skin.key } }
-            let s = e.lines[i][r.from..r.to].clone()
-            if !s.trim().is_empty() { p.text(text_x + columns(e.lines[i], r.from).to_f64() * col, m, s, ink, .Mono, size) }
-        }
-    }
-    p.box(area(a.x + gut + (if classic { 8.0 } else { 0.0 }), a.y, if classic { 1.0 } else { 0.0 }, a.h), LINE)
-    if d.focus is .Editor && e.at.line >= first {
-        let y = a.y + (e.at.line - first).to_f64() * high
-        p.box(area(text_x + columns(e.lines[e.at.line], e.at.col).to_f64() * col, y + 1.0, if classic { 1.0 } else { 2.0 }, high - 2.0), skin.plain)
-    }
-    p.hit(area(a.x, a.y, gut, a.h), .Margin)
-    p.hit(area(a.x + gut, a.y, a.w - gut - bar, a.h), .Editor)
-    if classic { p.over(); scroll_bar(mut p, area(a.right() - 16.0, a.y, 16.0, a.h), e.top, rows, e.lines.len().to_f64() + 2.0) }
-    p.unclip(old)
 }
 
 priv fn draw_status(d: Desk, mut p: Paper, a: Area, debug: bool) {
     p.box(a, FACE)
     p.box(area(a.x, a.y, a.w, 1.0), SOFT)
     let r = a.right()
-    p.text(a.x + 4.0, a.y + a.h / 2.0, fit(if d.note.is_empty() { if d.running { "Running..." } else { "" } } else { d.note.clone() }, .Sans, UI, std.num.max(a.w - 590.0, 90.0)), INK, .Sans, UI)
-    if a.w > 760.0 { status_cell(mut p, r - 580.0, a, if debug { "Simulation" } else { "Editing" }) }
+    let said = if !d.note.is_empty() { d.note.clone() } else if d.running { "Running..." } else { d.tip.clone() }
+    p.text(a.x + 4.0, a.y + a.h / 2.0, fit(said, .Sans, UI, std.num.max(a.w - 590.0, 90.0)), INK, .Sans, UI)
+    if a.w > 760.0 { status_cell(mut p, r - 580.0, a, "Simulation") }
     if debug { status_cell(mut p, r - 392.0, a, "t1: ${seconds_text(d.session.board, 8)} sec") }
     status_cell(mut p, r - 240.0, a, "L:${d.ide.editor.at.line + 1} C:${columns(d.ide.editor.lines[d.ide.editor.at.line], d.ide.editor.at.col) + 1}")
     let marks: [str; 5] = ["CAP", "NUM", "SCRL", "OVR", "R/W"]
     let x = r - 150.0
-    for m in marks { p.text(x, a.y + a.h / 2.0, m, LINE, .Sans, UI); x += width(m, .Sans, UI) + 5.0 }
-}
-
-/// The parallel port window: the latch the program wrote, and the levels on the pins.
-priv fn draw_port(d: Desk, mut p: Paper, n: u64, a: Area) {
-    p.over()
-    p.box(area(a.x + 4.0, a.y + 4.0, a.w, a.h), 0x000000, 0.0, 0.0, 0, 0.25)
-    p.over()
-    p.box(a, FACE)
-    p.frame(a, PICK)
-    p.box(area(a.x, a.y, a.w, 20.0), PICK)
-    p.text(a.x + 6.0, a.y + 10.0, "Parallel Port $n", 0xFFFFFF, .Sans, UI)
-    let shut = area(a.right() - 18.0, a.y + 3.0, 14.0, 14.0)
-    p.box(shut, FACE)
-    p.line(shut.x + 4.0, shut.y + 4.0, shut.x + 10.0, shut.y + 10.0, INK, 1.4)
-    p.line(shut.x + 10.0, shut.y + 4.0, shut.x + 4.0, shut.y + 10.0, INK, 1.4)
-    p.hit(a, .Nothing)
-    let own: [Cmd; 4] = [.Port0, .Port1, .Port2, .Port3]
-    p.hit(shut, .Do(own[n]))
-    p.frame(area(a.x + 8.0, a.y + 32.0, a.w - 16.0, a.h - 40.0), SOFT)
-    p.box(area(a.x + 14.0, a.y + 26.0, 40.0, 12.0), FACE)
-    p.text(a.x + 17.0, a.y + 32.0, "Port $n", INK, .Sans, UI)
-    let rows: [(str, u8); 2] = [("P$n:", d.session.board.cpu.latch(n)), ("Pins:", d.session.board.cpu.pins(n))]
-    for r in 0..2u64 {
-        let y = a.y + 56.0 + r.to_f64() * 26.0
-        p.text(a.x + 18.0, y, rows[r].0, INK, .Sans, UI)
-        let b = area(a.x + 52.0, y - 9.0, 40.0, 18.0)
-        p.box(b, 0xFFFFFF)
-        p.frame(b, LINE)
-        p.text(b.x + 5.0, y, "0x${mcs51.hex(rows[r].1.to_u64(), 2)}", INK, .Sans, UI)
-        for k in 0..8u64 {
-            let bit = 7 - k
-            let x = a.x + 104.0 + k.to_f64() * 18.0
-            if r == 0 && (bit == 7 || bit == 0) { p.text_mid(x + 6.5, y - 13.0, if bit == 0 { "Bits 0" } else { "7" }, INK, .Sans, 9.0) }
-            let c = area(x, y - 6.5, 13.0, 13.0)
-            p.box(c, 0xFFFFFF)
-            p.frame(c, 0x606060)
-            if (rows[r].1 >> bit.to_u8()) & 1 == 1 { p.path([(x + 3.0, y), (x + 5.5, y + 3.0), (x + 10.0, y - 3.5)], INK, 1.6) }
-            if r == 0 { p.hit(c, .Port { port: n, bit }) }
-        }
-    }
+    for m in marks { p.text(x, a.y + a.h / 2.0, m, if m == "R/W" { INK } else { LINE }, .Sans, UI); x += width(m, .Sans, UI) + 5.0 }
 }

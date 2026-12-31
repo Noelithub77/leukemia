@@ -54,6 +54,12 @@ pub struct Desk {
     pub focus: Focus = .Editor
     pub menu: Option<u64> = .None
     pub menu_view: View = .Ide
+    /// The entry whose menu is open beside the main one.
+    pub sub: Option<u64> = .None
+    /// Where the right button opened a menu.
+    pub context: Option<(f64, f64)> = .None
+    /// The second text of a dialog, such as the replacement.
+    pub second: str = ""
     pub pointer_x: f64 = -1.0
     pub pointer_y: f64 = -1.0
     pub camera: Option<Camera>
@@ -66,6 +72,9 @@ pub struct Desk {
     pub copied: Option<str> = .None
     pub wants_paste: bool = false
     pub quit: bool = false
+    /// Schematics before and after the current one, for undo on the sheet.
+    pub past: Vec<board.Schematic>
+    pub future: Vec<board.Schematic>
     pub tip: str = ""
 }
 
@@ -73,14 +82,14 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [] }
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], past: [], future: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [] }
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], past: [], future: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

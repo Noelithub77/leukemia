@@ -5,7 +5,7 @@ pub const FACE: u32 = 0xF0F0F0
 pub const LINE: u32 = 0xA0A0A0
 pub const SOFT: u32 = 0xD5D5D5
 pub const INK: u32 = 0x000000
-pub const PICK: u32 = 0x3399FF
+pub const PICK: u32 = 0x0078D7
 pub const UI: f64 = 11.0
 pub const CODE: f64 = 13.333
 
@@ -33,15 +33,54 @@ pub fn menu_row(d: Desk, mut p: Paper, a: Area, view: View, framed: bool) {
     let x = a.x + 2.0 + (if framed { 0.0 } else { d.corner })
     let all = menus(view)
     for i in 0..all.len() {
-        let w = width(all[i].title, .Sans, UI) + 12.0
+        let w = width(all[i].title, .Sans, UI) + 14.0
         let cell = area(x, a.y, w, a.h)
         let open = d.menu == .Some(i) && d.menu_view == view
-        if open { p.box(cell, PICK) }
-        p.text(x + 6.0, a.y + a.h / 2.0, all[i].title, if open { 0xFFFFFF } else { INK }, .Sans, UI)
-        p.box(area(x + 6.0, a.y + a.h / 2.0 + 6.0, width(all[i].title[0..1], .Sans, UI), 1.0), if open { 0xFFFFFF } else { INK })
+        if open || cell.holds(d.pointer_x, d.pointer_y) { p.box(cell, 0xCCE8FF) }
+        p.text(x + 7.0, a.y + a.h / 2.0, all[i].title, INK, .Sans, UI)
         p.hit(cell, .Menu { view, at: i })
         x += w
     }
+}
+
+/// Where the open menu's box sits.
+priv fn menu_area(x: f64, y: f64, entries: Vec<Entry>, room: Area) -> Area {
+    let w: f64 = 150.0
+    let h: f64 = 6.0
+    for it in entries {
+        if !it.label.is_empty() { w = std.num.max(w, width(it.label, .Sans, UI) + (if it.keys.is_empty() { 0.0 } else { width(it.keys, .Sans, UI) + 24.0 }) + 62.0) }
+        h += if it.label.is_empty() { 7.0 } else { 22.0 }
+    }
+    area(std.num.min(x, room.right() - w), std.num.max(std.num.min(y, room.bottom() - h), room.y), w, h)
+}
+
+/// One open menu. Returns the row of the entry whose own menu is open, if any.
+priv fn menu_box(d: Desk, mut p: Paper, r: Area, entries: Vec<Entry>, main: bool) -> f64 {
+    p.over()
+    p.box(area(r.x + 3.0, r.y + 3.0, r.w, r.h), 0x000000, 0.0, 0.0, 0, 0.22)
+    p.over()
+    p.box(r, 0xF2F2F2)
+    p.frame(r, LINE)
+    p.hit(r, if main { .MenuBox } else { .Nothing })
+    let y = r.y + 3.0
+    let beside = -1.0
+    for i in 0..entries.len() {
+        let it = entries[i]
+        if it.label.is_empty() { p.box(area(r.x + 28.0, y + 3.0, r.w - 32.0, 1.0), SOFT); y += 7.0; continue }
+        let opens = it.sub.len() > 0
+        let live = if it.cmd is .Some(c) { d.can(c) } else { opens }
+        let row = area(r.x + 2.0, y, r.w - 4.0, 22.0)
+        let open = main && opens && d.sub == .Some(i)
+        if live && (open || row.holds(d.pointer_x, d.pointer_y)) { p.box(row, 0x91C9F7) }
+        if it.cmd is .Some(c) && d.on(c) { p.path([(r.x + 9.0, y + 11.0), (r.x + 12.0, y + 15.0), (r.x + 18.0, y + 7.0)], INK, 1.6) }
+        p.text(r.x + 30.0, y + 11.0, it.label, if live { INK } else { 0x9A9A9A }, .Sans, UI)
+        p.text_end(r.right() - 20.0, y + 11.0, it.keys, if live { INK } else { 0x9A9A9A }, .Sans, UI)
+        if opens { p.tri(r.right() - 12.0, y + 7.0, r.right() - 12.0, y + 15.0, r.right() - 8.0, y + 11.0, 0x303030); p.hit(row, .Sub { at: i }) }
+        else if live { if it.cmd is .Some(c) { p.hit(row, .Do(c)) } }
+        if open { beside = y }
+        y += 22.0
+    }
+    beside
 }
 
 pub fn menu_popup(d: Desk, mut p: Paper, a: Area, view: View) {
@@ -50,37 +89,29 @@ pub fn menu_popup(d: Desk, mut p: Paper, a: Area, view: View) {
     let all = menus(view)
     if open >= all.len() { return }
     let x = a.x + 2.0 + d.corner
-    for i in 0..open { x += width(all[i].title, .Sans, UI) + 12.0 }
-    let w = 210.0
-    let h: f64 = 4.0
-    for it in all[open].entries { h += if it.cmd is .None { 7.0 } else { 20.0 } }
-    p.over()
-    p.box(area(x + 3.0, a.bottom() + 3.0, w, h), 0x000000, 0.0, 0.0, 0, 0.25)
-    p.over()
-    let r = area(x, a.bottom(), w, h)
-    p.box(r, 0xFFFFFF)
-    p.frame(r, LINE)
-    p.hit(r, .Nothing)
-    let y = r.y + 2.0
-    for it in all[open].entries {
-        let .Some(c) = it.cmd else { p.box(area(r.x + 26.0, y + 3.0, w - 30.0, 1.0), SOFT); y += 7.0; continue }
-        let live = d.can(c)
-        let row = area(r.x + 1.0, y, w - 2.0, 20.0)
-        if live && row.holds(d.pointer_x, d.pointer_y) { p.box(row, 0xCCE8FF) }
-        if d.on(c) { p.path([(r.x + 8.0, y + 10.0), (r.x + 11.0, y + 14.0), (r.x + 17.0, y + 6.0)], INK, 1.6) }
-        p.text(r.x + 28.0, y + 10.0, it.label, if live { INK } else { LINE }, .Sans, UI)
-        p.text_end(r.right() - 10.0, y + 10.0, it.keys, if live { 0x404040 } else { LINE }, .Sans, UI)
-        if live { p.hit(row, .Do(c)) }
-        y += 20.0
+    for i in 0..open { x += width(all[i].title, .Sans, UI) + 14.0 }
+    let room = area(0.0, 0.0, p.w, p.h)
+    let r = menu_area(x, a.bottom(), all[open].entries, room)
+    let beside = menu_box(d, mut p, r, all[open].entries, true)
+    if beside >= 0.0 && d.sub is .Some(k) && k < all[open].entries.len() {
+        let sub = all[open].entries[k].sub.clone()
+        let _ = menu_box(d, mut p, menu_area(r.right() - 3.0, beside - 3.0, sub, room), sub, false)
     }
 }
 
-/// One toolbar row of pictures. `None` leaves a separator.
-pub fn tool_row(d: Desk, mut p: Paper, a: Area, tools: [(str, Option<Cmd>, str)]) {
+/// The menu the right button opened.
+pub fn draw_context(d: Desk, mut p: Paper, room: Area) {
+    let .Some(at) = d.context else { return }
+    let entries = context_entries(d)
+    let _ = menu_box(d, mut p, menu_area(at.0, at.1, entries, room), entries, false)
+}
+
+/// One toolbar row of pictures. `None` leaves a separator. Returns where it ends.
+pub fn tool_row(d: Desk, mut p: Paper, a: Area, tools: [(str, Option<Cmd>, str)], grip: bool = true) -> f64 {
     p.box(a, FACE)
     p.box(area(a.x, a.bottom() - 1.0, a.w, 1.0), SOFT)
-    for i in 0..3u64 { p.box(area(a.x + 3.0, a.y + 7.0 + i.to_f64() * 5.0, 2.0, 2.0), LINE) }
-    let x = a.x + 10.0
+    if grip { for i in 0..3u64 { p.box(area(a.x + 3.0, a.y + 7.0 + i.to_f64() * 5.0, 2.0, 2.0), LINE) } }
+    let x = if grip { a.x + 10.0 } else { a.x }
     for t in tools {
         let .Some(c) = t.1 else { p.box(area(x + 3.0, a.y + 5.0, 1.0, a.h - 10.0), SOFT); x += 8.0; continue }
         let live = d.can(c)
@@ -92,16 +123,21 @@ pub fn tool_row(d: Desk, mut p: Paper, a: Area, tools: [(str, Option<Cmd>, str)]
         if live { p.hit(cell, .Do(c), t.2) } else { p.hit(cell, .Nothing, t.2) }
         x += 25.0
     }
+    x
 }
 
+/// The blue strip above a docked pane.
 pub fn pane_title(mut p: Paper, a: Area, text: str, close: Option<Cmd>) {
-    p.box(a, FACE)
-    p.text(a.x + 3.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
+    for i in 0..a.h.to_u64() { p.box(area(a.x, a.y + i.to_f64(), a.w, 1.0), mix(0xDCE6F1, 0xB6C6D8, i.to_f64() / a.h)) }
+    p.text(a.x + 5.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
     if close is .Some(c) {
-        let b = area(a.right() - 15.0, a.y + 2.0, 12.0, 12.0)
-        p.frame(b, SOFT)
-        p.line(b.x + 3.0, b.y + 3.0, b.x + 9.0, b.y + 9.0, 0x707070, 1.2)
-        p.line(b.x + 9.0, b.y + 3.0, b.x + 3.0, b.y + 9.0, 0x707070, 1.2)
+        let b = area(a.right() - 17.0, a.y + 3.0, 14.0, 14.0)
+        p.line(b.x + 4.0, b.y + 4.0, b.x + 10.0, b.y + 10.0, 0x303030, 1.3)
+        p.line(b.x + 10.0, b.y + 4.0, b.x + 4.0, b.y + 10.0, 0x303030, 1.3)
+        // The pin: this pane is docked.
+        p.box(area(b.x - 11.0, b.y + 3.0, 6.0, 5.0), 0x303030)
+        p.box(area(b.x - 12.0, b.y + 8.0, 8.0, 1.0), 0x303030)
+        p.box(area(b.x - 8.5, b.y + 9.0, 1.0, 3.0), 0x303030)
         p.hit(b, .Do(c), "Close")
     }
 }

@@ -58,7 +58,8 @@ pub struct Session {
     watched: Vec<bool>
 }
 
-pub fn Session.open(path: str) -> Session needs { std.sys.Fs } fails { Trouble } {
+pub fn Session.open(place: str) -> Session needs { std.sys.Fs } fails { Trouble } {
+    let path = slashes(place)
     let text = read_file(path)?
     let plan = board.parse_schematic(text) catch { board.BadLab { message } => fail Trouble { message: "$path: $message" } }
     Session.on(path, move plan)

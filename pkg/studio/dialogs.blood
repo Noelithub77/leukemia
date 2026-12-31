@@ -2,7 +2,7 @@
 namespace studio
 
 @derive(Copy, Eq, Show)
-pub enum Dialog { None, Open, New, About, Value { part: u64 } }
+pub enum Dialog { None, Open, New, About, Value { part: u64 }, Seek { swap: bool }, GoLine, Breaks, Options, Net { at: u64 }, Register { at: u64 }, Watch { at: u64 } }
 
 @derive(Copy)
 pub struct Tone {
@@ -10,15 +10,16 @@ pub struct Tone {
     pub field: u32, pub line: u32, pub pick: u32, pub pick_ink: u32, pub round: f64
 }
 
-pub const CLASSIC_TONE: Tone = Tone { face: 0xF0F0F0, head: 0x3399FF, head_ink: 0xFFFFFF, ink: 0x000000, faint: 0x606060, field: 0xFFFFFF, line: 0xA0A0A0, pick: 0x3399FF, pick_ink: 0xFFFFFF, round: 0.0 }
+pub const CLASSIC_TONE: Tone = Tone { face: 0xF0F0F0, head: 0xFFFFFF, head_ink: 0x000000, ink: 0x000000, faint: 0x606060, field: 0xFFFFFF, line: 0xA0A0A0, pick: 0x0078D7, pick_ink: 0xFFFFFF, round: 0.0 }
 
-priv fn sheet_at(mut p: Paper, room: Area, w: f64, h: f64, title: str, t: Tone, shut: Cmd) -> Area {
+pub fn sheet_at(mut p: Paper, room: Area, w: f64, h: f64, title: str, t: Tone, shut: Cmd) -> Area {
     p.over()
-    p.box(room, 0x000000, 0.0, 0.0, 0, 0.18)
-    p.hit(room, .Do(shut))
+    // As in the originals, a click beside the window does nothing.
+    p.hit(room, .Nothing)
     let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + (room.h - h) / 2.0), w, h)
+    p.box(area(a.x + 4.0, a.y + 5.0, a.w, a.h), 0x000000, 0.0, 0.0, 0, 0.22)
     p.over()
-    p.box(a, t.face, t.round, 1.0, t.line)
+    p.box(a, t.face, t.round, 1.0, t.pick)
     p.box(area(a.x + 1.0, a.y + 1.0, a.w - 2.0, 24.0), t.head, t.round)
     p.text(a.x + 10.0, a.y + 13.0, title, t.head_ink, if t.round > 0.0 { .Bold } else { .Sans }, 12.0)
     let c = area(a.right() - 23.0, a.y + 4.0, 18.0, 18.0)
@@ -30,21 +31,33 @@ priv fn sheet_at(mut p: Paper, room: Area, w: f64, h: f64, title: str, t: Tone, 
 }
 
 priv fn heading(d: Desk) -> str {
-    match d.dialog { .Open => "Open lab", .Value { part } => "Edit ${d.session.board.plan.parts[part].id}", _ => "New lab" }
+    match d.dialog { .Open => "Open lab", .Value { part } => "Edit ${d.session.board.plan.parts[part].id}", .GoLine => "Go To Line", .Seek { swap } => if swap { "Replace" } else { "Find" }, .Breaks => "Breakpoints", .Options => "Target", .Net { .. } => "Edit Wire Label", .Register { at } => "Edit ${register_rows(d)[at].0}", .Watch { .. } => "Watch", _ => "New lab" }
 }
 
 priv fn asks(d: Desk) -> str {
     match d.dialog {
         .Open => "Lab file or folder"
         .Value { part } => if d.session.board.plan.parts[part].kind is .Mcu(_) { "Clock" } else { "Value" }
+        .GoLine => "Line number"
+        .Seek { .. } => "Text"
+        .Breaks => "Line, function or address"
+        .Options => "Clock"
+        .Net { .. } => "Name"
+        .Register { .. } => "New value, such as 0x3F"
+        .Watch { .. } => "Register, port, bit or address, such as P1, P3.2, ACC or X:0x10"
         _ => "Folder to create"
     }
 }
 
-pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
-    if d.look is .Modern { modern_dialog(d, mut p, room); return }
+/// Dialogs of the legacy look. The larger ones have their own file.
+pub fn legacy_dialog(d: Desk, mut p: Paper, room: Area) {
+    let t = CLASSIC_TONE
     match d.dialog {
         .None => {}
+        .Seek { swap } => draw_seek(d, mut p, room, swap)
+        .Breaks => draw_breaks(d, mut p, room)
+        .Options => draw_options(d, mut p, room)
+        .Value { part } => draw_component(d, mut p, room, part)
         .About => {
             let a = sheet_at(mut p, room, 380.0, 170.0, "About leukemia", t, .Close)
             p.text(a.x + 20.0, a.y + 56.0, "beil and broteus $VERSION", t.ink, .Bold, 15.0)
@@ -68,7 +81,7 @@ pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
                     let on = d.start == i
                     if on { p.box(r, t.pick, t.round / 2.0) }
                     p.disc(r.x + 14.0, r.y + 13.0, 5.5, t.field, 1.0, if on { t.pick_ink } else { t.line })
-                    if on { p.disc(r.x + 14.0, r.y + 13.0, 3.0, if t.round > 0.0 { t.pick_ink } else { t.head }) }
+                    if on { p.disc(r.x + 14.0, r.y + 13.0, 3.0, t.pick) }
                     p.text(r.x + 28.0, r.y + 13.0, if i == 0 { "Blank" } else { d.titles[i - 1].clone() }, if on { t.pick_ink } else { t.ink }, .Sans, 12.0)
                     p.hit(r, .Start { at: i })
                 }
@@ -83,22 +96,6 @@ pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
                 p.hit(r, .Lab { at: i })
             }
         }
-    }
-}
-
-pub fn draw_picker(d: Desk, mut p: Paper, room: Area, t: Tone) {
-    if !d.bench.picking { return }
-    let kinds = board.catalogue()
-    let rows = kinds.len()
-    let high = 20.0
-    let a = sheet_at(mut p, room, 480.0, 40.0 + rows.to_f64() * high, "Pick parts", t, .Parts)
-    for i in 0..rows {
-        let r = area(a.x + 8.0, a.y + 32.0 + i.to_f64() * high, a.w - 16.0, high)
-        let here = r.holds(d.pointer_x, d.pointer_y)
-        if here { p.box(r, t.pick, t.round / 2.0) }
-        p.text(r.x + 8.0, r.y + high / 2.0, kinds[i].name, if here { t.pick_ink } else { t.ink }, .Bold, 11.5)
-        p.text(r.x + 140.0, r.y + high / 2.0, kinds[i].about, if here { t.pick_ink } else { t.faint }, .Sans, 11.5)
-        p.hit(r, .Pick { at: i })
     }
 }
 

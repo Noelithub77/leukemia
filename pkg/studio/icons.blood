@@ -15,7 +15,7 @@ priv struct Picture { name: str, shapes: str }
 
 // Shapes: `r x y w h` box, `f x y w h` outline, `l x y x y` line, `d x y r` disc, `t` triangle by
 // three corners; each ends with a colour letter.
-const PICTURES: [Picture; 41] = [
+const PICTURES: [Picture; 97] = [
     Picture { name: "new", shapes: "r 3 1 9 14 w;f 3 1 9 14 b;t 9 1 12 1 12 4 g;l 5 6 10 6 s;l 5 8 10 8 s;l 5 10 10 10 s" }
     Picture { name: "open", shapes: "r 1 4 6 3 o;r 1 5 13 9 o;f 1 5 13 9 n;r 3 8 12 6 y;f 3 8 12 6 n" }
     Picture { name: "save", shapes: "r 2 2 12 12 b;r 4 2 8 5 w;r 5 9 6 5 s;r 9 10 1 3 b" }
@@ -57,6 +57,62 @@ const PICTURES: [Picture; 41] = [
     Picture { name: "sheet", shapes: "r 1 2 14 12 w;f 1 2 14 12 b;r 5 5 6 6 o;f 5 5 6 6 n;l 2 7 5 7 e;l 11 9 14 9 e" }
     Picture { name: "code", shapes: "r 2 1 11 14 w;f 2 1 11 14 b;l 4 4 9 4 b;l 5 6 11 6 k;l 5 8 10 8 k;l 4 10 7 10 b" }
     Picture { name: "file", shapes: "r 3 1 9 14 w;f 3 1 9 14 s;l 5 5 10 5 b;l 5 7 10 7 s;l 5 9 10 9 s;l 5 11 9 11 s" }
+    Picture { name: "save-all", shapes: "r 1 1 10 10 b;r 3 1 6 4 w;r 5 5 10 10 b;f 5 5 10 10 w;r 7 5 6 4 w;r 7 11 6 4 s" }
+    Picture { name: "back", shapes: "t 8 3 8 13 2 8 b;r 8 6 6 4 b" }
+    Picture { name: "forward", shapes: "t 8 3 8 13 14 8 b;r 2 6 6 4 b" }
+    Picture { name: "mark", shapes: "r 4 2 8 9 b;t 4 11 12 11 8 7 w;t 4 11 4 14 8 11 b;t 12 11 12 14 8 11 b" }
+    Picture { name: "mark-prev", shapes: "r 6 2 7 9 b;t 6 11 6 14 9 11 b;t 13 11 13 14 10 11 b;t 5 4 5 10 1 7 e" }
+    Picture { name: "mark-next", shapes: "r 3 2 7 9 b;t 3 11 3 14 6 11 b;t 10 11 10 14 7 11 b;t 11 4 11 10 15 7 e" }
+    Picture { name: "mark-clear", shapes: "r 4 2 7 9 b;t 4 11 4 14 7 11 b;t 11 11 11 14 8 11 b;l 7 7 15 15 r;l 15 7 7 15 r" }
+    Picture { name: "indent", shapes: "l 2 3 14 3 k;l 7 6 14 6 k;l 7 9 14 9 k;l 2 12 14 12 k;t 2 5 2 10 5 7 b" }
+    Picture { name: "unindent", shapes: "l 2 3 14 3 k;l 7 6 14 6 k;l 7 9 14 9 k;l 2 12 14 12 k;t 5 5 5 10 2 7 b" }
+    Picture { name: "comment", shapes: "l 3 13 6 3 e;l 7 13 10 3 e;l 11 6 15 6 k;l 11 9 15 9 k" }
+    Picture { name: "uncomment", shapes: "l 3 13 6 3 s;l 7 13 10 3 s;l 10 9 15 14 r;l 15 9 10 14 r" }
+    Picture { name: "find-files", shapes: "r 1 3 6 3 o;r 1 4 11 8 y;f 1 4 11 8 n;d 10 9 4 b;d 10 9 3 w;l 12 12 15 15 n" }
+    Picture { name: "find", shapes: "d 7 6 5 b;d 7 6 4 w;l 10 10 15 15 n" }
+    Picture { name: "break-off", shapes: "d 8 8 5 r;d 8 8 4 w" }
+    Picture { name: "break-list", shapes: "d 4 4 2 r;d 4 8 2 r;d 4 12 2 r;l 8 4 14 4 k;l 8 8 14 8 k;l 8 12 14 12 k" }
+    Picture { name: "rebuild", shapes: "r 1 1 6 4 w;f 1 1 6 4 b;r 1 6 6 4 w;f 1 6 6 4 b;r 1 11 6 4 w;f 1 11 6 4 b;t 9 4 15 4 12 8 e;t 9 9 15 9 12 13 e" }
+    Picture { name: "batch", shapes: "r 1 2 5 5 w;f 1 2 5 5 b;r 1 9 5 5 w;f 1 9 5 5 b;r 7 2 5 5 w;f 7 2 5 5 b;t 9 9 15 9 12 14 e" }
+    Picture { name: "download", shapes: "r 2 1 11 5 s;l 4 3 11 3 k;t 4 8 12 8 8 12 b;r 7 5 2 4 b;l 2 14 14 14 k" }
+    Picture { name: "manage", shapes: "r 2 2 5 5 r;r 9 2 5 5 e;r 2 9 5 5 b;r 9 9 5 5 y" }
+    Picture { name: "symbols", shapes: "r 1 2 14 12 w;f 1 2 14 12 b;d 5 6 2 r;d 11 6 2 e;d 8 11 2 b" }
+    Picture { name: "stack", shapes: "r 3 1 10 4 y;f 3 1 10 4 n;r 3 6 10 4 w;f 3 6 10 4 b;r 3 11 10 4 w;f 3 11 10 4 b" }
+    Picture { name: "watch", shapes: "d 5 9 4 k;d 5 9 3 w;d 12 9 4 k;d 12 9 3 w;l 8 8 9 8 k;l 2 6 4 2 k;l 14 6 12 2 k" }
+    Picture { name: "memory", shapes: "r 2 3 12 10 e;r 4 5 3 6 k;r 9 5 3 6 k;r 3 13 1 2 s;r 6 13 1 2 s;r 9 13 1 2 s;r 12 13 1 2 s" }
+    Picture { name: "analysis", shapes: "r 1 2 14 12 w;f 1 2 14 12 b;l 3 11 5 11 e;l 5 11 5 5 e;l 5 5 9 5 e;l 9 5 9 11 e;l 9 11 13 11 e" }
+    Picture { name: "tools", shapes: "l 3 13 10 6 n;l 4 14 11 7 n;d 11 5 3 s;d 12 4 1 w" }
+    Picture { name: "target", shapes: "d 8 8 6 r;d 8 8 4 w;d 8 8 2 r" }
+    Picture { name: "group", shapes: "r 1 3 6 3 o;r 1 4 14 9 y;f 1 4 14 9 n" }
+    Picture { name: "grid", shapes: "d 3 3 1 k;d 8 3 1 k;d 13 3 1 k;d 3 8 1 k;d 8 8 1 k;d 13 8 1 k;d 3 13 1 k;d 8 13 1 k;d 13 13 1 k" }
+    Picture { name: "redraw", shapes: "l 3 8 5 4 e;l 5 4 11 4 e;l 13 8 11 12 e;l 11 12 5 12 e;t 11 1 11 7 15 4 e;t 5 9 5 15 1 12 e" }
+    Picture { name: "centre", shapes: "l 8 1 8 15 b;l 1 8 15 8 b;d 8 8 3 b;d 8 8 2 w" }
+    Picture { name: "origin", shapes: "l 2 14 2 2 b;l 2 14 14 14 b;d 2 14 2 r" }
+    Picture { name: "dot", shapes: "l 1 8 15 8 e;l 8 1 8 15 e;d 8 8 3 e" }
+    Picture { name: "label", shapes: "r 1 5 14 6 w;f 1 5 14 6 b;l 3 8 6 8 k;l 8 8 10 8 k;l 12 8 13 8 k" }
+    Picture { name: "script", shapes: "l 3 3 13 3 k;l 3 6 11 6 k;l 3 9 13 9 k;l 3 12 9 12 k" }
+    Picture { name: "bus", shapes: "r 1 7 14 3 b;l 4 7 2 2 e;l 9 7 7 2 e;l 14 7 12 2 e" }
+    Picture { name: "block", shapes: "r 3 3 10 10 y;f 3 3 10 10 n;l 0 6 3 6 n;l 0 10 3 10 n;l 13 8 16 8 n" }
+    Picture { name: "terminal", shapes: "r 2 5 8 6 o;t 10 5 10 11 14 8 o;l 0 8 2 8 n" }
+    Picture { name: "pin", shapes: "l 1 8 11 8 r;r 11 4 4 8 o" }
+    Picture { name: "graph", shapes: "r 1 2 14 12 k;l 2 12 6 6 e;l 6 6 10 9 e;l 10 9 14 3 e" }
+    Picture { name: "popup", shapes: "r 2 2 12 12 s;r 4 5 8 6 w" }
+    Picture { name: "generator", shapes: "d 8 8 7 b;d 8 8 6 w;l 4 8 6 5 r;l 6 5 8 8 r;l 8 8 10 11 r;l 10 11 12 8 r" }
+    Picture { name: "probe", shapes: "l 2 14 8 8 k;t 7 5 11 9 14 2 b" }
+    Picture { name: "meter", shapes: "d 8 8 7 k;d 8 8 6 w;l 8 11 12 5 r" }
+    Picture { name: "line", shapes: "l 2 13 14 3 b" }
+    Picture { name: "box", shapes: "f 2 3 12 10 b" }
+    Picture { name: "circle", shapes: "d 8 8 6 b;d 8 8 5 w" }
+    Picture { name: "arc", shapes: "l 2 13 3 8 b;l 3 8 7 4 b;l 7 4 13 3 b" }
+    Picture { name: "path", shapes: "l 2 12 6 4 b;l 6 4 10 11 b;l 10 11 14 5 b" }
+    Picture { name: "text", shapes: "l 3 3 13 3 b;l 8 3 8 14 b" }
+    Picture { name: "symbol", shapes: "t 3 13 13 13 8 3 o" }
+    Picture { name: "marker", shapes: "l 8 2 8 14 r;l 2 8 14 8 r" }
+    Picture { name: "left-turn", shapes: "l 12 4 5 4 b;l 5 4 3 8 b;l 3 8 5 12 b;l 5 12 10 12 b;t 9 9 9 15 14 12 b" }
+    Picture { name: "flip-x", shapes: "t 7 3 7 13 1 13 b;t 9 3 9 13 15 13 s" }
+    Picture { name: "flip-y", shapes: "t 3 7 13 7 3 1 b;t 3 9 13 9 3 15 s" }
+    Picture { name: "stop-square", shapes: "r 4 4 8 8 b" }
+    Picture { name: "folder-up", shapes: "r 1 4 14 9 y;f 1 4 14 9 n;t 5 9 11 9 8 5 b" }
 ]
 
 priv fn paint_of(c: u8) -> u32 {

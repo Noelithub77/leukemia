@@ -95,7 +95,9 @@ test "the core agrees with uCsim on time, place, stack and registers" {
                 let c = mcs51.Cpu.new(.At89c51)
                 c.load(p.image.bytes)
                 while c.instructions < steps { let _ = c.step() }
-                assert said.contains("stepped ${c.cycles * 12} ticks")
+                let ticks = "stepped ${c.cycles * 12} ticks"
+                // On a mismatch, show all of what uCsim printed.
+                if !said.contains(ticks) { assert said == ticks }
                 assert said.contains("Stop at 0x${low_hex(c.pc, 6)}")
                 assert said.contains("SP 0x${low_hex(c.reg(mcs51.SP), 2)} ")
                 assert said.contains("ACC= 0x${low_hex(c.acc(), 2)}")
@@ -141,4 +143,41 @@ test "the keypad lab scans keys, prints at 9600 baud and takes the button's inte
 priv fn run_for(mut b: board.Board, seconds: f64) {
     let end = b.cpu.cycles + b.cycles_in(seconds)
     while b.cpu.cycles < end { b.step() }
+}
+
+@timeout(ms: 60000)
+test "a program's own variables can be read and written by name, wherever the compiler put them" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("watch")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let source = std.path.join(t.path(), "main.c")
+        write_file(source, "#include <reg51.h>\nsbit LED = P1^3;\nunsigned int count = 0x1234;\nidata unsigned char deep = 7;\nxdata unsigned char far_away;\nvoid main(void)\n{\n    static unsigned char i;\n    for (i = 5; i < 200; i++) { P2 = i; far_away = i; }\n    while (1) { }\n}\n")?
+        write_file(std.path.join(t.path(), "lab.yaml"), "source: main.c\nparts:\n  - {id: U1, type: AT89S52, at: [22, 8]}\n")?
+        let s = Session.open(std.path.join(t.path(), "lab.yaml"))?
+        s.build()?
+        assert s.program.ok
+        let at = s.locate("9")?.at
+        while s.board.cpu.pc != at { s.step_once() }
+        while s.board.cpu.latch(2) != 5 { s.step_once() }
+        assert s.evaluate("count") == .Some(("0x1234", "uint"))
+        assert s.evaluate("deep") == .Some(("0x07", "uchar"))
+        assert s.evaluate("i") == .Some(("0x05", "uchar"))
+        assert s.evaluate("LED") == .Some(("1", "bit")) && s.evaluate("P1.3") == s.evaluate("P1^3")
+        s.assign("count", 0xBEEF)?
+        s.assign("deep", 9)?
+        s.assign("far_away", 0x41)?
+        s.assign("LED", 0)?
+        s.assign("DPTR", 0x0102)?
+        assert s.evaluate("count") == .Some(("0xBEEF", "uint")) && s.evaluate("far_away") == .Some(("0x41 'A'", "uchar"))
+        assert s.board.cpu.latch(1) == 0xF7 && s.board.cpu.dptr() == 0x0102 && s.evaluate("deep") == .Some(("0x09", "uchar"))
+        // Nothing half-written, and no name taken for another.
+        assert (try s.assign("deep", 256)).ok() is .None && s.evaluate("P1.9") is .None && s.evaluate("nothing") is .None
+    }
+}
+
+test "a variable kept in registers lists them low byte first, and functions are not variables" {
+    let v = parse_variable("Lmain.add$$i$$1_0$$2({2}SI:S),R,0,0,[r6,r7]")
+    assert v is .Some(x) && x.name == "i" && x.scope == "add" && x.kind == "int" && x.space == "R" && x.regs == [6, 7]
+    assert parse_variable("G$$buf$$0_0$$0({4}DA4d,SC:U),E,0,0") is .Some(b) && b.kind == "array4 of uchar" && b.scope == ""
+    assert parse_variable("G$$main$$0_0$$0({2}DF,SV:S),C,0,0") is .None
 }

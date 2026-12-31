@@ -12,7 +12,12 @@ priv const DRIVEN: u64 = 8
 pub const OPEN: u64 = 0xFFFFFFFF
 
 @derive(Copy)
-pub struct Level { pub high: bool = true, pub strength: u64 = 0 }
+pub struct Level {
+    pub high: bool = true
+    pub strength: u64 = 0
+    /// Two outputs pull it opposite ways.
+    pub clash: bool = false
+}
 
 /// A connection between two nets: a resistor, or a switch contact while closed.
 @derive(Copy)
@@ -168,8 +173,9 @@ pub fn Board.level(b: Board, net: u64) -> Level { if net == OPEN { Level {} } el
 priv fn Board.offer(mut b: Board, net: u64, high: bool, strength: u64) -> bool {
     if net == OPEN || strength == 0 { return false }
     let old = b.levels[net]
+    if old.high != high && strength >= DRIVEN && old.strength >= DRIVEN && !old.clash { b.levels[net].clash = true }
     if strength > old.strength || (strength == old.strength && old.high && !high) {
-        b.levels[net] = Level { high, strength }
+        b.levels[net] = Level { high, strength, clash: b.levels[net].clash }
         true
     } else { false }
 }

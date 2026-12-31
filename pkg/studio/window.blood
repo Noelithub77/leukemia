@@ -13,10 +13,12 @@ priv fn from_input(e: ui.InputEvent) -> Option<Event> {
     let y = e.y.to_f64()
     let ctrl = e.mods.ctrl || e.mods.cmd
     match e.kind {
-        .Down { button, clicks } => if button is .Left { .Some(.Down { x, y, clicks: clicks.to_u64(), shift: e.mods.shift }) } else { .None }
+        .Down { button, clicks } => match button { .Left => .Some(.Down { x, y, clicks: clicks.to_u64(), shift: e.mods.shift }), .Right => .Some(.Menu { x, y }), .Middle => .Some(.Grab { x, y }) }
         .Move => .Some(.Move { x, y })
         .Up { .. } => .Some(.Up { x, y })
         .Wheel { dy, .. } => .Some(.Wheel { x, y, by: dy.to_f64() })
+        // Alt+F7, the one key here that needs Alt.
+        .Key { key: .F { n: 7 }, .. } if e.mods.opt => .Some(.Key { key: .F { n: 107 }, shift: false, ctrl: false })
         .Key { key, .. } => .Some(.Key { key, shift: e.mods.shift, ctrl })
         .Text { text } => .Some(.Text { text: text.clone() })
         _ => .None
@@ -40,7 +42,7 @@ pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     let p = Paper.new(w / size, h / size, scale * size)
     paint(d, mut p, d.home, d.look, false)
     draw_tip(d, mut p)
-    for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high } }
+    for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high }; if x.act is .Sheet { d.bench.room = x.at } }
     p
 }
 
@@ -87,7 +89,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         // The look, its colours and size are remembered for next time.
         if !d.hello && kept != d.choices() { kept = d.choices(); keep(kept) }
         if d.copied is .Some(s) { let _ = sh.clipboard_write(s); d.copied = .None }
-        if d.wants_paste { d.wants_paste = false; if sh.clipboard_read() is .Some(s) { d.ide.editor.insert(s) }; changed = true }
+        if d.wants_paste { d.wants_paste = false; if sh.clipboard_read() is .Some(s) { d.paste(s) }; changed = true }
         let now = std.perf.now_ns()
         // Real time, but never more than a tenth of a second at once, so a stall cannot snowball.
         let passed = std.num.min(now - then, 100000000)
@@ -117,6 +119,18 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     d.close()
     sh.close()
     0
+}
+
+/// Pasted text goes where typing goes.
+priv fn Desk.paste(mut d: Desk, s: str) {
+    match d.focus {
+        .Path => d.path.push(s.trim())
+        .Second => d.second.push(s.trim())
+        .Command => d.ide.command.push(s.trim())
+        .Address => d.ide.address.push(s.trim())
+        .Find => { d.shell.query.push(s.trim()); d.shell.pick = 0 }
+        _ => d.ide.editor.insert(s)
+    }
 }
 
 priv fn look_file() -> str needs { std.sys.Env } {

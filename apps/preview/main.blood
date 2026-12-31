@@ -25,13 +25,46 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             shoot(mut d, mut cam, "legacy-${name_of(view)}")?
         }
         d.home = .Ide
-        d.menu = .Some(0)
+        d.ide.watch = ["P1", "LED", "TMOD"]
+        for c in [studio.Cmd.Port1, .Interrupts, .SerialPort, .Timer0] { d.perform(c)? }
+        d.ide.dock = 3
+        shoot(mut d, mut cam, "legacy-windows")?
+        d.ide.tools = []
+        d.ide.dock = 0
+        d.menu = .Some(2)
+        d.menu_view = .Ide
+        d.sub = .Some(16)
         shoot(mut d, mut cam, "legacy-menu")?
         d.menu = .None
+        d.sub = .None
+        d.perform(.BreakList)?
+        shoot(mut d, mut cam, "legacy-breaks")?
+        d.perform(.Close)?
+        d.perform(.Debug)?
+        shoot(mut d, mut cam, "legacy-edit")?
+        d.perform(.Swap)?
+        shoot(mut d, mut cam, "legacy-replace")?
+        d.perform(.Options)?
+        shoot(mut d, mut cam, "legacy-options")?
+        d.perform(.Close)?
+        d.perform(.Debug)?
         d.home = .Schematic
-        d.bench.picking = true
+        d.perform(.Parts)?
         shoot(mut d, mut cam, "legacy-parts")?
-        d.bench.picking = false
+        d.perform(.Close)?
+        d.bench.placing = .Some(2)
+        d.bench.grid = 0
+        shoot(mut d, mut cam, "legacy-placing")?
+        d.bench.placing = .None
+        d.bench.grid = 1
+        d.bench.selected = .Some(0)
+        d.context = .Some((700.0, 400.0))
+        shoot(mut d, mut cam, "legacy-context")?
+        d.context = .None
+        d.perform(.EditPart)?
+        shoot(mut d, mut cam, "legacy-component")?
+        d.perform(.Close)?
+        d.bench.selected = .None
         d.perform(.New)?
         shoot(mut d, mut cam, "legacy-new")?
         d.perform(.Close)?
@@ -56,6 +89,9 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             d.perform(.New)?
             d.shell.finding = false
             shoot(mut d, mut cam, "$tone-new")?
+            d.perform(.Close)?
+            d.perform(.Swap)?
+            shoot(mut d, mut cam, "$tone-replace")?
             d.perform(.Close)?
             d.hello = true
             shoot(mut d, mut cam, "$tone-hello")?

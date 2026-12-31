@@ -12,7 +12,29 @@ pub enum Act {
     Margin
     Code { at: u64 }
     Focus { at: Focus }
-    Port { port: u64, bit: u64 }
+    /// One bit of a special function register, in the peripheral windows.
+    Bit { at: u64, bit: u64 }
+    /// The menu under the pointer, and an entry that opens another beside it.
+    MenuBox
+    Sub { at: u64 }
+    Fold { line: u64 }
+    Register { at: u64 }
+    Watch { at: u64 }
+    /// A line of the build output.
+    Issue { at: u64 }
+    Page { at: u64 }
+    /// A row of the breakpoint list: on or off, and removed.
+    Flip { at: u64 }
+    Unbreak { at: u64 }
+    /// The gap between two panes, a small window's title, and a row of the interrupt list.
+    Splitter { at: u64 }
+    Grip { at: u64 }
+    Source { at: u64 }
+    /// The device picker's categories and results.
+    Category { at: u64 }
+    Result { at: u64 }
+    /// A place on the small picture of the whole sheet.
+    Overview
     Sheet
     Part { at: u64 }
     Pin { part: u64, pin: u64 }
@@ -31,18 +53,22 @@ pub enum Act {
 
 /// Where typing goes.
 @derive(Copy, Eq, Show)
-pub enum Focus { None, Editor, Command, Address, Terminal, Path, Find }
+pub enum Focus { None, Editor, Command, Address, Terminal, Path, Second, Find, Disasm }
 
 @derive(Copy, Eq, Show)
 pub enum Cmd {
     New, Open, Save, Undo, Redo, Cut, Copy, Paste, Delete, SelectAll
     Build, Translate, Debug, Reset, Run, Stop, Into, Over, Out, ToCursor, ShowNow
     Break, ClearBreaks
-    PaneCommand, PaneDisasm, PaneSerial, PaneRegs
-    Port0, Port1, Port2, Port3
-    Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
+    PaneCommand, PaneDisasm, PaneSerial, PaneRegs, PaneProject, PaneOutput, PaneStack, PaneWatch, PaneMemory, StatusBar
+    Port0, Port1, Port2, Port3, Interrupts, SerialPort, Timer0, Timer1
+    Seek, Swap, SwapOne, SwapAll, SeekNext, SeekBack, GoLine, Mark, NextMark, LastMark, ClearMarks, NextIssue, LastIssue
+    Indent, Unindent, Comment, Uncomment, BreakList, BreakOff, BreaksOff, Rebuild, Options
+    /// In the menus of the original, but with nothing to do here. Always grey.
+    Absent
+    Select, Wire, Parts, SheetUndo, SheetRedo, TurnLeft, Redraw, Grid, Centre, Frame, NetName, Devices { at: u64 }, Rotate, ZoomIn, ZoomOut, Fit
     Legacy, Modern, SwapLook, GotIt, Dark, Themes, Theme { at: u64 }
     Bigger, Smaller, PlainSize
     Find, FindPart, FindLab, CodeSide, InfoSide, Info { tab: u64 }, RunOrPause, EditPart, ShowIde, ShowSheet, ShowSplit
-    Picture, Film, Messages,  About, Close, Quit
+    Picture, Film, Messages, About, Close, Quit
 }

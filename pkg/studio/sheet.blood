@@ -3,8 +3,8 @@ namespace studio
 
 @derive(Copy)
 pub struct Ink {
-    /// Whether the lab's name is written on the sheet.
-    pub titled: bool = false
+    /// The grid can be dots, lines or nothing.
+    pub classic: bool = false
     pub paper: u32, pub grid: u32, pub edge: u32
     pub outline: u32, pub fill: u32, pub wire: u32
     pub text: u32, pub faint: u32
@@ -13,11 +13,11 @@ pub struct Ink {
 }
 
 pub const CLASSIC: Ink = Ink {
-    titled: true
-    paper: 0xDEDCCB, grid: 0xC6C5B6, edge: 0x2020A0
-    outline: 0x800000, fill: 0xC8C5A5, wire: 0x005000
+    classic: true
+    paper: 0xE0E0D0, grid: 0xC8C8B8, edge: 0x0000C0
+    outline: 0x810101, fill: 0xC9C9AB, wire: 0x014101
     text: 0x000000, faint: 0x303030
-    high: 0xFF3B3B, low: 0x3B46FF, idle: 0xA0A0A0
+    high: 0xFF0000, low: 0x0000FF, idle: 0xA0A0A0
     glass: 0x9DB000, dark: 0x1E2800, chosen: 0xFF0000
 }
 
@@ -90,12 +90,18 @@ pub fn draw_sheet(d: Desk, mut p: Paper, room: Area, ink: Ink) {
     // One line per grid step, or every fifth when they would crowd.
     let every = if f.unit >= 7.0 { 1.0 } else { 5.0 }
     let gx = std.f64.floor((room.x - f.ox) / f.unit / every) * every
-    while f.x(gx) < room.right() { p.box(area(f.x(gx), room.y, 1.0 / p.zoom, room.h), ink.grid); gx += every }
     let gy = std.f64.floor((room.y - f.oy) / f.unit / every) * every
-    while f.y(gy) < room.bottom() { p.box(area(room.x, f.y(gy), room.w, 1.0 / p.zoom), ink.grid); gy += every }
+    let style = if ink.classic { d.bench.grid } else { 1 }
+    let thin = 1.0 / p.zoom
+    while style == 1 && f.x(gx) < room.right() { p.box(area(f.x(gx), room.y, thin, room.h), ink.grid); gx += every }
+    while style == 1 && f.y(gy) < room.bottom() { p.box(area(room.x, f.y(gy), room.w, thin), ink.grid); gy += every }
+    while style == 0 && f.x(gx) < room.right() {
+        let y = gy
+        while f.y(y) < room.bottom() { p.box(area(f.x(gx), f.y(y), 1.0, 1.0), 0x9A9A8A); y += every }
+        gx += every
+    }
     let border = area(f.x(l.x.to_f64() + 1.0), f.y(l.y.to_f64() + 1.0), (l.w.to_f64() - 3.0) * f.unit, (l.h.to_f64() - 2.0) * f.unit)
     p.frame(border, ink.edge, 1.0)
-    if ink.titled { p.text(border.x + f.unit, border.y + f.unit * 1.6, s.name, ink.edge, .Bold, f.unit * 1.5) }
     p.hit(room, .Sheet)
 
     p.over()
@@ -106,11 +112,20 @@ pub fn draw_sheet(d: Desk, mut p: Paper, room: Area, ink: Ink) {
         for t in r.dots { p.disc(f.x(t.0.to_f64()), f.y(t.1.to_f64()), 0.24 * f.unit, color) }
         for t in r.tags { draw_tag(mut p, s, t, r.net, f, ink) }
     }
-    for i in 0..s.parts.len() { draw_part(d, mut p, i, f, ink) }
+    for i in 0..s.parts.len() {
+        let tagged = d.bench.selected == .Some(i)
+        for g in d.bench.group { if g == i { tagged = true } }
+        draw_part(d.session.board, d.live(), tagged, mut p, i, f, ink)
+    }
     p.over()
-    if d.bench.selected is .Some(i) && (d.bench.drag_x != 0 || d.bench.drag_y != 0) {
-        let (x0, y0, x1, y1) = s.parts[i].bounds()
-        p.frame(area(f.x((x0 + d.bench.drag_x).to_f64()), f.y((y0 + d.bench.drag_y).to_f64()), (x1 - x0).to_f64() * f.unit, (y1 - y0).to_f64() * f.unit), ink.chosen, 1.5)
+    if d.bench.drag_x != 0 || d.bench.drag_y != 0 {
+        for i in d.moving() {
+            let (x0, y0, x1, y1) = s.parts[i].bounds()
+            p.frame(area(f.x((x0 + d.bench.drag_x).to_f64()), f.y((y0 + d.bench.drag_y).to_f64()), (x1 - x0).to_f64() * f.unit, (y1 - y0).to_f64() * f.unit), ink.chosen, 1.5)
+        }
+    }
+    if d.drag is .Block { x, y } {
+        p.frame(area(std.num.min(x, d.bench.mouse_x), std.num.min(y, d.bench.mouse_y), (x - d.bench.mouse_x).abs(), (y - d.bench.mouse_y).abs()), 0xA000A0, 1.0)
     }
     if d.bench.placing is .Some(k) && room.holds(d.pointer_x, d.pointer_y) {
         let (w, h) = board.catalogue()[k].kind.size()
@@ -173,14 +188,38 @@ priv fn draw_tag(mut p: Paper, s: board.Schematic, r: board.PinRef, net: u64, f:
 
 priv fn boxed(k: board.Kind) -> bool { k is .Mcu(_) | .Lcd | .ResistorPack | .Keypad { .. } | .SevenSegment { .. } | .Terminal }
 
-priv fn draw_part(d: Desk, mut p: Paper, i: u64, f: Frame, ink: Ink) {
-    let b = d.session.board
+/// The parts a drag moves: the tagged block when it holds the selected one, else that one alone.
+pub fn Desk.moving(d: Desk) -> Vec<u64> {
+    let .Some(i) = d.bench.selected else { return d.bench.group.clone() }
+    for g in d.bench.group { if g == i { return d.bench.group.clone() } }
+    [i]
+}
+
+/// One part type on its own, filling `a`.
+pub fn draw_preview(mut p: Paper, a: Area, kind: board.Kind, turns: u64) {
+    p.box(a, CLASSIC.paper)
+    p.frame(a, 0x8098B0)
+    let part = board.Part { id: "", kind, x: 0, y: 0, turns, pins: kind.pins() }
+    let (x0, y0, x1, y1) = part.bounds()
+    let w = (x1 - x0).to_f64() + 2.0
+    let h = (y1 - y0).to_f64() + 2.0
+    let unit = std.num.min(std.num.min(a.w / w, a.h / h), 12.0)
+    let f = Frame { ox: a.x + a.w / 2.0 - (x0 + x1).to_f64() / 2.0 * unit, oy: a.y + a.h / 2.0 - (y0 + y1).to_f64() / 2.0 * unit, unit }
+    let alone = board.Board.new(board.Schematic { name: "", source: "", clock_hz: 12000000, baud: 9600, parts: [part], nets: [], warnings: [] })
+    // Nothing in a preview can be clicked.
+    let hits = p.hits.len()
+    let old = p.clip_to(a)
+    draw_part(alone, false, false, mut p, 0, f, CLASSIC)
+    p.unclip(old)
+    p.hits.truncate(hits)
+}
+
+priv fn draw_part(b: board.Board, live: bool, chosen: bool, mut p: Paper, i: u64, f: Frame, ink: Ink) {
     let part = b.plan.parts[i]
     let (w, h) = part.kind.size()
     let q = Pen { part: i, turns: part.turns, x: part.x.to_f64(), y: part.y.to_f64(), w: w.to_f64(), h: h.to_f64(), f, ink }
     let u = f.unit
     let body = q.area(0.0, 0.0, q.w, q.h)
-    let chosen = d.bench.selected == .Some(i)
     let pen = if chosen { Ink { outline: ink.chosen, ..ink } } else { ink }
     q.ink = pen
     p.hit(area(body.x - 2.0, body.y - 2.0, body.w + 4.0, body.h + 4.0), .Part { at: i })
@@ -213,7 +252,7 @@ priv fn draw_part(d: Desk, mut p: Paper, i: u64, f: Frame, ink: Ink) {
         .Ground => { q.line(mut p, 1.0, 0.0, 1.0, 1.0, ink.wire); q.line(mut p, 0.2, 1.0, 1.8, 1.0, ink.wire); q.line(mut p, 0.5, 1.35, 1.5, 1.35, ink.wire); q.line(mut p, 0.8, 1.7, 1.2, 1.7, ink.wire) }
         _ => {}
     }
-    draw_pins(d, mut p, q, i)
+    draw_pins(b, live, mut p, q, i)
     draw_names(mut p, q, part, body, u)
 }
 
@@ -235,8 +274,7 @@ priv fn draw_names(mut p: Paper, q: Pen, part: board.Part, body: Area, u: f64) {
     }
 }
 
-priv fn draw_pins(d: Desk, mut p: Paper, q: Pen, i: u64) {
-    let b = d.session.board
+priv fn draw_pins(b: board.Board, live: bool, mut p: Paper, q: Pen, i: u64) {
     let part = b.plan.parts[i]
     let u = q.f.unit
     let ink = q.ink
@@ -270,13 +308,13 @@ priv fn draw_pins(d: Desk, mut p: Paper, q: Pen, i: u64) {
                 else { p.text_up(x - 0.42 * u, y + dy * 0.85 * u, pin.number, ink.faint, 0.68 * u) }
             }
         }
-        // The level square: red high, blue low, grey for nothing driving it.
-        if b.plan.net_of(i, pin.name) is .Some(n) && d.live() {
+        // The level square: red high, blue low, grey for nothing driving it, yellow for a conflict.
+        if b.plan.net_of(i, pin.name) is .Some(n) && live {
             let l = b.level(n)
             let half = 0.24 * u
             let sx = x + dx * 0.4 * u
             let sy = y + dy * 0.4 * u
-            p.box(area(sx - half, sy - half, 2.0 * half, 2.0 * half), if l.strength == 0 { ink.idle } else if l.high { ink.high } else { ink.low })
+            p.box(area(sx - half, sy - half, 2.0 * half, 2.0 * half), if l.clash { 0xFFE000 } else if l.strength == 0 { ink.idle } else if l.high { ink.high } else { ink.low })
         }
         p.hit(area(x - 0.5 * u, y - 0.5 * u, u, u), .Pin { part: i, pin: k }, "${part.id}.${pin.name}")
     }

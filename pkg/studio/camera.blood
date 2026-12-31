@@ -50,10 +50,14 @@ pub fn Desk.shoot(mut d: Desk, view: View, w: u64, h: u64) -> bool needs { ui.Wi
     let z = layout_zoom(w, h)
     let p = Paper.new(w.to_f64() / z, h.to_f64() / z, z)
     // The pointer and an open menu belong to the live window, not to the picture.
-    let (x, y, menu) = (d.pointer_x, d.pointer_y, d.menu)
+    let (x, y, menu, context, going) = (d.pointer_x, d.pointer_y, d.menu, d.context, d.running)
+    let tip = std.mem.take(mut d.tip)
     d.pointer_x = -1.0
     d.pointer_y = -1.0
     d.menu = .None
+    d.context = .None
+    // A film shows the board alive, though its time is stepped by hand.
+    if d.recorder is .Some(_) && view is .Schematic { d.running = d.session.board.cpu.cycles > 0 }
     let high = d.ide.row_high
     d.ide.row_high = 16.0
     let foot = d.bench.foot
@@ -62,6 +66,9 @@ pub fn Desk.shoot(mut d: Desk, view: View, w: u64, h: u64) -> bool needs { ui.Wi
     d.pointer_x = x
     d.pointer_y = y
     d.menu = menu
+    d.context = context
+    d.tip = tip
+    d.running = going
     d.ide.row_high = high
     d.bench.foot = foot
     let fresh = cam.draw(move p)

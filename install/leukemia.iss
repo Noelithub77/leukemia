@@ -85,7 +85,7 @@ begin
   if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('sdcc') then Exit;
   WizardForm.StatusLabel.Caption := 'Installing the SDCC compiler...';
   try
-    DownloadTemporaryFile('https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.5.0/sdcc-4.5.0-x64-setup.exe', 'sdcc-setup.exe', 'f459effe986f4c09f0efa64877a753d44d3b78355c36b5055854a032f543aec5', nil);
+    DownloadTemporaryFile('https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.6.0/sdcc-4.6.0-x64-setup.exe', 'sdcc-setup.exe', '0a165e155a052fcf7c29ea703ee77d5a8eb578eba58279e79e885618dc4b2e1a', nil);
     if ShellExec('runas', ExpandConstant('{tmp}\sdcc-setup.exe'), '/S', '', SW_SHOW, ewWaitUntilTerminated, Code) then Exit;
   except
     Log(GetExceptionMessage);
