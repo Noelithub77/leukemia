@@ -65,7 +65,7 @@ priv fn labs_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
 priv fn templates() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
     let all = labs_in(templates_home())
     let out = [n.clone() for n in all if n.starts_with("lab")]
-    for n in all { if !n.starts_with("lab") { out.push(n) } }
+    for n in all { if !n.starts_with("lab") { out.push(n.clone()) } }
     out
 }
 
