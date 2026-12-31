@@ -1,0 +1,175 @@
+/// The parts catalogue: what each part is, its pins, and where they sit on the schematic grid.
+namespace board
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Mcu(mcs51.Model)
+    Lcd
+    Led(Hue)
+    Resistor
+    ResistorPack
+    Capacitor
+    Crystal
+    Button
+    Switch
+    Keypad { cols: u64 }
+    /// One digit has a `COM` pin; more digits have `D1` upward.
+    SevenSegment { digits: u64, anode: bool }
+    Terminal
+    Power
+    Ground
+}
+
+@derive(Copy, Eq, Show)
+pub enum Hue { Red, Green, Yellow, Blue }
+
+/// The direction a pin leaves its body.
+@derive(Copy, Eq, Show)
+pub enum Side { Left, Right, Top, Bottom }
+
+pub struct Pin {
+    pub name: str
+    pub number: str
+    /// Where a wire attaches, in grid units from the part's origin.
+    pub x: i64
+    pub y: i64
+    pub side: Side
+}
+
+pub struct TypeInfo { pub name: str, pub kind: Kind, pub about: str }
+
+/// Every part type, by the name a schematic uses.
+pub fn catalogue() -> Vec<TypeInfo> {
+    [
+        TypeInfo { name: "AT89C51", kind: .Mcu(.At89c51), about: "8051 microcontroller, 4 KB flash, 128 bytes RAM" }
+        TypeInfo { name: "AT89S52", kind: .Mcu(.At89s52), about: "8052 microcontroller, 8 KB flash, 256 bytes RAM, timer 2" }
+        TypeInfo { name: "LM016L", kind: .Lcd, about: "16x2 character LCD, HD44780 controller" }
+        TypeInfo { name: "LED-RED", kind: .Led(.Red), about: "Red LED" }
+        TypeInfo { name: "LED-GREEN", kind: .Led(.Green), about: "Green LED" }
+        TypeInfo { name: "LED-YELLOW", kind: .Led(.Yellow), about: "Yellow LED" }
+        TypeInfo { name: "LED-BLUE", kind: .Led(.Blue), about: "Blue LED" }
+        TypeInfo { name: "RES", kind: .Resistor, about: "Resistor" }
+        TypeInfo { name: "RESPACK-8", kind: .ResistorPack, about: "Eight resistors with one common pin" }
+        TypeInfo { name: "CAP", kind: .Capacitor, about: "Capacitor" }
+        TypeInfo { name: "CRYSTAL", kind: .Crystal, about: "Quartz crystal" }
+        TypeInfo { name: "BUTTON", kind: .Button, about: "Push button" }
+        TypeInfo { name: "SWITCH", kind: .Switch, about: "Latching switch" }
+        TypeInfo { name: "KEYPAD-4X4", kind: .Keypad { cols: 4 }, about: "Matrix keypad, 123A 456B 789C *0#D" }
+        TypeInfo { name: "KEYPAD-4X3", kind: .Keypad { cols: 3 }, about: "Matrix keypad, 123 456 789 *0#" }
+        TypeInfo { name: "7SEG-CC", kind: .SevenSegment { digits: 1, anode: false }, about: "7-segment digit, common cathode" }
+        TypeInfo { name: "7SEG-CA", kind: .SevenSegment { digits: 1, anode: true }, about: "7-segment digit, common anode" }
+        TypeInfo { name: "7SEG-MPX4-CC", kind: .SevenSegment { digits: 4, anode: false }, about: "Four multiplexed digits, common cathode" }
+        TypeInfo { name: "7SEG-MPX4-CA", kind: .SevenSegment { digits: 4, anode: true }, about: "Four multiplexed digits, common anode" }
+        TypeInfo { name: "VTERM", kind: .Terminal, about: "Serial terminal" }
+        TypeInfo { name: "POWER", kind: .Power, about: "+5 V terminal" }
+        TypeInfo { name: "GROUND", kind: .Ground, about: "Ground terminal" }
+    ]
+}
+
+pub fn find_kind(name: str) -> Option<Kind> {
+    for t in catalogue() { if t.name == name { return .Some(t.kind) } }
+    .None
+}
+
+pub fn type_name(k: Kind) -> str {
+    for t in catalogue() { if t.kind == k { return t.name.clone() } }
+    ""
+}
+
+/// Body size in grid units, before rotation.
+pub fn Kind.size(k: Kind) -> (i64, i64) {
+    match k {
+        .Mcu(_) => (14, 27)
+        .Lcd => (20, 8)
+        .Led(_) => (2, 2)
+        .Resistor | .Capacitor | .Crystal | .Button | .Switch => (4, 2)
+        .ResistorPack => (11, 3)
+        .Keypad { cols } => (cols.to_i64() * 3 + 1, 13)
+        .SevenSegment { digits, .. } => (digits.to_i64() * 5 + 1, 8)
+        .Terminal => (18, 10)
+        .Power | .Ground => (2, 2)
+    }
+}
+
+priv fn pin(name: str, number: str, x: i64, y: i64, side: Side) -> Pin {
+    Pin { name: name.clone(), number: number.clone(), x, y, side }
+}
+
+pub fn Kind.pins(k: Kind) -> Vec<Pin> {
+    let out: Vec<Pin> = []
+    match k {
+        .Mcu(_) => {
+            out.push(pin("XTAL1", "19", -2, 1, .Left))
+            out.push(pin("XTAL2", "18", -2, 4, .Left))
+            out.push(pin("RST", "9", -2, 8, .Left))
+            out.push(pin("PSEN", "29", -2, 12, .Left))
+            out.push(pin("ALE", "30", -2, 13, .Left))
+            out.push(pin("EA", "31", -2, 14, .Left))
+            for i in 0..8u64 {
+                let y = i.to_i64()
+                out.push(pin("P1.$i", "${i + 1}", -2, 19 + y, .Left))
+                out.push(pin("P0.$i", "${39 - i}", 16, 1 + y, .Right))
+                out.push(pin("P2.$i", "${21 + i}", 16, 10 + y, .Right))
+                out.push(pin("P3.$i", "${10 + i}", 16, 19 + y, .Right))
+            }
+        }
+        .Lcd => {
+            let names: [str; 14] = ["VSS", "VDD", "VEE", "RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"]
+            let xs: [i64; 14] = [2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17]
+            for i in 0..14u64 { out.push(pin(names[i], "${i + 1}", xs[i], 10, .Bottom)) }
+        }
+        .Led(_) => { out.push(pin("A", "", 1, -1, .Top)); out.push(pin("K", "", 1, 3, .Bottom)) }
+        .Resistor | .Capacitor | .Crystal | .Button | .Switch => {
+            out.push(pin("1", "1", -1, 1, .Left))
+            out.push(pin("2", "2", 5, 1, .Right))
+        }
+        .ResistorPack => {
+            out.push(pin("C", "1", 1, 5, .Bottom))
+            for i in 1..9u64 { out.push(pin("$i", "${i + 1}", 1 + i.to_i64(), 5, .Bottom)) }
+        }
+        .Keypad { cols } => {
+            for r in 0..4u64 { out.push(pin("R${r + 1}", "", -2, 2 + r.to_i64() * 3, .Left)) }
+            for c in 0..cols { out.push(pin("C${c + 1}", "", 2 + c.to_i64() * 3, 15, .Bottom)) }
+        }
+        .SevenSegment { digits, .. } => {
+            let names: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "DP"]
+            for i in 0..8u64 { out.push(pin(names[i], "", -2, i.to_i64(), .Left)) }
+            if digits == 1 { out.push(pin("COM", "", 3, 10, .Bottom)) }
+            else { for d in 0..digits { out.push(pin("D${d + 1}", "", 3 + d.to_i64() * 5, 10, .Bottom)) } }
+        }
+        .Terminal => { out.push(pin("RXD", "", -2, 3, .Left)); out.push(pin("TXD", "", -2, 6, .Left)) }
+        .Power => out.push(pin("1", "", 1, 2, .Bottom))
+        .Ground => out.push(pin("1", "", 1, 0, .Top))
+    }
+    out
+}
+
+pub struct Part {
+    pub id: str
+    pub kind: Kind
+    /// Position of the body's top left corner on the sheet, in grid units.
+    pub x: i64
+    pub y: i64
+    /// Quarter turns clockwise, 0 to 3.
+    pub turns: u64 = 0
+    /// Printed under the name, such as `330` or `12MHz`.
+    pub value: str = ""
+    pub pins: Vec<Pin>
+}
+
+/// Maps a point of the unrotated body to the sheet. Bodies turn about their centre, on the grid.
+pub fn Part.place(p: Part, x: f64, y: f64) -> (f64, f64) {
+    let (w, h) = p.kind.size()
+    let cx = w.to_f64() / 2.0
+    let cy = h.to_f64() / 2.0
+    let dx = x - cx
+    let dy = y - cy
+    let (rx, ry) = match p.turns { 1 => (0.0 - dy, dx), 2 => (0.0 - dx, 0.0 - dy), 3 => (dy, 0.0 - dx), _ => (dx, dy) }
+    (p.x.to_f64() + cx + rx, p.y.to_f64() + cy + ry)
+}
+
+pub fn Side.turned(s: Side, turns: u64) -> Side {
+    let r = s
+    for _ in 0..turns { r = match r { .Left => .Top, .Top => .Right, .Right => .Bottom, .Bottom => .Left } }
+    r
+}

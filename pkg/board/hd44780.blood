@@ -1,0 +1,147 @@
+/// The HD44780 character LCD controller, as found in the LM016L 16x2 module.
+///
+/// Times are in microseconds. Commands sent while the controller is busy are dropped and counted,
+/// as on the real part, so missing delays show up instead of being hidden.
+namespace board
+
+pub struct Lcd {
+    pub ddram: Vec<u8>
+    pub cgram: Vec<u8>
+    /// Next address read or written, in display or character memory.
+    pub address: u64 = 0
+    pub in_cgram: bool = false
+    pub eight_bit: bool = true
+    pub two_lines: bool = false
+    pub display_on: bool = false
+    pub cursor_on: bool = false
+    pub blink_on: bool = false
+    pub increment: bool = true
+    pub shift_display: bool = false
+    /// First display column shown, 0 to 39.
+    pub shift: u64 = 0
+    pub busy_until_us: f64 = 0.0
+    /// Commands lost because the controller was still busy.
+    pub dropped: u64 = 0
+    pub writes: u64 = 0
+    /// The upper half of a byte in 4-bit mode.
+    high_nibble: Option<u64> = .None
+    read_low_next: bool = false
+    e: bool = false
+    rs: bool = false
+    rw: bool = false
+    data: u64 = 0xFF
+}
+
+pub fn Lcd.new() -> Lcd { Lcd { ddram: Vec.filled(128, 0x20), cgram: Vec.filled(64, 0) } }
+
+/// The character code shown at a visible cell.
+pub fn Lcd.cell(l: Lcd, row: u64, col: u64) -> u8 {
+    if !l.two_lines && row > 0 { return 0x20 }
+    let width: u64 = if l.two_lines { 40 } else { 80 }
+    l.ddram[row * 0x40 + (col + l.shift) % width]
+}
+
+/// The visible cell under the cursor.
+pub fn Lcd.cursor(l: Lcd) -> Option<(u64, u64)> {
+    if l.in_cgram { return .None }
+    let row = if l.two_lines && l.address >= 0x40 { 1u64 } else { 0u64 }
+    let width: u64 = if l.two_lines { 40 } else { 80 }
+    let col = (l.address - row * 0x40 + width - l.shift) % width
+    if col < 16 { .Some((row, col)) } else { .None }
+}
+
+/// A visible line as text; codes outside printable ASCII become `?`.
+pub fn Lcd.line(l: Lcd, row: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    for c in 0..16u64 {
+        let ch = l.cell(row, c)
+        b.push_byte(if ch >= 0x20 && ch < 0x7F { ch } else { '?' })
+    }
+    b.to_str() ?? ""
+}
+
+/// Applies the pin levels. Data moves on the falling edge of `E`, using the levels held before it.
+pub fn Lcd.pins(mut l: Lcd, rs: bool, rw: bool, e: bool, data: u64, now_us: f64) {
+    if l.e && !e {
+        if l.rw { l.finish_read() } else { l.latch(l.data, now_us) }
+    }
+    l.e = e
+    l.rs = rs
+    l.rw = rw
+    l.data = data
+}
+
+/// What the controller drives onto D0 to D7 while `E` and `RW` are high.
+pub fn Lcd.output(l: Lcd, now_us: f64) -> Option<u64> {
+    if !l.e || !l.rw { return .None }
+    let v = if l.rs { (if l.in_cgram { l.cgram[l.address & 63] } else { l.ddram[l.address & 127] }).to_u64() }
+        else { (l.address & 127) | (if now_us < l.busy_until_us { 0x80 } else { 0 }) }
+    if l.eight_bit { .Some(v) } else if l.read_low_next { .Some(((v & 15) << 4) | 15) } else { .Some((v & 0xF0) | 15) }
+}
+
+priv fn Lcd.finish_read(mut l: Lcd) {
+    if !l.eight_bit && !l.read_low_next { l.read_low_next = true; return }
+    l.read_low_next = false
+    if l.rs { l.advance() }
+}
+
+priv fn Lcd.latch(mut l: Lcd, pins: u64, now_us: f64) {
+    let v = pins
+    if !l.eight_bit {
+        if l.high_nibble is .Some(h) { v = h | (pins >> 4); l.high_nibble = .None }
+        else { l.high_nibble = .Some(pins & 0xF0); return }
+    }
+    if now_us < l.busy_until_us { l.dropped += 1; return }
+    l.writes += 1
+    l.busy_until_us = now_us + 37.0
+    if l.rs {
+        if l.in_cgram { l.cgram[l.address & 63] = v.to_u8() } else { l.ddram[l.address & 127] = v.to_u8() }
+        l.advance()
+        if l.shift_display && !l.in_cgram { l.scroll(l.increment) }
+    } else { l.command(v, now_us) }
+}
+
+priv fn Lcd.command(mut l: Lcd, v: u64, now_us: f64) {
+    if v & 0x80 != 0 { l.in_cgram = false; l.address = l.valid_address(v & 127) }
+    else if v & 0x40 != 0 { l.in_cgram = true; l.address = v & 63 }
+    else if v & 0x20 != 0 {
+        l.eight_bit = v & 0x10 != 0
+        l.two_lines = v & 8 != 0
+        l.high_nibble = .None
+    }
+    else if v & 0x10 != 0 { if v & 8 != 0 { l.scroll(v & 4 == 0) } else { l.step(v & 4 != 0) } }
+    else if v & 8 != 0 { l.display_on = v & 4 != 0; l.cursor_on = v & 2 != 0; l.blink_on = v & 1 != 0 }
+    else if v & 4 != 0 { l.increment = v & 2 != 0; l.shift_display = v & 1 != 0 }
+    else if v != 0 {
+        if v & 2 == 0 {
+            for c in mut l.ddram { c = 0x20 }
+            l.increment = true
+        }
+        l.address = 0
+        l.in_cgram = false
+        l.shift = 0
+        l.busy_until_us = now_us + 1520.0
+    }
+}
+
+/// Two-line displays use 00-27h and 40-67h; one-line displays use 00-4Fh.
+priv fn Lcd.valid_address(l: Lcd, a: u64) -> u64 {
+    if !l.two_lines { return if a < 80 { a } else { a - 80 } }
+    if a & 0x40 != 0 { if a > 0x67 { a - 0x28 } else { a } } else if a > 0x27 { a + 0x18 } else { a }
+}
+
+priv fn Lcd.step(mut l: Lcd, forward: bool) {
+    if l.in_cgram { l.address = (l.address + (if forward { 1 } else { 63 })) & 63; return }
+    let last: u64 = if l.two_lines { 0x67 } else { 0x4F }
+    let a = l.address
+    l.address = if forward {
+        if a == last { 0 } else if l.two_lines && a == 0x27 { 0x40 } else { a + 1 }
+    } else if a == 0 { last } else if l.two_lines && a == 0x40 { 0x27 } else { a - 1 }
+}
+
+priv fn Lcd.advance(mut l: Lcd) { l.step(l.increment) }
+
+priv fn Lcd.scroll(mut l: Lcd, left: bool) {
+    let width: u64 = if l.two_lines { 40 } else { 80 }
+    l.shift = (l.shift + (if left { 1 } else { width - 1 })) % width
+}

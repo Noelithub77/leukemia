@@ -1,0 +1,337 @@
+/// The live board: one 8051, the parts around it, and the levels on every net.
+///
+/// Each net has a level and a strength. Strengths follow real drive currents, so a 10k resistor
+/// beats a port's weak pull-up, and port 0 has no pull-up at all.
+namespace board
+
+priv const FLOATING: u64 = 0
+priv const PULL_UP: u64 = 3
+priv const DRIVEN: u64 = 8
+
+/// No net on this pin.
+pub const OPEN: u64 = 0xFFFFFFFF
+
+@derive(Copy)
+pub struct Level { pub high: bool = true, pub strength: u64 = 0 }
+
+/// A connection between two nets: a resistor, or a switch contact while closed.
+@derive(Copy)
+priv struct Link { a: u64, b: u64, strength: u64, contact: u64 }
+
+/// A light: an LED, or one segment of a digit.
+@derive(Copy)
+pub struct Lamp {
+    pub part: u64
+    anode: u64
+    cathode: u64
+    pub on: bool = false
+    since: u64 = 0
+    lit: u64 = 0
+    changes: u64 = 0
+    /// Share of the last 20 ms it was on, 0 to 100. This is what the eye sees when multiplexed.
+    pub brightness: u64 = 0
+}
+
+/// A button, switch or key, by part and position.
+pub struct Contact { pub part: u64, pub key: str, pub closed: bool }
+
+pub struct LcdUnit { pub part: u64, pub lcd: Lcd, nets: Vec<u64> }
+
+pub struct Board {
+    pub plan: Schematic
+    pub cpu: mcs51.Cpu
+    pub levels: Vec<Level>
+    pub lcds: Vec<LcdUnit>
+    pub lamps: Vec<Lamp>
+    pub contacts: Vec<Contact>
+    /// Everything the serial terminal has received.
+    pub received: Vec<mcs51.Sent>
+    links: Vec<Link>
+    port_nets: Vec<u64>
+    reset_net: u64
+    window_end: u64
+    /// Whether a serial terminal listens to TXD, and speaks to RXD.
+    pub listens: bool
+    pub speaks: bool
+    pub in_reset: bool = false
+}
+
+pub fn parse_ohms(s: str) -> f64 {
+    let t = std.text.ascii_lower_str(s.trim())
+    let scale: f64 = if t.ends_with("k") { 1000.0 } else if t.ends_with("m") { 1000000.0 } else { 1.0 }
+    let digits = if scale > 1.0 || t.ends_with("r") { t[0..t.len() - 1].clone() } else { t.clone() }
+    (std.num.parse_f64(digits) ?? 1000.0) * scale
+}
+
+priv fn resistor_strength(value: str) -> u64 {
+    let r = parse_ohms(value)
+    if r <= 2200.0 { 6 } else if r <= 22000.0 { 4 } else { 2 }
+}
+
+pub fn Board.new(move plan: Schematic) -> Board {
+    let model: mcs51.Model = .At89c51
+    let mcu: u64 = 0
+    for i in 0..plan.parts.len() { if plan.parts[i].kind is .Mcu(m) { model = m; mcu = i } }
+    let port_nets: Vec<u64> = []
+    for p in 0..4u64 { for b in 0..8u64 { port_nets.push(plan.net_of(mcu, "P$p.$b") ?? OPEN) } }
+    let b = Board {
+        reset_net: plan.net_of(mcu, "RST") ?? OPEN
+        levels: Vec.filled(plan.nets.len(), Level {})
+        plan: move plan
+        cpu: mcs51.Cpu.new(model)
+        lcds: [], lamps: [], contacts: [], received: [], links: [], port_nets: move port_nets
+        window_end: 0, listens: false, speaks: false
+    }
+    for i in 0..b.plan.parts.len() { b.add_part(i) }
+    b.reset()
+    b
+}
+
+priv fn Board.add_lamp(mut b: Board, part: u64, anode: u64, cathode: u64) { b.lamps.push(Lamp { part, anode, cathode }) }
+
+priv fn Board.add_contact(mut b: Board, part: u64, key: str, a: u64, c: u64) {
+    if a != OPEN && c != OPEN { b.links.push(Link { a, b: c, strength: DRIVEN, contact: b.contacts.len() }) }
+    b.contacts.push(Contact { part, key: key.clone(), closed: false })
+}
+
+pub const KEYS: [str; 16] = ["1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D"]
+
+priv fn Board.add_part(mut b: Board, i: u64) {
+    let kind = b.plan.parts[i].kind
+    match kind {
+        .Lcd => {
+            let nets: Vec<u64> = []
+            for name in ["RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"] { nets.push(b.plan.net_of(i, name) ?? OPEN) }
+            b.lcds.push(LcdUnit { part: i, lcd: Lcd.new(), nets: move nets })
+        }
+        .Led(_) => b.add_lamp(i, b.plan.net_of(i, "A") ?? OPEN, b.plan.net_of(i, "K") ?? OPEN)
+        .Resistor => {
+            let x = b.plan.net_of(i, "1") ?? OPEN
+            let y = b.plan.net_of(i, "2") ?? OPEN
+            if x != OPEN && y != OPEN { b.links.push(Link { a: x, b: y, strength: resistor_strength(b.plan.parts[i].value), contact: OPEN }) }
+        }
+        .ResistorPack => {
+            let c = b.plan.net_of(i, "C") ?? OPEN
+            for n in 1..9u64 {
+                let y = b.plan.net_of(i, "$n") ?? OPEN
+                if c != OPEN && y != OPEN { b.links.push(Link { a: c, b: y, strength: resistor_strength(b.plan.parts[i].value), contact: OPEN }) }
+            }
+        }
+        .Button | .Switch => b.add_contact(i, "", b.plan.net_of(i, "1") ?? OPEN, b.plan.net_of(i, "2") ?? OPEN)
+        .Keypad { cols } => {
+            for r in 0..4u64 { for c in 0..cols {
+                b.add_contact(i, KEYS[r * 4 + c], b.plan.net_of(i, "R${r + 1}") ?? OPEN, b.plan.net_of(i, "C${c + 1}") ?? OPEN)
+            } }
+        }
+        .SevenSegment { digits, anode } => {
+            let names: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "DP"]
+            for d in 0..digits {
+                let com = b.plan.net_of(i, if digits == 1 { "COM" } else { "D${d + 1}" }) ?? OPEN
+                for n in names {
+                    let seg = b.plan.net_of(i, n) ?? OPEN
+                    if anode { b.add_lamp(i, com, seg) } else { b.add_lamp(i, seg, com) }
+                }
+            }
+        }
+        .Terminal => {
+            if b.plan.net_of(i, "RXD") is .Some(n) { b.listens = b.listens || n == b.port_nets[25] }
+            if b.plan.net_of(i, "TXD") is .Some(n) { b.speaks = b.speaks || n == b.port_nets[24] }
+        }
+        _ => {}
+    }
+}
+
+/// Restarts the program and the parts. Switches keep their positions.
+pub fn Board.reset(mut b: Board) {
+    b.cpu.reset()
+    for u in mut b.lcds { u.lcd = Lcd.new() }
+    for l in mut b.lamps { l = Lamp { part: l.part, anode: l.anode, cathode: l.cathode } }
+    b.received = []
+    b.window_end = b.window()
+    b.settle()
+}
+
+/// Machine cycles in 20 ms, the window brightness is averaged over.
+priv fn Board.window(b: Board) -> u64 { b.plan.clock_hz / 600 }
+
+pub fn Board.micros(b: Board) -> f64 { b.cpu.cycles.to_f64() * 12000000.0 / b.plan.clock_hz.to_f64() }
+
+pub fn Board.seconds(b: Board) -> f64 { b.micros() / 1000000.0 }
+
+/// Machine cycles in `s` seconds of simulated time.
+pub fn Board.cycles_in(b: Board, s: f64) -> u64 { (s * b.plan.clock_hz.to_f64() / 12.0 + 0.5).to_u64() }
+
+pub fn Board.level(b: Board, net: u64) -> Level { if net == OPEN { Level {} } else { b.levels[net] } }
+
+priv fn Board.offer(mut b: Board, net: u64, high: bool, strength: u64) -> bool {
+    if net == OPEN || strength == 0 { return false }
+    let old = b.levels[net]
+    if strength > old.strength || (strength == old.strength && old.high && !high) {
+        b.levels[net] = Level { high, strength }
+        true
+    } else { false }
+}
+
+/// Works out every net from its drivers, then lets the parts react.
+pub fn Board.settle(mut b: Board) {
+    let now = b.micros()
+    // Reading the LCD puts its outputs on nets it also listens to, so one more round may be needed.
+    for _ in 0..3u64 {
+        for i in 0..b.levels.len() {
+            b.levels[i] = match b.plan.nets[i].rail {
+                .Vcc => Level { high: true, strength: DRIVEN + 1 }
+                .Gnd => Level { high: false, strength: DRIVEN + 1 }
+                .None => Level { high: true, strength: FLOATING }
+            }
+        }
+        for p in 0..4u64 {
+            let latch = b.cpu.latch(p).to_u64()
+            for i in 0..8u64 {
+                let high = (latch >> i) & 1 == 1
+                let _ = b.offer(b.port_nets[p * 8 + i], high, if !high { DRIVEN } else if p == 0 { FLOATING } else { PULL_UP })
+            }
+        }
+        for u in 0..b.lcds.len() {
+            if b.lcds[u].lcd.output(now) is .Some(v) {
+                for i in 0..8u64 { let _ = b.offer(b.lcds[u].nets[3 + i], (v >> i) & 1 == 1, DRIVEN) }
+            }
+        }
+        let moved = true
+        while moved {
+            moved = false
+            for i in 0..b.links.len() {
+                let l = b.links[i]
+                if l.contact != OPEN && !b.contacts[l.contact].closed { continue }
+                let x = b.levels[l.a]
+                let y = b.levels[l.b]
+                if b.offer(l.b, x.high, std.num.min(x.strength, l.strength)) { moved = true }
+                if b.offer(l.a, y.high, std.num.min(y.strength, l.strength)) { moved = true }
+            }
+        }
+        for p in 0..4u64 {
+            let d: u64 = 0
+            for i in 0..8u64 { if b.level(b.port_nets[p * 8 + i]).high { d = d | (1 << i) } }
+            // A pin the firmware itself holds low is not being pulled by the board.
+            b.cpu.drive[p] = (d | (255 - b.cpu.latch(p).to_u64())).to_u8()
+        }
+        let reads = false
+        for u in 0..b.lcds.len() {
+            let data: u64 = 0
+            for i in 0..8u64 { if b.level(b.lcds[u].nets[3 + i]).high { data = data | (1 << i) } }
+            let rs = b.level(b.lcds[u].nets[0]).high
+            let rw = b.level(b.lcds[u].nets[1]).high
+            let e = b.level(b.lcds[u].nets[2])
+            let before = b.lcds[u].lcd.output(now) is .Some(_)
+            b.lcds[u].lcd.pins(rs, rw, e.high && e.strength > 0, data, now)
+            if (b.lcds[u].lcd.output(now) is .Some(_)) != before { reads = true }
+        }
+        if !reads { break }
+    }
+    let r = b.level(b.reset_net)
+    b.in_reset = r.high && r.strength > PULL_UP
+    for i in 0..b.lamps.len() {
+        let l = b.lamps[i]
+        let a = b.level(l.anode)
+        let k = b.level(l.cathode)
+        let on = a.high && a.strength > 0 && !k.high && k.strength > 0
+        if on != l.on {
+            if l.on { b.lamps[i].lit += b.cpu.cycles - l.since }
+            b.lamps[i].on = on
+            b.lamps[i].since = b.cpu.cycles
+            b.lamps[i].changes += 1
+        }
+    }
+    b.cpu.port_written = false
+}
+
+priv fn Board.close_window(mut b: Board) {
+    let span = b.window()
+    let start = b.window_end - span
+    for l in mut b.lamps {
+        let from = if l.since > start { l.since } else { start }
+        let lit = l.lit + (if l.on && b.window_end > from { b.window_end - from } else { 0 })
+        // A steady light shows its state at once; only a flickering one is averaged.
+        l.brightness = if l.changes < 2 { if l.on { 100 } else { 0 } } else { std.num.min(lit * 100 / span, 100) }
+        l.lit = 0
+        l.changes = 0
+        if l.on { l.since = b.window_end }
+    }
+    b.window_end += span
+}
+
+/// What the eye sees now, 0 to 100.
+pub fn Lamp.glow(l: Lamp) -> u64 { if l.changes >= 2 || (l.brightness > 0 && l.brightness < 100) { l.brightness } else if l.on { 100 } else { 0 } }
+
+/// Runs one instruction and everything it causes.
+pub fn Board.step(mut b: Board) {
+    if b.in_reset {
+        // The chip waits, but time and the rest of the board go on.
+        let kept = b.cpu.cycles + 1
+        b.cpu.reset()
+        b.cpu.cycles = kept
+        b.settle()
+        return
+    }
+    let _ = b.cpu.step()
+    if b.cpu.port_written { b.settle() }
+    if b.cpu.uart.outbox.len() > 0 {
+        let sent = std.mem.take(mut b.cpu.uart.outbox)
+        if b.listens { b.received.append_move(move sent) }
+    }
+    if b.cpu.cycles >= b.window_end { b.close_window() }
+}
+
+/// Closes or opens a button, switch or key. Returns false when the part has no such key.
+pub fn Board.set_contact(mut b: Board, part: u64, key: str, closed: bool) -> bool {
+    for i in 0..b.contacts.len() {
+        if b.contacts[i].part == part && b.contacts[i].key == key {
+            b.contacts[i].closed = closed
+            b.settle()
+            return true
+        }
+    }
+    false
+}
+
+/// Types into the serial terminal. Returns false when no terminal is wired to RXD.
+pub fn Board.type_text(mut b: Board, text: str) -> bool {
+    if !b.speaks { return false }
+    for i in 0..text.len() { b.cpu.uart.inbox.push(text.byte(i)) }
+    true
+}
+
+/// How far the firmware's baud rate is from the terminal's, in tenths of a percent, once it has sent.
+pub fn Board.baud_error(b: Board) -> Option<(u64, u64)> {
+    if b.received.len() == 0 { return .None }
+    let bit = b.received[b.received.len() - 1].bit_millicycles
+    if bit == 0 { return .None }
+    let actual = b.plan.clock_hz * 1000 / 12 / bit
+    let want = b.plan.baud
+    .Some((actual, (if actual > want { actual - want } else { want - actual }) * 1000 / want))
+}
+
+/// Received text. At more than 5% baud error a real terminal shows garbage, so characters become `?`.
+pub fn Board.terminal_text(b: Board) -> str {
+    let bad = b.baud_error() is .Some(e) && e.1 > 50
+    let out = std.bytes.Bytes.new()
+    for s in b.received { if s.byte == '\n' || (s.byte >= 32 && s.byte < 127) { out.push_byte(if bad && s.byte != '\n' { '?' } else { s.byte }) } }
+    out.to_str() ?? ""
+}
+
+/// Problems seen while running, in plain words.
+pub fn Board.problems(b: Board) -> Vec<str> {
+    let out: Vec<str> = []
+    for w in b.plan.warnings { out.push(w.clone()) }
+    for u in b.lcds {
+        if u.lcd.dropped > 0 { out.push("${b.plan.parts[u.part].id} ignored ${u.lcd.dropped} writes sent while it was busy; add a delay or check the busy flag") }
+    }
+    if b.baud_error() is .Some(e) && e.1 > 20 {
+        out.push("the program sends at ${e.0} baud but the terminal expects ${b.plan.baud} (${e.1 / 10}.${e.1 % 10}% off)")
+    }
+    match b.cpu.fault {
+        .None => {}
+        .UndefinedOpcode => out.push("stopped at 0x${mcs51.hex(b.cpu.pc, 4)}: opcode A5h does not exist")
+        .PowerDown => out.push("stopped: the program entered power-down mode")
+    }
+    out
+}

@@ -1,0 +1,387 @@
+/// A two-pass assembler for A51 source, the dialect µVision and most 8051 textbooks use.
+/// It covers absolute code (`ORG`, `EQU`, `BIT`, `DB`, ...), not relocatable segments.
+namespace mcs51
+
+pub struct AsmError { pub line: u64, pub message: str }
+
+pub struct AsmLine { pub at: u64, pub line: u64 }
+
+pub struct Assembly {
+    pub image: Image
+    pub errors: Vec<AsmError>
+    /// Code address of each source line that emits an instruction, in source order.
+    pub lines: Vec<AsmLine>
+    pub labels: Vec<Name>
+}
+
+@derive(Copy, Eq)
+priv enum Tok { Num(u64), Word, Op(u8), End }
+
+priv struct Asm {
+    names: Map<str, u64>
+    labels: Vec<Name>
+    here: u64
+    /// Location counters of the data, bit and external segments while they are not selected.
+    code_here: u64
+    in_code: bool
+    final_pass: bool
+    line: u64
+    errors: Vec<AsmError>
+    out: Image
+    lines: Vec<AsmLine>
+}
+
+/// An expression being read, as uppercase text.
+priv struct Expr { text: str, at: u64, word: str, tok: Tok }
+
+priv fn is_word(c: u8) -> bool {
+    (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '?'
+}
+
+priv fn upper(s: str) -> str {
+    let b = std.bytes.Bytes.new()
+    let quoted = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '\'' { quoted = !quoted }
+        b.push_byte(if !quoted && c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    b.to_str() ?? ""
+}
+
+priv fn Asm.error(mut a: Asm, message: str) {
+    if a.final_pass { a.errors.push(AsmError { line: a.line, message: message.clone() }) }
+}
+
+/// Reads `0FFH`, `1010B`, `17O`, `25D`, `25` or `0xFF`.
+pub fn parse_number(w: str) -> Option<u64> {
+    if w.is_empty() || w.byte(0) < '0' || w.byte(0) > '9' { return .None }
+    let last = w.byte(w.len() - 1)
+    let from: u64 = 0
+    let to = w.len()
+    let base: u64 = 10
+    if w.starts_with("0X") { from = 2; base = 16 }
+    else if last == 'H' { base = 16; to -= 1 }
+    else if last == 'B' { base = 2; to -= 1 }
+    else if last == 'O' || last == 'Q' { base = 8; to -= 1 }
+    else if last == 'D' { to -= 1 }
+    if from >= to { return .None }
+    let n: u64 = 0
+    for i in from..to {
+        let c = w.byte(i)
+        let d = if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'A' && c <= 'F' { (c - 'A').to_u64() + 10 } else { return .None }
+        if d >= base || n > 0xFFFFFF { return .None }
+        n = n * base + d
+    }
+    .Some(n)
+}
+
+priv fn Expr.next(mut e: Expr) {
+    while e.at < e.text.len() && (e.text.byte(e.at) == ' ' || e.text.byte(e.at) == '\t') { e.at += 1 }
+    if e.at >= e.text.len() { e.tok = .End; return }
+    let c = e.text.byte(e.at)
+    if c == '\'' {
+        let n: u64 = 0
+        let i = e.at + 1
+        while i < e.text.len() && e.text.byte(i) != '\'' { n = (n * 256 + e.text.byte(i).to_u64()) & 0xFFFF; i += 1 }
+        e.at = i + 1
+        e.tok = .Num(n)
+    } else if is_word(c) {
+        let i = e.at
+        while i < e.text.len() && is_word(e.text.byte(i)) { i += 1 }
+        let w = e.text[e.at..i].clone()
+        e.at = i
+        e.tok = if parse_number(w) is .Some(n) { .Num(n) } else { .Word }
+        e.word = move w
+    } else { e.tok = .Op(c); e.at += 1 }
+}
+
+priv fn Asm.eval(mut a: Asm, text: str) -> u64 {
+    let e = Expr { text: text.clone(), at: 0, word: "", tok: .End }
+    e.next()
+    let v = a.sum(mut e)
+    if e.tok != .End { a.error("cannot read `${text.trim()}`") }
+    v
+}
+
+priv fn Asm.sum(mut a: Asm, mut e: Expr) -> u64 {
+    let v = a.product(mut e)
+    loop {
+        let op = if e.tok is .Op(c) { c } else if e.tok is .Word && (e.word == "OR" || e.word == "XOR") { if e.word == "OR" { '|' } else { '^' } } else { return v }
+        if op != '+' && op != '-' && op != '|' && op != '^' { return v }
+        e.next()
+        let r = a.product(mut e)
+        v = if op == '+' { v + r } else if op == '-' { v + 0x10000 - (r & 0xFFFF) } else if op == '|' { v | r } else { v ^ r }
+        v = v & 0xFFFF
+    }
+}
+
+priv fn Asm.product(mut a: Asm, mut e: Expr) -> u64 {
+    let v = a.atom(mut e)
+    loop {
+        let op = if e.tok is .Op(c) { c }
+            else if e.tok is .Word { if e.word == "AND" { '&' } else if e.word == "MOD" { '%' } else if e.word == "SHL" { '<' } else if e.word == "SHR" { '>' } else { return v } }
+            else { return v }
+        if op != '*' && op != '/' && op != '&' && op != '%' && op != '<' && op != '>' { return v }
+        e.next()
+        let r = a.atom(mut e)
+        if (op == '/' || op == '%') && r == 0 { a.error("division by zero"); return 0 }
+        v = if op == '*' { v * r } else if op == '/' { v / r } else if op == '%' { v % r } else if op == '&' { v & r } else if op == '<' { v << (r & 15) } else { v >> (r & 15) }
+        v = v & 0xFFFF
+    }
+}
+
+priv fn Asm.atom(mut a: Asm, mut e: Expr) -> u64 {
+    let v: u64 = 0
+    match e.tok {
+        .Num(n) => { v = n; e.next() }
+        .Word => {
+            let w = e.word.clone()
+            e.next()
+            if w == "HIGH" { return (a.atom(mut e) >> 8) & 255 }
+            if w == "LOW" { return a.atom(mut e) & 255 }
+            if w == "NOT" { return 0xFFFF - a.atom(mut e) }
+            if a.names.lookup(w) is .Some(n) { v = n } else { a.error("undefined symbol `$w`") }
+        }
+        .Op(c) => {
+            e.next()
+            if c == '$' { v = a.here }
+            else if c == '-' { return (0x10000 - (a.atom(mut e) & 0xFFFF)) & 0xFFFF }
+            else if c == '(' {
+                v = a.sum(mut e)
+                if e.tok == .Op(')') { e.next() } else { a.error("missing `)`") }
+            } else { a.error("unexpected character in expression") }
+        }
+        .End => a.error("missing operand")
+    }
+    if e.tok == .Op('.') {
+        e.next()
+        let bit = a.atom(mut e)
+        if bit > 7 { a.error("bit number must be 0 to 7") }
+        else if v >= 0x20 && v < 0x30 { v = (v - 0x20) * 8 + bit }
+        else if v >= 0x80 && v & 7 == 0 { v = v + bit }
+        else { a.error("this byte is not bit-addressable") }
+    }
+    v
+}
+
+/// Splits operands at commas outside quotes and parentheses.
+priv fn split_operands(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.trim().is_empty() { return out }
+    let from: u64 = 0
+    let depth: u64 = 0
+    let quoted = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '\'' { quoted = !quoted }
+        else if quoted { continue }
+        else if c == '(' { depth += 1 }
+        else if c == ')' && depth > 0 { depth -= 1 }
+        else if c == ',' && depth == 0 { out.push(s[from..i].trim()); from = i + 1 }
+    }
+    out.push(s[from..s.len()].trim())
+    out
+}
+
+priv fn register_digit(s: str, prefix: str, most: u8) -> Option<u64> {
+    if s.len() == prefix.len() + 1 && s.starts_with(prefix) {
+        let c = s.byte(prefix.len())
+        if c >= '0' && c <= most { return .Some((c - '0').to_u64()) }
+    }
+    .None
+}
+
+priv fn reserved(s: str) -> bool {
+    s == "A" || s == "C" || s == "AB" || s == "DPTR" || s.starts_with("@") || s.starts_with("#") || s.starts_with("/")
+        || register_digit(s, "R", '7') is .Some(_)
+}
+
+priv fn operand_fits(form: str, given: str, reg: u64) -> bool {
+    if form == "R" { return register_digit(given, "R", '7') == .Some(reg) }
+    if form == "@R" { return register_digit(given, "@R", '1') == .Some(reg) }
+    if form.starts_with("#") { return given.starts_with("#") }
+    if form.starts_with("/") { return given.starts_with("/") }
+    if form.starts_with("%") { return !reserved(given) }
+    form == given
+}
+
+priv fn find_opcode(word: str, args: Vec<str>) -> Option<u8> {
+    for op in 0..256u64 {
+        let t = template(op.to_u8())
+        if !t.starts_with(word) { continue }
+        let rest = if t.len() == word.len() { "" } else if t.byte(word.len()) == ' ' { t[word.len() + 1..t.len()] } else { continue }
+        let forms = split_operands(rest)
+        if forms.len() != args.len() { continue }
+        let reg = op_register(op.to_u8()) ?? 0
+        let ok = true
+        for i in 0..forms.len() { if !operand_fits(forms[i], args[i], reg) { ok = false } }
+        if ok { return .Some(op.to_u8()) }
+    }
+    .None
+}
+
+priv fn Asm.emit(mut a: Asm, v: u64) {
+    if a.final_pass && a.here < 65536 {
+        a.out.bytes[a.here] = v.to_u8()
+        a.out.used += 1
+        if a.here + 1 > a.out.end { a.out.end = a.here + 1 }
+    }
+    a.here += 1
+}
+
+priv fn Asm.byte_value(mut a: Asm, v: u64) -> u64 {
+    if v > 255 && v < 0xFF80 { a.error("value ${hex(v, 4)}h does not fit in a byte") }
+    v & 255
+}
+
+priv fn Asm.instruction(mut a: Asm, word: str, args: Vec<str>) {
+    let name = if word == "CALL" { "LCALL" } else if word == "JMP" && args.len() == 1 && args[0] != "@A+DPTR" { "LJMP" } else { word.clone() }
+    let .Some(op) = find_opcode(name, args) else {
+        a.error(if find_mnemonic(name) { "`$word` does not take these operands" } else { "unknown instruction `$word`" })
+        return
+    }
+    if a.final_pass { a.lines.push(AsmLine { at: a.here, line: a.line }) }
+    let t = template(op)
+    let next = a.here + op_len(op)
+    let forms = split_operands(if t.len() > name.len() { t[name.len()..t.len()] } else { "" })
+    let tail: Vec<u64> = []
+    let first = op.to_u64()
+    for i in 0..forms.len() {
+        let f: view str = forms[i]
+        let .Ok(p) = try f.find("%") else { continue }
+        let text = if f.starts_with("#") || f.starts_with("/") { args[i][1..args[i].len()].clone() } else { args[i].clone() }
+        let v = a.eval(text)
+        match f.byte(p + 1) {
+            'w' | 'l' => { tail.push(v >> 8); tail.push(v & 255) }
+            'r' => {
+                let d = v + 0x10000 - next
+                let off = d & 0xFFFF
+                if off > 127 && off < 0xFF80 { a.error("jump target is out of range; use LJMP") }
+                tail.push(off & 255)
+            }
+            'a' => {
+                if v & 0xF800 != next & 0xF800 { a.error("target is outside this 2 KB page; use LJMP or LCALL") }
+                first = (first & 31) | ((v >> 3) & 0xE0)
+                tail.push(v & 255)
+            }
+            _ => tail.push(a.byte_value(v))
+        }
+    }
+    a.emit(first)
+    // MOV dir,dir stores its source byte before its destination.
+    if op == 0x85 { a.emit(tail[1]); a.emit(tail[0]) } else { for v in tail { a.emit(v) } }
+}
+
+priv fn find_mnemonic(word: str) -> bool {
+    for op in 0..256u64 {
+        let t = template(op.to_u8())
+        if t.starts_with(word) && (t.len() == word.len() || t.byte(word.len()) == ' ') { return true }
+    }
+    false
+}
+
+priv fn Asm.define(mut a: Asm, name: str, v: u64, label: bool) {
+    if !a.final_pass && label && a.names.contains(name) { a.errors.push(AsmError { line: a.line, message: "`$name` is already defined" }) }
+    a.names.insert(name.clone(), v)
+    if a.final_pass && label && a.in_code { a.labels.push(Name { at: v, name: name.clone() }) }
+}
+
+priv fn Asm.data_bytes(mut a: Asm, args: Vec<str>, wide: bool) {
+    for x in args {
+        if !wide && x.starts_with("'") && x.len() > 3 {
+            for i in 1..x.len() - 1 { a.emit(x.byte(i).to_u64()) }
+        } else {
+            let v = a.eval(x)
+            if wide { a.emit(v >> 8); a.emit(v & 255) } else { a.emit(a.byte_value(v)) }
+        }
+    }
+}
+
+/// Takes the first word off `s`, returning it and the rest.
+priv fn first_word(s: str) -> (str, str) {
+    let i: u64 = 0
+    while i < s.len() && is_word(s.byte(i)) { i += 1 }
+    (s[0..i].clone(), s[i..s.len()].trim().clone())
+}
+
+/// Assembles one line; returns false at `END`.
+priv fn Asm.source_line(mut a: Asm, raw: str) -> bool {
+    let end: u64 = raw.len()
+    let quoted = false
+    for i in 0..raw.len() {
+        if raw.byte(i) == '\'' { quoted = !quoted }
+        if raw.byte(i) == ';' && !quoted { end = i; break }
+    }
+    let s = upper(raw[0..end].trim())
+    if s.is_empty() || s.starts_with("$") { return true }
+    let (word, rest) = first_word(s)
+    if rest.starts_with(":") {
+        a.define(word, a.here, true)
+        let after = rest[1..rest.len()].trim()
+        if after.is_empty() { return true }
+        let (w, r) = first_word(after)
+        word = move w
+        rest = move r
+    }
+    let (second, value) = first_word(rest)
+    match second {
+        "EQU" | "SET" | "BIT" | "DATA" | "CODE" | "IDATA" | "XDATA" => {
+            let v = a.eval(value)
+            a.define(word, v, false)
+            return true
+        }
+        "DB" | "DW" | "DS" => {
+            // A label may stand before a data directive without its colon.
+            a.define(word, a.here, true)
+            word = second.clone()
+            rest = move value
+        }
+        _ => {}
+    }
+    match word {
+        "END" => return false
+        "ORG" => { a.here = a.eval(rest); return true }
+        "DB" => a.data_bytes(split_operands(rest), false)
+        "DW" => a.data_bytes(split_operands(rest), true)
+        "DS" => a.here += a.eval(rest)
+        "USING" | "NAME" => {}
+        "CSEG" | "DSEG" | "BSEG" | "ISEG" | "XSEG" => {
+            if a.in_code { a.code_here = a.here }
+            a.in_code = word == "CSEG"
+            let (at, v) = first_word(rest)
+            a.here = if at == "AT" { a.eval(v) } else if a.in_code { a.code_here } else if word == "DSEG" { 0x30 } else { 0 }
+        }
+        "SEGMENT" | "RSEG" | "EXTRN" | "PUBLIC" => a.error("relocatable segments are not supported; use ORG")
+        _ => {
+            if second == "SEGMENT" { a.error("relocatable segments are not supported; use ORG") }
+            else if a.in_code { a.instruction(word, split_operands(rest)) }
+            else { a.error("instructions belong in the code segment") }
+        }
+    }
+    true
+}
+
+pub fn assemble(source: str) -> Assembly {
+    let a = Asm {
+        names: Map.new(), labels: [], here: 0, code_here: 0, in_code: true, final_pass: false
+        line: 0, errors: [], out: Image.blank(), lines: []
+    }
+    for s in SFRS { a.names.insert(s.name.clone(), s.at) }
+    for b in BITS { a.names.insert(b.name.clone(), b.at) }
+    let p3: [str; 8] = ["RXD", "TXD", "INT0", "INT1", "T0", "T1", "WR", "RD"]
+    for i in 0..8u64 { a.names.insert(p3[i].clone(), 0xB0 + i) }
+    for i in 0..8u64 { a.names.insert("AR$i", i) }
+    let rows = source.lines()
+    for pass in 0..2u64 {
+        a.final_pass = pass == 1
+        a.here = 0
+        a.in_code = true
+        a.line = 0
+        for r in rows {
+            a.line += 1
+            if !a.source_line(r) { break }
+        }
+    }
+    Assembly { image: move a.out, errors: move a.errors, lines: move a.lines, labels: move a.labels }
+}

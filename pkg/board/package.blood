@@ -1,0 +1,10 @@
+/// `board`: a schematic as data, and its live simulation around one 8051.
+/// Pure code: it touches no files, processes or clocks.
+Package {
+    name: "board"
+    caps: []
+    deps: [
+        Dep { name: "mcs51" }
+        Dep { name: "yaml", source: .Blood }
+    ]
+}

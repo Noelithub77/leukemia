@@ -1,0 +1,128 @@
+/// One text template per opcode, shared by the disassembler and the assembler.
+///
+/// Placeholders stand for the operand bytes that follow the opcode:
+/// `%d` direct, `%s` the destination of `MOV dir,dir` (stored after its source), `%i` immediate, `%w` immediate 16,
+/// `%r` relative target, `%b` bit, `%a` 11-bit target, `%l` 16-bit target.
+namespace mcs51
+
+/// Columns 0 to 5 of each opcode row, then the `@Ri` form (columns 6 and 7) and the `Rn` form (8 to F).
+priv const ROWS: [str; 128] = [
+    "NOP", "AJMP %a", "LJMP %l", "RR A", "INC A", "INC %d", "INC @R", "INC R",
+    "JBC %b,%r", "ACALL %a", "LCALL %l", "RRC A", "DEC A", "DEC %d", "DEC @R", "DEC R",
+    "JB %b,%r", "AJMP %a", "RET", "RL A", "ADD A,#%i", "ADD A,%d", "ADD A,@R", "ADD A,R",
+    "JNB %b,%r", "ACALL %a", "RETI", "RLC A", "ADDC A,#%i", "ADDC A,%d", "ADDC A,@R", "ADDC A,R",
+    "JC %r", "AJMP %a", "ORL %d,A", "ORL %d,#%i", "ORL A,#%i", "ORL A,%d", "ORL A,@R", "ORL A,R",
+    "JNC %r", "ACALL %a", "ANL %d,A", "ANL %d,#%i", "ANL A,#%i", "ANL A,%d", "ANL A,@R", "ANL A,R",
+    "JZ %r", "AJMP %a", "XRL %d,A", "XRL %d,#%i", "XRL A,#%i", "XRL A,%d", "XRL A,@R", "XRL A,R",
+    "JNZ %r", "ACALL %a", "ORL C,%b", "JMP @A+DPTR", "MOV A,#%i", "MOV %d,#%i", "MOV @R,#%i", "MOV R,#%i",
+    "SJMP %r", "AJMP %a", "ANL C,%b", "MOVC A,@A+PC", "DIV AB", "MOV %s,%d", "MOV %d,@R", "MOV %d,R",
+    "MOV DPTR,#%w", "ACALL %a", "MOV %b,C", "MOVC A,@A+DPTR", "SUBB A,#%i", "SUBB A,%d", "SUBB A,@R", "SUBB A,R",
+    "ORL C,/%b", "AJMP %a", "MOV C,%b", "INC DPTR", "MUL AB", "", "MOV @R,%d", "MOV R,%d",
+    "ANL C,/%b", "ACALL %a", "CPL %b", "CPL C", "CJNE A,#%i,%r", "CJNE A,%d,%r", "CJNE @R,#%i,%r", "CJNE R,#%i,%r",
+    "PUSH %d", "AJMP %a", "CLR %b", "CLR C", "SWAP A", "XCH A,%d", "XCH A,@R", "XCH A,R",
+    "POP %d", "ACALL %a", "SETB %b", "SETB C", "DA A", "DJNZ %d,%r", "XCHD A,@R", "DJNZ R,%r",
+    "MOVX A,@DPTR", "AJMP %a", "MOVX A,@R0", "MOVX A,@R1", "CLR A", "MOV A,%d", "MOV A,@R", "MOV A,R",
+    "MOVX @DPTR,A", "ACALL %a", "MOVX @R0,A", "MOVX @R1,A", "CPL A", "MOV %d,A", "MOV @R,A", "MOV R,A",
+]
+
+/// Machine cycles, in the same 8-column layout as `ROWS`.
+priv const CYCLES: [u8; 128] = [
+    1, 2, 2, 1, 1, 1, 1, 1,
+    2, 2, 2, 1, 1, 1, 1, 1,
+    2, 2, 2, 1, 1, 1, 1, 1,
+    2, 2, 2, 1, 1, 1, 1, 1,
+    2, 2, 1, 2, 1, 1, 1, 1,
+    2, 2, 1, 2, 1, 1, 1, 1,
+    2, 2, 1, 2, 1, 1, 1, 1,
+    2, 2, 2, 2, 1, 2, 1, 1,
+    2, 2, 2, 2, 4, 2, 2, 2,
+    2, 2, 2, 2, 1, 1, 1, 1,
+    2, 2, 1, 2, 4, 1, 2, 2,
+    2, 2, 1, 1, 2, 2, 2, 2,
+    2, 2, 1, 1, 1, 1, 1, 1,
+    2, 2, 1, 1, 1, 2, 1, 2,
+    2, 2, 2, 2, 1, 1, 1, 1,
+    2, 2, 2, 2, 1, 1, 1, 1,
+]
+
+priv fn column(op: u64) -> u64 {
+    let low = op & 15
+    if low >= 8 { 7 } else if low >= 6 { 6 } else { low }
+}
+
+/// The template of `op`, without the register digit; empty for the undefined opcode 0xA5.
+pub fn template(op: u8) -> str { ROWS[(op.to_u64() >> 4) * 8 + column(op.to_u64())] }
+
+pub fn op_cycles(op: u8) -> u64 { CYCLES[(op.to_u64() >> 4) * 8 + column(op.to_u64())].to_u64() }
+
+/// The register digit an opcode carries in its low bits: `.None` when it names no `Rn` or `@Ri`.
+pub fn op_register(op: u8) -> Option<u64> {
+    let low = op.to_u64() & 15
+    if low >= 8 { .Some(low - 8) } else if low >= 6 { .Some(low - 6) } else { .None }
+}
+
+/// Instruction length in bytes, from its template.
+pub fn op_len(op: u8) -> u64 {
+    let t = template(op)
+    let n: u64 = 1
+    for i in 0..t.len() {
+        if t.byte(i) == '%' {
+            let k = t.byte(i + 1)
+            n += if k == 'w' || k == 'l' { 2 } else { 1 }
+        }
+    }
+    n
+}
+
+pub struct Name { pub at: u64, pub name: str }
+
+/// Special function registers by address.
+pub const SFRS: [Name; 27] = [
+    Name { at: 0x80, name: "P0" }, Name { at: 0x81, name: "SP" }, Name { at: 0x82, name: "DPL" },
+    Name { at: 0x83, name: "DPH" }, Name { at: 0x87, name: "PCON" }, Name { at: 0x88, name: "TCON" },
+    Name { at: 0x89, name: "TMOD" }, Name { at: 0x8A, name: "TL0" }, Name { at: 0x8B, name: "TL1" },
+    Name { at: 0x8C, name: "TH0" }, Name { at: 0x8D, name: "TH1" }, Name { at: 0x90, name: "P1" },
+    Name { at: 0x98, name: "SCON" }, Name { at: 0x99, name: "SBUF" }, Name { at: 0xA0, name: "P2" },
+    Name { at: 0xA8, name: "IE" }, Name { at: 0xB0, name: "P3" }, Name { at: 0xB8, name: "IP" },
+    Name { at: 0xC8, name: "T2CON" }, Name { at: 0xC9, name: "T2MOD" }, Name { at: 0xCA, name: "RCAP2L" },
+    Name { at: 0xCB, name: "RCAP2H" }, Name { at: 0xCC, name: "TL2" }, Name { at: 0xCD, name: "TH2" },
+    Name { at: 0xD0, name: "PSW" }, Name { at: 0xE0, name: "ACC" }, Name { at: 0xF0, name: "B" },
+]
+
+/// Named bits by bit address.
+pub const BITS: [Name; 43] = [
+    Name { at: 0x88, name: "IT0" }, Name { at: 0x89, name: "IE0" }, Name { at: 0x8A, name: "IT1" },
+    Name { at: 0x8B, name: "IE1" }, Name { at: 0x8C, name: "TR0" }, Name { at: 0x8D, name: "TF0" },
+    Name { at: 0x8E, name: "TR1" }, Name { at: 0x8F, name: "TF1" }, Name { at: 0x98, name: "RI" },
+    Name { at: 0x99, name: "TI" }, Name { at: 0x9A, name: "RB8" }, Name { at: 0x9B, name: "TB8" },
+    Name { at: 0x9C, name: "REN" }, Name { at: 0x9D, name: "SM2" }, Name { at: 0x9E, name: "SM1" },
+    Name { at: 0x9F, name: "SM0" }, Name { at: 0xA8, name: "EX0" }, Name { at: 0xA9, name: "ET0" },
+    Name { at: 0xAA, name: "EX1" }, Name { at: 0xAB, name: "ET1" }, Name { at: 0xAC, name: "ES" },
+    Name { at: 0xAD, name: "ET2" }, Name { at: 0xAF, name: "EA" }, Name { at: 0xB8, name: "PX0" },
+    Name { at: 0xB9, name: "PT0" }, Name { at: 0xBA, name: "PX1" }, Name { at: 0xBB, name: "PT1" },
+    Name { at: 0xBC, name: "PS" }, Name { at: 0xBD, name: "PT2" }, Name { at: 0xC8, name: "CP_RL2" },
+    Name { at: 0xC9, name: "C_T2" }, Name { at: 0xCA, name: "TR2" }, Name { at: 0xCB, name: "EXEN2" },
+    Name { at: 0xCE, name: "EXF2" }, Name { at: 0xCF, name: "TF2" }, Name { at: 0xD0, name: "P" },
+    Name { at: 0xD2, name: "OV" }, Name { at: 0xD3, name: "RS0" }, Name { at: 0xD4, name: "RS1" },
+    Name { at: 0xD5, name: "F0" }, Name { at: 0xD6, name: "AC" }, Name { at: 0xD7, name: "CY" },
+    Name { at: 0xB2, name: "INT0" },
+]
+
+priv const DIGITS: [u8; 16] = b"0123456789ABCDEF"
+
+pub fn hex(n: u64, digits: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..digits { b.push_byte(DIGITS[(n >> ((digits - 1 - i) * 4)) & 15]) }
+    b.to_str() ?? ""
+}
+
+pub fn direct_name(addr: u64) -> str {
+    for s in SFRS { if s.at == addr { return s.name.clone() } }
+    "0x${hex(addr, 2)}"
+}
+
+pub fn bit_name(addr: u64) -> str {
+    for b in BITS { if b.at == addr && b.name != "INT0" { return b.name.clone() } }
+    let byte = if addr < 128 { 32 + addr / 8 } else { addr & 0xF8 }
+    "${direct_name(byte)}.${addr & 7}"
+}

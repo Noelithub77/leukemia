@@ -1,0 +1,49 @@
+namespace mcs51
+
+/// Object bytes as hex, so a failure shows the exact encoding.
+priv fn object(source: str) -> str {
+    let a = assemble(source)
+    let out = ""
+    for e in a.errors { out.push("${e.line}: ${e.message}; ") }
+    for i in 0..a.image.end { out.push(hex(a.image.bytes[i].to_u64(), 2)) }
+    out
+}
+
+test "A51 numbers, bit names and forward labels encode as Keil does" {
+    // Encodings from the MCS-51 instruction set manual.
+    assert object("      MOV P2,#0FFH\n      CLR P3.4\n      SJMP DONE\n      NOP\nDONE: SJMP $\n      END") == "75A0FFC2B480010080FE"
+}
+
+test "MOV between two direct addresses stores the source first" {
+    assert object("MOV 30H,40H") == "854030"
+}
+
+test "a backward DJNZ and a table read assemble" {
+    assert object("L:DJNZ R7,L\nMOV DPTR,#T\nMOVC A,@A+DPTR\nT: DB 'Hi',0") == "DFFE90000693486900"
+}
+
+test "equates, bit symbols and arithmetic" {
+    assert object("RS BIT P3.2\nN EQU 10\nSETB RS\nMOV A,#HIGH(N*256+5)\nMOV TH0,#-50000/256") == "D2B2740A758C3C"
+}
+
+test "mistakes are reported on their own line" {
+    assert object("NOP\nMOV A,#300\nJNB P1.0,FAR\nFOO A\nORG 200H\nFAR: NOP").starts_with("2: value 012Ch does not fit in a byte; 3: jump target is out of range; use LJMP; 4: unknown instruction `FOO`;")
+}
+
+test "every opcode survives disassembly and reassembly" {
+    for op in 0..256u64 {
+        if op == 0xA5 { continue }
+        let bytes: Vec<u8> = [op.to_u8(), 0x35, 0x21]
+        let l = disassemble(bytes_padded(bytes), 0)
+        let again = assemble(l.text)
+        assert again.errors.len() == 0
+        assert again.image.end == l.bytes.len()
+        for i in 0..l.bytes.len() { assert again.image.bytes[i] == l.bytes[i] }
+    }
+}
+
+priv fn bytes_padded(b: Vec<u8>) -> Vec<u8> {
+    let v: Vec<u8> = Vec.filled(65536, 0)
+    for i in 0..b.len() { v[i] = b[i] }
+    v
+}

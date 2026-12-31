@@ -1,0 +1,3 @@
+/build/
+/labs/**/out/
+*.tmp

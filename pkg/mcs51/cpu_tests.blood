@@ -1,0 +1,113 @@
+namespace mcs51
+
+/// The HEX that Keil C51 v9.61 built from `labs/led-blink/main.c`.
+priv const KEIL_BLINK: str = ":10080000758901E4FF758C3C758AB0C28DD28C303D\n:090810008DFDC28C0FBF0AED2220\n:0C081900D290120800C29012080080F477\n:03000000020825CE\n:0C082500787FE4F6D8FD75810702081901\n:00000001FF\n"
+
+priv fn boot(hex: str) -> Cpu fails { HexError } {
+    let c = Cpu.new(.At89c51)
+    c.load(parse_hex(hex)?.bytes)
+    c
+}
+
+/// Runs raw machine code until it reaches an address or a cycle limit.
+priv fn run_bytes(bytes: [u8], until: u64) -> Cpu {
+    let c = Cpu.new(.At89s52)
+    c.load(bytes)
+    while c.pc != until && c.cycles < 200000 && c.fault is .None { let _ = c.step() }
+    c
+}
+
+test "cycle counts match the real µVision simulator" {
+    let c = boot(KEIL_BLINK)?
+    while c.pc != 0x081E { let _ = c.step() }
+    let _ = c.step()
+    // µVision shows t1 = 0.50051900 sec at 12 MHz once the first `LED = 0` has run.
+    assert c.latch(1) == 0xFE
+    assert c.cycles == 500519
+    // It shows t1 = 1.00064900 sec stopped at the next `LED = 1`.
+    while c.pc != 0x0819 { let _ = c.step() }
+    assert c.cycles == 1000649
+}
+
+test "read-modify-write uses the port latch while a plain read uses the pin" {
+    // MOV P1,#0FFh; ANL P1,#0F0h; MOV A,P1 with the board holding P1.7 low.
+    let c = Cpu.new(.At89c51)
+    c.load([0x75, 0x90, 0xFF, 0x53, 0x90, 0xF0, 0xE5, 0x90])
+    c.drive[1] = 0x7F
+    for _ in 0..3u64 { let _ = c.step() }
+    assert c.latch(1) == 0xF0
+    assert c.acc() == 0x70
+}
+
+test "upper RAM exists only on the 52, and never aliases the SFRs" {
+    // MOV R0,#90h; MOV @R0,#12h; MOV A,@R0
+    let code: Vec<u8> = [0x78, 0x90, 0x76, 0x12, 0xE6]
+    let big = Cpu.new(.At89s52)
+    big.load(code)
+    let small = Cpu.new(.At89c51)
+    small.load(code)
+    for _ in 0..3u64 { let _ = big.step(); let _ = small.step() }
+    assert big.acc() == 0x12
+    assert small.acc() == 0
+    assert big.latch(1) == 0xFF
+}
+
+test "a high priority interrupt preempts a low one and RETI returns through both" {
+    let code: Vec<u8> = Vec.filled(256, 0x00)
+    // Reset: IE = EA|EX0|ET0, IP = PT0, set IE0 by software, then loop at 40h.
+    let main: Vec<u8> = [0x75, 0xA8, 0x83, 0x75, 0xB8, 0x02, 0xD2, 0x88, 0xD2, 0x89, 0x80, 0xFE]
+    code[0] = 0x80
+    code[1] = 0x3E
+    for i in 0..main.len() { code[0x40 + i] = main[i] }
+    // INT0 (low): raise TF0, then two NOPs, then INC 30h and RETI.
+    let low: Vec<u8> = [0xD2, 0x8D, 0x00, 0x05, 0x30, 0x32]
+    for i in 0..low.len() { code[3 + i] = low[i] }
+    // Timer 0 (high): copy 30h to 31h to record who ran first.
+    let high: Vec<u8> = [0x85, 0x30, 0x31, 0x05, 0x32, 0x32]
+    for i in 0..high.len() { code[0x0B + i] = high[i] }
+    let c = Cpu.new(.At89c51)
+    c.load(code)
+    for _ in 0..40u64 { let _ = c.step() }
+    assert c.iram[0x30] == 1
+    assert c.iram[0x32] == 1
+    assert c.iram[0x31] == 0
+    assert c.in_service == 0
+    assert c.reg(SP) == 7
+}
+
+test "decimal adjust carries across both digits" {
+    // MOV A,#99h; ADD A,#01h; DA A
+    let c = run_bytes([0x74, 0x99, 0x24, 0x01, 0xD4], 5)
+    assert c.acc() == 0
+    assert c.reg(PSW) & 0x80 != 0
+}
+
+test "the serial port sends at the rate timer 1 sets" {
+    // TMOD=20h, TH1=TL1=FDh, SCON=50h, TR1, SBUF='A', wait for TI.
+    let c = run_bytes([0x75, 0x89, 0x20, 0x75, 0x8D, 0xFD, 0x75, 0x8B, 0xFD, 0x75, 0x98, 0x50, 0xD2, 0x8E, 0x75, 0x99, 0x41, 0x30, 0x99, 0xFD], 20)
+    assert c.uart.outbox.len() == 1
+    assert c.uart.outbox[0].byte == 'A'
+    // 3 cycles per overflow, 32 overflows per bit: 96 cycles, 9600 baud at 11.0592 MHz.
+    let per_bit = c.uart.outbox[0].bit_millicycles
+    assert per_bit > 95000 && per_bit < 97000
+}
+
+test "HEX records with a wrong checksum are refused" {
+    let why = try { let _ = parse_hex(":0100000055AB\n:00000001FF\n")?; "" } catch { HexError { message, .. } => message }
+    assert why == "checksum mismatch"
+}
+
+test "every opcode disassembles to the length the core consumes" {
+    for op in 0..256u64 {
+        if op == 0xA5 { continue }
+        let c = Cpu.new(.At89s52)
+        c.load([op.to_u8(), 0x00, 0x00])
+        let _ = c.step()
+        let l = disassemble(c.code, 0)
+        // Zero operands make every relative branch fall through to the next instruction.
+        let next = if l.target is .Some(t) && !l.text.contains(",") && !l.text.starts_with("J") && !l.text.starts_with("SJMP") { t } else { l.bytes.len() }
+        let returns = op == 0x22 || op == 0x32 || op == 0x73
+        let known = c.pc == next || c.pc == l.target.unwrap_or(0) || returns
+        assert known
+    }
+}

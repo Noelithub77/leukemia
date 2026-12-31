@@ -1,0 +1,64 @@
+/// Decodes program memory into readable instructions.
+namespace mcs51
+
+pub struct Line {
+    pub at: u64
+    pub bytes: Vec<u8>
+    /// Mnemonic and operands, such as `MOV P2,A`.
+    pub text: str
+    /// Where a jump or call goes.
+    pub target: Option<u64>
+}
+
+pub fn disassemble(code: [u8], at: u64) -> Line {
+    let op = code[at & 0xFFFF]
+    let n = op_len(op)
+    let bytes: Vec<u8> = []
+    for i in 0..n { bytes.push(code[(at + i) & 0xFFFF]) }
+    let next = (at + n) & 0xFFFF
+    let t = template(op)
+    if t.is_empty() { return Line { at, bytes: move bytes, text: "DB 0xA5", target: .None } }
+    let out = ""
+    let target: Option<u64> = .None
+    let arg: u64 = 1
+    let i: u64 = 0
+    while i < t.len() {
+        let c = t.byte(i)
+        if c == '%' {
+            let v = bytes[arg].to_u64()
+            match t.byte(i + 1) {
+                'd' => out.push(direct_name(v))
+                // MOV dir,dir stores the source byte first.
+                's' => out.push(direct_name(bytes[2].to_u64()))
+                'i' => out.push("0x${hex(v, 2)}")
+                'b' => out.push(bit_name(v))
+                'w' => { out.push("0x${hex(v * 256 + bytes[arg + 1].to_u64(), 4)}"); arg += 1 }
+                'r' => {
+                    let to = (next + v + (if v >= 128 { 0xFF00 } else { 0 })) & 0xFFFF
+                    target = .Some(to)
+                    out.push("0x${hex(to, 4)}")
+                }
+                'a' => {
+                    let to = (next & 0xF800) | ((op.to_u64() >> 5) * 256) | v
+                    target = .Some(to)
+                    out.push("0x${hex(to, 4)}")
+                }
+                _ => {
+                    let to = v * 256 + bytes[arg + 1].to_u64()
+                    target = .Some(to)
+                    out.push("0x${hex(to, 4)}")
+                    arg += 1
+                }
+            }
+            // `%s` and `%d` of MOV dir,dir read bytes 2 and 1, so `%s` must not advance.
+            if t.byte(i + 1) != 's' { arg += 1 }
+            i += 2
+        } else {
+            out.push(t[i..i + 1])
+            i += 1
+            let closes = c == 'R' && (i == t.len() || t.byte(i) == ',') && (i == 1 || t.byte(i - 2) == '@' || t.byte(i - 2) == ',' || t.byte(i - 2) == ' ')
+            if closes { if op_register(op) is .Some(r) { out.push_u64(r) } }
+        }
+    }
+    Line { at, bytes: move bytes, text: move out, target }
+}

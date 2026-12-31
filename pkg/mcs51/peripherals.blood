@@ -1,0 +1,179 @@
+/// Timers, external interrupt pins and the serial port, advanced after each instruction.
+namespace mcs51
+
+pub struct Uart {
+    /// The last received byte: reading SBUF returns this, writing SBUF transmits.
+    pub received: u8 = 0
+    /// Bytes on their way to RXD.
+    pub inbox: Vec<u8>
+    /// Bytes sent on TXD that nobody has taken yet.
+    pub outbox: Vec<Sent>
+    sending: u8 = 0
+    /// Clock units left in the frame being sent or received; 0 when idle.
+    tx_left: u64 = 0
+    rx_left: u64 = 0
+    tx_started: u64 = 0
+}
+
+@derive(Copy)
+pub struct Sent {
+    pub byte: u8
+    /// Machine cycle when the stop bit ended.
+    pub at: u64
+    /// Machine cycles per bit, times 1000.
+    pub bit_millicycles: u64
+}
+
+pub fn Uart.new() -> Uart { Uart { inbox: [], outbox: [] } }
+
+/// Bits per frame: 8 in mode 0, 10 in mode 1, 11 in modes 2 and 3.
+priv fn frame_bits(scon: u64) -> u64 { match scon >> 6 { 0 => 8, 1 => 10, _ => 11 } }
+
+/// One bit is 32 units in every mode, so one counter serves all the baud sources.
+pub fn Uart.start(mut u: Uart, byte: u8, scon: u64) {
+    u.sending = byte
+    u.tx_left = frame_bits(scon) * 32
+    u.tx_started = std.u64.MAX
+}
+
+pub fn Cpu.flag(mut c: Cpu, at: u64, mask: u64) { c.put(at, c.reg(at) | mask) }
+
+pub fn Cpu.run_peripherals(mut c: Cpu, n: u64) {
+    let pins = c.pins(3)
+    let fell = c.pins_seen & (255 - pins)
+    c.pins_seen = pins
+    c.external(0, pins, fell)
+    c.external(1, pins, fell)
+    let tmod = c.reg(TMOD)
+    let over1: u64 = 0
+    let tcon = c.reg(TCON)
+    if tcon & 0x50 != 0 || tmod & 3 == 3 {
+        c.timer(0, tmod & 15, n, pins, fell)
+        // With timer 0 in mode 3, TH0 owns TR1 and TF1, and timer 1 runs freely.
+        over1 = c.timer(1, tmod >> 4, n, pins, fell)
+    }
+    let t2con = c.reg(T2CON)
+    let over2 = if c.model is .At89s52 && t2con & 4 != 0 { c.timer2(t2con, n) } else { 0 }
+    if c.uart.tx_left > 0 || c.uart.inbox.len() > 0 { c.serial(n, over1, over2, t2con) }
+}
+
+/// INT0 and INT1: a falling edge latches the flag, or a low level holds it.
+priv fn Cpu.external(mut c: Cpu, i: u64, pins: u8, fell: u8) {
+    let tcon = c.reg(TCON)
+    let pin: u64 = 4 << i
+    let ie: u64 = 2 << (i * 2)
+    if tcon & (ie >> 1) != 0 {
+        if fell.to_u64() & pin != 0 { c.put(TCON, tcon | ie) }
+    } else if pins.to_u64() & pin == 0 { c.put(TCON, tcon | ie) }
+    else { c.put(TCON, tcon & (255 - ie)) }
+}
+
+/// Timer 0 or 1. Returns how often it overflowed, which clocks the serial port.
+priv fn Cpu.timer(mut c: Cpu, i: u64, mode_bits: u64, n: u64, pins: u8, fell: u8) -> u64 {
+    let tcon = c.reg(TCON)
+    let mode = mode_bits & 3
+    let split = c.reg(TMOD) & 3 == 3
+    let tf: u64 = if i == 0 { 0x20 } else { 0x80 }
+    let tl = TL0 + i
+    let th = TH0 + i
+    let running = if i == 1 && split { true } else {
+        (tcon >> (4 + i * 2)) & 1 == 1 && (mode_bits & 8 == 0 || pins.to_u64() & (4 << i) != 0)
+    }
+    let ticks = if !running { 0 } else if mode_bits & 4 != 0 { (fell.to_u64() >> (4 + i)) & 1 } else { n }
+    let overs: u64 = 0
+    match mode {
+        0 => {
+            let v = c.reg(th) * 32 + (c.reg(tl) & 31) + ticks
+            c.put(tl, (c.reg(tl) & 0xE0) | (v & 31))
+            c.put(th, v >> 5)
+            overs = v >> 13
+        }
+        1 => {
+            let v = c.reg(th) * 256 + c.reg(tl) + ticks
+            c.put(tl, v)
+            c.put(th, v >> 8)
+            overs = v >> 16
+        }
+        2 => {
+            let v = c.reg(tl) + ticks
+            while v > 255 {
+                v = v - 256 + c.reg(th)
+                overs += 1
+            }
+            c.put(tl, v)
+        }
+        _ => {
+            // Timer 1 stops in mode 3; timer 0 splits into two 8-bit timers.
+            if i == 0 {
+                let v = c.reg(tl) + ticks
+                c.put(tl, v)
+                overs = v >> 8
+                let h = c.reg(th) + (if tcon & 0x40 != 0 { n } else { 0 })
+                c.put(th, h)
+                if h > 255 { c.flag(TCON, 0x80) }
+            }
+        }
+    }
+    if overs > 0 && !(i == 1 && split) { c.flag(TCON, tf) }
+    overs
+}
+
+/// Timer 2 of the AT89S52: auto-reload, capture, or baud rate source.
+priv fn Cpu.timer2(mut c: Cpu, t2con: u64, n: u64) -> u64 {
+    let pins = c.pins(1)
+    let fell = c.t2_pins_seen & (255 - pins)
+    c.t2_pins_seen = pins
+    let baud = t2con & 0x30 != 0
+    // As a baud source it counts every 2 oscillator periods, 6 times per machine cycle.
+    let ticks = if t2con & 2 != 0 { fell.to_u64() & 1 } else if baud { n * 6 } else { n }
+    let v = c.reg(TH2) * 256 + c.reg(TL2) + ticks
+    let reload = c.reg(RCAP2H) * 256 + c.reg(RCAP2L)
+    let t2ex = t2con & 8 != 0 && fell & 2 != 0
+    let overs: u64 = 0
+    while v > 0xFFFF {
+        overs += 1
+        v = v - 0x10000 + (if baud || t2con & 1 == 0 { reload } else { 0 })
+    }
+    if t2ex {
+        if t2con & 1 != 0 && !baud { c.put(RCAP2L, v); c.put(RCAP2H, v >> 8) }
+        else if !baud { v = reload }
+        c.flag(T2CON, 0x40)
+    }
+    c.put(TL2, v)
+    c.put(TH2, v >> 8)
+    if overs > 0 && !baud { c.flag(T2CON, 0x80) }
+    overs
+}
+
+priv fn Cpu.serial(mut c: Cpu, n: u64, over1: u64, over2: u64, t2con: u64) {
+    let scon = c.reg(SCON)
+    let smod = c.reg(PCON) >> 7
+    let by_t1 = over1 * (1 + smod)
+    let by_t2 = over2 * 2
+    let mode = scon >> 6
+    // Units per call: 32 per bit. Mode 0 sends a bit per cycle, mode 2 one per 64 or 32 clocks.
+    let tx = if mode == 0 { n * 32 } else if mode == 2 { n * 6 * (1 + smod) } else if t2con & 0x10 != 0 { by_t2 } else { by_t1 }
+    let rx = if mode == 0 || mode == 2 { tx } else if t2con & 0x20 != 0 { by_t2 } else { by_t1 }
+    if c.uart.tx_left > 0 {
+        // The start bit waits for a tick of the baud clock.
+        if c.uart.tx_started == std.u64.MAX { if tx > 0 { c.uart.tx_started = c.cycles } }
+        else if tx >= c.uart.tx_left {
+            c.uart.tx_left = 0
+            c.flag(SCON, 2)
+            let took = c.cycles - c.uart.tx_started
+            c.uart.outbox.push(Sent { byte: c.uart.sending, at: c.cycles, bit_millicycles: took * 1000 / frame_bits(scon) })
+        } else { c.uart.tx_left -= tx }
+    }
+    if scon & 0x10 != 0 && c.uart.inbox.len() > 0 {
+        if c.uart.rx_left == 0 { c.uart.rx_left = frame_bits(scon) * 32 }
+        if rx >= c.uart.rx_left {
+            c.uart.rx_left = 0
+            let byte = c.uart.inbox.remove(0) ?? 0
+            // A byte that arrives while RI is still set is lost, as on the chip.
+            if c.reg(SCON) & 1 == 0 {
+                c.uart.received = byte
+                c.flag(SCON, if mode == 1 { 5 } else { 1 })
+            }
+        } else { c.uart.rx_left -= rx }
+    }
+}

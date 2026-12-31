@@ -1,0 +1,142 @@
+namespace board
+
+/// A lab around an AT89S52, with extra parts and nets.
+priv fn lab(parts: str, nets: str) -> Board fails { BadLab } {
+    Board.new(parse_schematic("clock: 12MHz\nparts:\n  - {id: U1, type: AT89S52, at: [0, 0]}\n$parts\nnets:\n$nets\n")?)
+}
+
+priv fn run_asm(mut b: Board, source: str, cycles: u64) {
+    let a = mcs51.assemble(source)
+    b.cpu.load(a.image.bytes)
+    while b.cpu.cycles < cycles { b.step() }
+}
+
+priv const LCD: str = "  - {id: L, type: LM016L, at: [30, 0]}"
+priv const LCD_POWER: str = "  V: [VCC, L.VDD]\n  G: [GND, L.VSS]\n"
+
+test "four-bit mode reassembles bytes when E and data share a port" {
+    let b = lab(LCD, "$LCD_POWER  A: [U1.P2.0, L.RS]\n  W: [GND, L.RW]\n  E: [U1.P2.2, L.E]\n  D4: [U1.P2.4, L.D4]\n  D5: [U1.P2.5, L.D5]\n  D6: [U1.P2.6, L.D6]\n  D7: [U1.P2.7, L.D7]")?
+    // Datasheet start-up for 4 bits, then `Hi` on line 2. NIB sends the high half of A with RS in R0.
+    run_asm(mut b, """
+        MOV R0,#0
+        MOV A,#20H
+        ACALL NIB
+        MOV A,#28H
+        ACALL SEND
+        MOV A,#0EH
+        ACALL SEND
+        MOV A,#0C0H
+        ACALL SEND
+        MOV R0,#1
+        MOV A,#'H'
+        ACALL SEND
+        MOV A,#'i'
+        ACALL SEND
+        SJMP $
+        SEND: MOV R1,A
+        ACALL NIB
+        MOV A,R1
+        SWAP A
+        ACALL NIB
+        RET
+        NIB: ANL A,#0F0H
+        ORL A,R0
+        ORL A,#4
+        MOV P2,A
+        ANL A,#0FBH
+        MOV P2,A
+        MOV R7,#50
+        DJNZ R7,$
+        RET
+        """, 5000)
+    assert !b.lcds[0].lcd.eight_bit && b.lcds[0].lcd.two_lines
+    assert b.lcds[0].lcd.line(1) == "Hi              "
+    assert b.lcds[0].lcd.dropped == 0
+}
+
+test "the busy flag can be polled through a port, and rushing the LCD loses writes" {
+    let nets = LCD_POWER.clone()
+    for i in 0..8u64 { nets.push("  D$i: [U1.P1.$i, L.D$i]\n") }
+    nets.push("  A: [U1.P3.2, L.RS]\n  W: [U1.P3.3, L.RW]\n  E: [U1.P3.4, L.E]")
+    let polite = lab(LCD, nets)?
+    let source = """
+        MOV A,#38H
+        ACALL CMD
+        MOV A,#1
+        ACALL CMD
+        MOV A,#80H
+        ACALL CMD
+        SETB P3.2
+        MOV P1,#'Z'
+        SETB P3.4
+        CLR P3.4
+        SJMP $
+        CMD: CLR P3.2
+        CLR P3.3
+        MOV P1,A
+        SETB P3.4
+        CLR P3.4
+        MOV P1,#0FFH
+        SETB P3.3
+        WAIT: CLR P3.4
+        SETB P3.4
+        JB P1.7,WAIT
+        CLR P3.4
+        CLR P3.3
+        RET
+        """
+    run_asm(mut polite, source, 6000)
+    assert polite.lcds[0].lcd.line(0) == "Z               "
+    assert polite.lcds[0].lcd.dropped == 0
+    let rushed = lab(LCD, nets)?
+    run_asm(mut rushed, source.replace("JB P1.7,WAIT", "NOP"), 6000)
+    assert rushed.lcds[0].lcd.dropped == 2
+}
+
+test "port 0 cannot light a grounded LED without a pull-up" {
+    let led = "  - {id: D1, type: LED-RED, at: [30, 0]}\n  - {id: R1, type: RES, at: [30, 9], value: 4.7k}"
+    let bare = lab(led, "  A: [U1.P0.0, D1.A]\n  K: [D1.K, GND]")?
+    assert !bare.lamps[0].on
+    let pulled = lab(led, "  A: [U1.P0.0, D1.A, R1.1]\n  K: [D1.K, GND]\n  V: [VCC, R1.2]")?
+    assert pulled.lamps[0].on
+}
+
+test "a keypad column reads low only while its key is held and its row is driven" {
+    let b = lab("  - {id: K1, type: KEYPAD-4X4, at: [30, 0]}", "  R: [U1.P1.0, K1.R1]\n  R2: [U1.P1.1, K1.R2]\n  C: [U1.P1.5, K1.C2]")?
+    run_asm(mut b, "MOV P1,#0FEH\nSJMP $", 10)
+    assert b.cpu.pins(1) == 0xFE
+    assert b.set_contact(1, "2", true)
+    assert b.cpu.pins(1) == 0xDE
+    let _ = b.set_contact(1, "2", false)
+    // `5` is in row 2, which is high.
+    let _ = b.set_contact(1, "5", true)
+    assert b.cpu.pins(1) == 0xFE
+}
+
+test "multiplexed digits show their share of light" {
+    let b = lab("  - {id: S, type: 7SEG-MPX4-CC, at: [30, 0]}", "  A: [U1.P2.0, S.A]\n  D1: [U1.P1.0, S.D1]\n  D2: [U1.P1.1, S.D2]\n  D3: [U1.P1.2, S.D3]\n  D4: [U1.P1.3, S.D4]")?
+    run_asm(mut b, "L: MOV P1,#0FEH\nMOV R7,#249\nDJNZ R7,$\nMOV P1,#0FDH\nMOV R7,#249\nDJNZ R7,$\nSJMP L", 60000)
+    assert b.lamps[0].glow() > 45 && b.lamps[0].glow() < 55
+    assert b.lamps[8].glow() > 45 && b.lamps[8].glow() < 55
+    assert b.lamps[16].glow() == 0
+}
+
+test "a wrong baud rate is reported and garbles the terminal" {
+    let parts = "  - {id: T, type: VTERM, at: [30, 0]}"
+    let nets = "  X: [U1.P3.1, T.RXD]"
+    let source = "MOV TMOD,#20H\nMOV TH1,#0FDH\nMOV SCON,#50H\nSETB TR1\nMOV SBUF,#'A'\nJNB TI,$\nSJMP $"
+    let wrong = lab(parts, nets)?
+    run_asm(mut wrong, source, 3000)
+    assert wrong.terminal_text() == "?"
+    let right = Board.new(parse_schematic("clock: 11.0592MHz\nparts:\n  - {id: U1, type: AT89S52}\n$parts\nnets:\n$nets\n")?)
+    run_asm(mut right, source, 3000)
+    assert right.terminal_text() == "A"
+    assert right.problems().len() == 0
+}
+
+test "wiring mistakes are refused with the pin that caused them" {
+    let why = try { let _ = lab("  - {id: L, type: LM016L}", "  A: [U1.P2.9, L.RS]")?; "" } catch { BadLab { message } => message }
+    assert why.starts_with("net `A`: `U1.P2.9`: `U1` has no pin `P2.9`")
+    let short = try { let _ = lab("", "  A: [VCC, GND]")?; "" } catch { BadLab { message } => message }
+    assert short == "net `A` shorts VCC to GND"
+}

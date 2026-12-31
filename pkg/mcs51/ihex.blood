@@ -1,0 +1,82 @@
+/// Intel HEX, the format SDCC writes and device programmers read.
+namespace mcs51
+
+@derive(Show)
+pub struct HexError { pub line: u64, pub message: str }
+
+pub struct Image {
+    /// 64 KB, 0xFF where the file says nothing, like erased flash.
+    pub bytes: Vec<u8>
+    /// One past the highest address the file wrote.
+    pub end: u64
+    /// How many bytes the file wrote.
+    pub used: u64
+}
+
+pub fn Image.blank() -> Image { Image { bytes: Vec.filled(65536, 0xFF), end: 0, used: 0 } }
+
+priv fn nibble(c: u8) -> Option<u64> {
+    if c >= '0' && c <= '9' { .Some((c - '0').to_u64()) }
+    else if c >= 'A' && c <= 'F' { .Some((c - 'A').to_u64() + 10) }
+    else if c >= 'a' && c <= 'f' { .Some((c - 'a').to_u64() + 10) }
+    else { .None }
+}
+
+pub fn parse_hex(text: str) -> Image fails { HexError } {
+    let img = Image.blank()
+    let base: u64 = 0
+    let line: u64 = 0
+    let done = false
+    for raw in text.lines() {
+        line += 1
+        let row = raw.trim()
+        if row.is_empty() || done { continue }
+        if row.byte(0) != ':' || row.len() < 11 || row.len() % 2 == 0 {
+            fail HexError { line, message: "not an Intel HEX record" }
+        }
+        let rec: Vec<u64> = []
+        let sum: u64 = 0
+        let i: u64 = 1
+        while i < row.len() {
+            let .Some(h) = nibble(row.byte(i)) else { fail HexError { line, message: "bad hex digit" } }
+            let .Some(l) = nibble(row.byte(i + 1)) else { fail HexError { line, message: "bad hex digit" } }
+            rec.push(h * 16 + l)
+            sum += h * 16 + l
+            i += 2
+        }
+        if rec.len() != rec[0] + 5 { fail HexError { line, message: "record length does not match its data" } }
+        if sum % 256 != 0 { fail HexError { line, message: "checksum mismatch" } }
+        let at = base + rec[1] * 256 + rec[2]
+        if rec[3] == 0 {
+            for k in 0..rec[0] {
+                if at + k > 0xFFFF { fail HexError { line, message: "address is past 64 KB" } }
+                img.bytes[at + k] = rec[4 + k].to_u8()
+                img.used += 1
+            }
+            if at + rec[0] > img.end { img.end = at + rec[0] }
+        } else if rec[3] == 1 { done = true }
+        else if rec[3] == 2 && rec[0] == 2 { base = (rec[4] * 256 + rec[5]) * 16 }
+        else if rec[3] == 4 && rec[0] == 2 { base = (rec[4] * 256 + rec[5]) * 65536 }
+    }
+    if !done { fail HexError { line, message: "missing end-of-file record" } }
+    img
+}
+
+pub fn write_hex(bytes: [u8], end: u64) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < end {
+        let n = if end - at < 16 { end - at } else { 16u64 }
+        let sum = n + (at >> 8) + (at & 255)
+        out.push(":${hex(n, 2)}${hex(at, 4)}00")
+        for k in 0..n {
+            let b = bytes[at + k].to_u64()
+            sum += b
+            out.push(hex(b, 2))
+        }
+        out.push("${hex((256 - sum % 256) % 256, 2)}\n")
+        at += n
+    }
+    out.push(":00000001FF\n")
+    out
+}

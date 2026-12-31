@@ -1,0 +1,6 @@
+/// `mcs51`: the 8051 itself. Cycle-counted core, disassembler, A51 assembler and Intel HEX.
+/// Pure code: it touches no files, processes or clocks.
+Package {
+    name: "mcs51"
+    caps: []
+}

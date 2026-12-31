@@ -1,0 +1,460 @@
+/// The MCS-51 core: registers, memory, instruction execution and interrupts.
+///
+/// Time is counted in machine cycles (12 oscillator periods). Timers, the serial port and
+/// interrupts advance after each instruction by the cycles it took.
+namespace mcs51
+
+@derive(Copy, Eq, Show)
+pub enum Model { At89c51, At89s52 }
+
+pub fn Model.name(m: Model) -> str { match m { .At89c51 => "AT89C51", .At89s52 => "AT89S52" } }
+pub fn Model.flash(m: Model) -> u64 { match m { .At89c51 => 4096, .At89s52 => 8192 } }
+pub fn Model.ram(m: Model) -> u64 { match m { .At89c51 => 128, .At89s52 => 256 } }
+
+/// Why the core cannot run on.
+@derive(Copy, Eq, Show)
+pub enum Fault { None, UndefinedOpcode, PowerDown }
+
+pub struct Cpu {
+    pub model: Model
+    pub code: Vec<u8>
+    pub iram: Vec<u8>
+    /// Special function registers, indexed by address minus 0x80. Ports hold their latches.
+    pub sfr: Vec<u8>
+    pub xram: Vec<u8>
+    pub pc: u64 = 0
+    /// Machine cycles since reset.
+    pub cycles: u64 = 0
+    pub instructions: u64 = 0
+    /// What the board lets each port pin be: a 0 bit pulls that pin low.
+    pub drive: [u8; 4] = [0xFF, 0xFF, 0xFF, 0xFF]
+    /// Set when an instruction writes a port latch; the board clears it.
+    pub port_written: bool = false
+    pub fault: Fault = .None
+    /// Highest stack pointer since reset.
+    pub sp_max: u64 = 7
+    /// Priorities of the interrupts being served, as bit flags: 1 low, 2 high.
+    pub in_service: u64 = 0
+    /// RETI and writes to IE or IP delay the next interrupt by one instruction.
+    pub hold_irq: bool = false
+    pub pins_seen: u8 = 0xFF
+    pub t2_pins_seen: u8 = 0xFF
+    pub uart: Uart
+}
+
+pub const P0: u64 = 0x80
+pub const SP: u64 = 0x81
+pub const DPL: u64 = 0x82
+pub const DPH: u64 = 0x83
+pub const PCON: u64 = 0x87
+pub const TCON: u64 = 0x88
+pub const TMOD: u64 = 0x89
+pub const TL0: u64 = 0x8A
+pub const TL1: u64 = 0x8B
+pub const TH0: u64 = 0x8C
+pub const TH1: u64 = 0x8D
+pub const P1: u64 = 0x90
+pub const SCON: u64 = 0x98
+pub const SBUF: u64 = 0x99
+pub const P2: u64 = 0xA0
+pub const IE: u64 = 0xA8
+pub const P3: u64 = 0xB0
+pub const IP: u64 = 0xB8
+pub const T2CON: u64 = 0xC8
+pub const RCAP2L: u64 = 0xCA
+pub const RCAP2H: u64 = 0xCB
+pub const TL2: u64 = 0xCC
+pub const TH2: u64 = 0xCD
+pub const PSW: u64 = 0xD0
+pub const ACC: u64 = 0xE0
+pub const B: u64 = 0xF0
+
+pub fn Cpu.new(model: Model) -> Cpu {
+    let c = Cpu {
+        model
+        code: Vec.filled(65536, 0xFF)
+        iram: Vec.filled(256, 0)
+        sfr: Vec.filled(128, 0)
+        xram: Vec.filled(65536, 0)
+        uart: Uart.new()
+    }
+    c.reset()
+    c
+}
+
+/// Power-on reset. Program memory stays; RAM is cleared so every run is the same.
+pub fn Cpu.reset(mut c: Cpu) {
+    for x in mut c.iram { x = 0 }
+    for x in mut c.sfr { x = 0 }
+    for x in mut c.xram { x = 0 }
+    c.sfr[SP - 128] = 7
+    for p in 0..4u64 { c.sfr[p * 16] = 0xFF }
+    c.pc = 0
+    c.cycles = 0
+    c.instructions = 0
+    c.port_written = true
+    c.fault = .None
+    c.sp_max = 7
+    c.in_service = 0
+    c.hold_irq = false
+    c.pins_seen = 0xFF
+    c.t2_pins_seen = 0xFF
+    c.uart = Uart.new()
+}
+
+pub fn Cpu.load(mut c: Cpu, bytes: [u8]) {
+    for i in 0..65536u64 { c.code[i] = if i < bytes.len() { bytes[i] } else { 0xFF } }
+}
+
+@inline
+pub fn Cpu.reg(c: Cpu, at: u64) -> u64 { c.sfr[at - 128].to_u64() }
+
+@inline
+pub fn Cpu.put(mut c: Cpu, at: u64, v: u64) { c.sfr[at - 128] = v.to_u8() }
+
+/// The port latch as firmware last wrote it.
+pub fn Cpu.latch(c: Cpu, port: u64) -> u8 { c.sfr[port * 16] }
+
+/// The level on the port's pins: low if either the latch or the board pulls low.
+pub fn Cpu.pins(c: Cpu, port: u64) -> u8 { c.sfr[port * 16] & c.drive[port] }
+
+@inline
+pub fn Cpu.acc(c: Cpu) -> u64 { c.sfr[ACC - 128].to_u64() }
+
+@inline
+priv fn Cpu.set_acc(mut c: Cpu, v: u64) { c.sfr[ACC - 128] = v.to_u8() }
+
+pub fn Cpu.dptr(c: Cpu) -> u64 { c.reg(DPH) * 256 + c.reg(DPL) }
+
+/// PSW with its parity bit, which always follows the accumulator.
+pub fn Cpu.psw(c: Cpu) -> u64 {
+    let a = c.acc()
+    let p = a ^ (a >> 4)
+    p = p ^ (p >> 2)
+    p = p ^ (p >> 1)
+    (c.reg(PSW) & 0xFE) | (p & 1)
+}
+
+@inline
+priv fn Cpu.reg_at(c: Cpu, n: u64) -> u64 { (c.reg(PSW) & 0x18) + n }
+
+/// `R0` to `R7` of the selected bank.
+pub fn Cpu.r(c: Cpu, n: u64) -> u8 { c.iram[c.reg_at(n)] }
+
+pub fn Cpu.read_direct(c: Cpu, at: u64) -> u64 {
+    if at < 128 { return c.iram[at].to_u64() }
+    if at == P0 || at == P1 || at == P2 || at == P3 { return c.pins((at - 128) / 16).to_u64() }
+    if at == PSW { return c.psw() }
+    if at == SBUF { return c.uart.received.to_u64() }
+    c.reg(at)
+}
+
+/// Read-modify-write instructions see the port latch, not its pins.
+priv fn Cpu.read_latch(c: Cpu, at: u64) -> u64 {
+    if at == P0 || at == P1 || at == P2 || at == P3 { c.reg(at) } else { c.read_direct(at) }
+}
+
+pub fn Cpu.write_direct(mut c: Cpu, at: u64, v: u64) {
+    if at < 128 { c.iram[at] = v.to_u8(); return }
+    if at == SBUF { c.uart.start(v.to_u8(), c.reg(SCON)); return }
+    c.put(at, v)
+    if at == P0 || at == P1 || at == P2 || at == P3 { c.port_written = true }
+    else if at == IE || at == IP { c.hold_irq = true }
+    else if at == SP { c.note_sp() }
+}
+
+/// Indirect access: the upper 128 bytes exist only on parts with 256 bytes of RAM.
+priv fn Cpu.read_ind(c: Cpu, at: u64) -> u64 { if at < c.model.ram() { c.iram[at].to_u64() } else { 0 } }
+
+priv fn Cpu.write_ind(mut c: Cpu, at: u64, v: u64) { if at < c.model.ram() { c.iram[at] = v.to_u8() } }
+
+priv fn bit_byte(b: u64) -> u64 { if b < 128 { 32 + b / 8 } else { b & 0xF8 } }
+
+pub fn Cpu.read_bit(c: Cpu, b: u64) -> bool { (c.read_direct(bit_byte(b)) >> (b & 7)) & 1 == 1 }
+
+priv fn Cpu.write_bit(mut c: Cpu, b: u64, on: bool) {
+    let at = bit_byte(b)
+    let mask: u64 = 1 << (b & 7)
+    let v = c.read_latch(at)
+    c.write_direct(at, if on { v | mask } else { v & (255 - mask) })
+}
+
+@inline
+priv fn Cpu.carry(c: Cpu) -> u64 { c.reg(PSW) >> 7 }
+
+priv fn Cpu.set_carry(mut c: Cpu, on: bool) { c.put(PSW, (c.reg(PSW) & 0x7F) | (if on { 0x80 } else { 0 })) }
+
+priv fn Cpu.note_sp(mut c: Cpu) { if c.reg(SP) > c.sp_max { c.sp_max = c.reg(SP) } }
+
+priv fn Cpu.push(mut c: Cpu, v: u64) {
+    c.put(SP, c.reg(SP) + 1)
+    c.write_ind(c.reg(SP), v)
+    c.note_sp()
+}
+
+priv fn Cpu.pop(mut c: Cpu) -> u64 {
+    let v = c.read_ind(c.reg(SP))
+    c.put(SP, c.reg(SP) + 255)
+    v
+}
+
+priv fn Cpu.call(mut c: Cpu, to: u64) {
+    c.push(c.pc & 255)
+    c.push(c.pc >> 8)
+    c.pc = to
+}
+
+priv fn Cpu.ret(mut c: Cpu) {
+    let hi = c.pop()
+    c.pc = hi * 256 + c.pop()
+}
+
+priv fn Cpu.fetch(mut c: Cpu) -> u64 {
+    let v = c.code[c.pc].to_u64()
+    c.pc = (c.pc + 1) & 0xFFFF
+    v
+}
+
+priv fn Cpu.branch(mut c: Cpu, taken: bool) {
+    let d = c.fetch()
+    if taken { c.pc = (c.pc + d + (if d >= 128 { 0xFF00 } else { 0 })) & 0xFFFF }
+}
+
+priv fn Cpu.add(mut c: Cpu, v: u64, carry: u64) {
+    let a = c.acc()
+    let sum = a + v + carry
+    let half = (a & 15) + (v & 15) + carry
+    let over = ((a ^ sum) & (v ^ sum) & 0x80) != 0
+    c.put(PSW, (c.reg(PSW) & 0x3B) | (if sum > 255 { 0x80 } else { 0 }) | (if half > 15 { 0x40 } else { 0 }) | (if over { 4 } else { 0 }))
+    c.set_acc(sum)
+}
+
+priv fn Cpu.subb(mut c: Cpu, v: u64) {
+    let a = c.acc()
+    let k = c.carry()
+    let diff = 256 + a - v - k
+    let over = ((a ^ v) & (a ^ diff) & 0x80) != 0
+    c.put(PSW, (c.reg(PSW) & 0x3B) | (if v + k > a { 0x80 } else { 0 }) | (if (v & 15) + k > (a & 15) { 0x40 } else { 0 }) | (if over { 4 } else { 0 }))
+    c.set_acc(diff)
+}
+
+priv fn Cpu.cjne(mut c: Cpu, a: u64, b: u64) {
+    c.set_carry(a < b)
+    c.branch(a != b)
+}
+
+priv fn Cpu.decimal_adjust(mut c: Cpu) {
+    let a = c.acc()
+    let psw = c.reg(PSW)
+    if a & 15 > 9 || psw & 0x40 != 0 { a += 6 }
+    let carry = psw & 0x80 != 0 || a > 255
+    if (a >> 4) > 9 || carry { a += 0x60 }
+    if carry || a > 255 { c.set_carry(true) }
+    c.set_acc(a)
+}
+
+/// The operand every column 4 to F instruction shares: `#imm`, direct, `@Ri` or `Rn`.
+priv fn Cpu.operand(mut c: Cpu, op: u64) -> u64 {
+    let low = op & 15
+    if low >= 8 { c.iram[c.reg_at(low - 8)].to_u64() }
+    else if low >= 6 { c.read_ind(c.iram[c.reg_at(low - 6)].to_u64()) }
+    else if low == 5 { let d = c.fetch(); c.read_direct(d) }
+    else { c.fetch() }
+}
+
+/// Stores into the direct, `@Ri` or `Rn` operand of `op`.
+priv fn Cpu.store(mut c: Cpu, op: u64, v: u64) {
+    let low = op & 15
+    if low >= 8 { c.iram[c.reg_at(low - 8)] = v.to_u8() }
+    else { c.write_ind(c.iram[c.reg_at(low - 6)].to_u64(), v) }
+}
+
+/// Runs one instruction, or enters one interrupt, and returns the machine cycles it took.
+pub fn Cpu.step(mut c: Cpu) -> u64 {
+    if !(c.fault is .None) { return 0 }
+    let n: u64 = 0
+    if c.enter_interrupt() { n = 2 }
+    else if c.reg(PCON) & 1 != 0 { n = 1 }
+    else {
+        c.hold_irq = false
+        let op = c.fetch()
+        n = op_cycles(op.to_u8())
+        c.execute(op)
+        c.instructions += 1
+        if c.reg(PCON) & 2 != 0 { c.fault = .PowerDown }
+    }
+    c.cycles += n
+    c.run_peripherals(n)
+    n
+}
+
+/// Interrupt vectors in polling order, with the flag that requests each.
+priv fn Cpu.enter_interrupt(mut c: Cpu) -> bool {
+    let ie = c.reg(IE)
+    if c.hold_irq || ie & 0x80 == 0 || ie & 0x3F == 0 || c.in_service & 2 != 0 { return false }
+    let tcon = c.reg(TCON)
+    let scon = c.reg(SCON)
+    let t2 = c.model is .At89s52 && c.reg(T2CON) & 0xC0 != 0
+    let ask = ((tcon >> 1) & 1) | ((tcon >> 4) & 2) | ((tcon >> 1) & 4) | ((tcon >> 4) & 8)
+        | (if scon & 3 != 0 { 16 } else { 0 }) | (if t2 { 32 } else { 0 })
+    ask = ask & ie
+    if ask == 0 { return false }
+    let high = ask & c.reg(IP)
+    if high == 0 && c.in_service != 0 { return false }
+    let pick = if high != 0 { high } else { ask }
+    let i: u64 = 0
+    while (pick >> i) & 1 == 0 { i += 1 }
+    c.in_service = c.in_service | (if high != 0 { 2 } else { 1 })
+    // Hardware clears the timer flags, and the external flags only when edge triggered.
+    if i == 1 { c.put(TCON, tcon & 0xDF) }
+    else if i == 3 { c.put(TCON, tcon & 0x7F) }
+    else if i == 0 && tcon & 1 != 0 { c.put(TCON, tcon & 0xFD) }
+    else if i == 2 && tcon & 4 != 0 { c.put(TCON, tcon & 0xF7) }
+    c.put(PCON, c.reg(PCON) & 0xFE)
+    c.call(3 + i * 8)
+    true
+}
+
+priv fn Cpu.execute(mut c: Cpu, op: u64) {
+    let low = op & 15
+    let row = op >> 4
+    if low == 1 {
+        let to = c.fetch()
+        let dest = (c.pc & 0xF800) | ((op >> 5) * 256) | to
+        if row & 1 == 1 { c.call(dest) } else { c.pc = dest }
+        return
+    }
+    if low >= 4 { c.execute_operand(op, row, low); return }
+    match op {
+        0x00 => {}
+        0x02 => { let hi = c.fetch(); c.pc = hi * 256 + c.fetch() }
+        0x12 => { let hi = c.fetch(); let lo = c.fetch(); c.call(hi * 256 + lo) }
+        0x22 => c.ret()
+        0x32 => {
+            c.ret()
+            c.in_service = if c.in_service & 2 != 0 { c.in_service & 1 } else { 0 }
+            c.hold_irq = true
+        }
+        0x03 => { let a = c.acc(); c.set_acc((a >> 1) | (a << 7)) }
+        0x23 => { let a = c.acc(); c.set_acc((a << 1) | (a >> 7)) }
+        0x13 => { let a = c.acc(); let k = c.carry(); c.set_carry(a & 1 == 1); c.set_acc((a >> 1) | (k << 7)) }
+        0x33 => { let a = c.acc(); let k = c.carry(); c.set_carry(a >= 128); c.set_acc((a << 1) | k) }
+        0x10 => {
+            let b = c.fetch()
+            let on = (c.read_latch(bit_byte(b)) >> (b & 7)) & 1 == 1
+            if on { c.write_bit(b, false) }
+            c.branch(on)
+        }
+        0x20 => { let b = c.fetch(); let on = c.read_bit(b); c.branch(on) }
+        0x30 => { let b = c.fetch(); let on = c.read_bit(b); c.branch(!on) }
+        0x40 => c.branch(c.carry() == 1)
+        0x50 => c.branch(c.carry() == 0)
+        0x60 => c.branch(c.acc() == 0)
+        0x70 => c.branch(c.acc() != 0)
+        0x80 => c.branch(true)
+        0x42 => { let d = c.fetch(); c.write_direct(d, c.read_latch(d) | c.acc()) }
+        0x43 => { let d = c.fetch(); let v = c.fetch(); c.write_direct(d, c.read_latch(d) | v) }
+        0x52 => { let d = c.fetch(); c.write_direct(d, c.read_latch(d) & c.acc()) }
+        0x53 => { let d = c.fetch(); let v = c.fetch(); c.write_direct(d, c.read_latch(d) & v) }
+        0x62 => { let d = c.fetch(); c.write_direct(d, c.read_latch(d) ^ c.acc()) }
+        0x63 => { let d = c.fetch(); let v = c.fetch(); c.write_direct(d, c.read_latch(d) ^ v) }
+        0x72 => { let b = c.fetch(); if c.read_bit(b) { c.set_carry(true) } }
+        0xA0 => { let b = c.fetch(); if !c.read_bit(b) { c.set_carry(true) } }
+        0x82 => { let b = c.fetch(); if !c.read_bit(b) { c.set_carry(false) } }
+        0xB0 => { let b = c.fetch(); if c.read_bit(b) { c.set_carry(false) } }
+        0x73 => c.pc = (c.acc() + c.dptr()) & 0xFFFF
+        0x83 => c.set_acc(c.code[(c.acc() + c.pc) & 0xFFFF].to_u64())
+        0x93 => c.set_acc(c.code[(c.acc() + c.dptr()) & 0xFFFF].to_u64())
+        0x90 => { let hi = c.fetch(); let lo = c.fetch(); c.put(DPH, hi); c.put(DPL, lo) }
+        0x92 => { let b = c.fetch(); c.write_bit(b, c.carry() == 1) }
+        0xA2 => { let b = c.fetch(); let on = c.read_bit(b); c.set_carry(on) }
+        0xA3 => { let d = c.dptr() + 1; c.put(DPL, d); c.put(DPH, d >> 8) }
+        0xB2 => {
+            let b = c.fetch()
+            let on = (c.read_latch(bit_byte(b)) >> (b & 7)) & 1 == 1
+            c.write_bit(b, !on)
+        }
+        0xB3 => c.set_carry(c.carry() == 0)
+        0xC0 => { let d = c.fetch(); c.push(c.read_direct(d)) }
+        0xD0 => { let d = c.fetch(); let v = c.pop(); c.write_direct(d, v) }
+        0xC2 => { let b = c.fetch(); c.write_bit(b, false) }
+        0xD2 => { let b = c.fetch(); c.write_bit(b, true) }
+        0xC3 => c.set_carry(false)
+        0xD3 => c.set_carry(true)
+        0xE0 => c.set_acc(c.xram[c.dptr()].to_u64())
+        0xF0 => c.xram[c.dptr()] = c.acc().to_u8()
+        0xE2 | 0xE3 => c.set_acc(c.xram[c.reg(P2) * 256 + c.r(op & 1).to_u64()].to_u64())
+        _ => c.xram[c.reg(P2) * 256 + c.r(op & 1).to_u64()] = c.acc().to_u8()
+    }
+}
+
+/// Columns 4 to F, where a row is one operation over the operand forms.
+priv fn Cpu.execute_operand(mut c: Cpu, op: u64, row: u64, low: u64) {
+    match op {
+        0x04 => { c.set_acc(c.acc() + 1); return }
+        0x14 => { c.set_acc(c.acc() + 255); return }
+        0x05 => { let d = c.fetch(); c.write_direct(d, c.read_latch(d) + 1); return }
+        0x15 => { let d = c.fetch(); c.write_direct(d, c.read_latch(d) + 255); return }
+        0x74 => { let v = c.fetch(); c.set_acc(v); return }
+        0x75 => { let d = c.fetch(); let v = c.fetch(); c.write_direct(d, v); return }
+        0x84 => {
+            let a = c.acc()
+            let b = c.reg(B)
+            c.put(PSW, (c.reg(PSW) & 0x7B) | (if b == 0 { 4 } else { 0 }))
+            if b != 0 { c.set_acc(a / b); c.put(B, a % b) }
+            return
+        }
+        0x85 => { let s = c.fetch(); let v = c.read_direct(s); let d = c.fetch(); c.write_direct(d, v); return }
+        0xA4 => {
+            let v = c.acc() * c.reg(B)
+            c.put(PSW, (c.reg(PSW) & 0x7B) | (if v > 255 { 4 } else { 0 }))
+            c.set_acc(v)
+            c.put(B, v >> 8)
+            return
+        }
+        0xA5 => { c.fault = .UndefinedOpcode; c.pc = (c.pc + 0xFFFF) & 0xFFFF; return }
+        0xB4 => { let v = c.fetch(); c.cjne(c.acc(), v); return }
+        0xB5 => { let d = c.fetch(); c.cjne(c.acc(), c.read_direct(d)); return }
+        0xC4 => { let a = c.acc(); c.set_acc((a << 4) | (a >> 4)); return }
+        0xC5 => { let d = c.fetch(); let v = c.read_direct(d); c.write_direct(d, c.acc()); c.set_acc(v); return }
+        0xD4 => { c.decimal_adjust(); return }
+        0xD5 => {
+            let d = c.fetch()
+            let v = (c.read_latch(d) + 255) & 255
+            c.write_direct(d, v)
+            c.branch(v != 0)
+            return
+        }
+        0xE4 => { c.set_acc(0); return }
+        0xF4 => { c.set_acc(255 - c.acc()); return }
+        0xF5 => { let d = c.fetch(); c.write_direct(d, c.acc()); return }
+        _ => {}
+    }
+    match row {
+        0 => { let v = c.operand(op); c.store(op, v + 1) }
+        1 => { let v = c.operand(op); c.store(op, v + 255) }
+        2 => { let v = c.operand(op); c.add(v, 0) }
+        3 => { let v = c.operand(op); c.add(v, c.carry()) }
+        4 => { let v = c.operand(op); c.set_acc(c.acc() | v) }
+        5 => { let v = c.operand(op); c.set_acc(c.acc() & v) }
+        6 => { let v = c.operand(op); c.set_acc(c.acc() ^ v) }
+        7 => { let v = c.fetch(); c.store(op, v) }
+        8 => { let v = c.operand(op); let d = c.fetch(); c.write_direct(d, v) }
+        9 => { let v = c.operand(op); c.subb(v) }
+        10 => { let d = c.fetch(); c.store(op, c.read_direct(d)) }
+        11 => { let a = c.operand(op); let v = c.fetch(); c.cjne(a, v) }
+        12 => { let v = c.operand(op); c.store(op, c.acc()); c.set_acc(v) }
+        13 => {
+            let v = c.operand(op)
+            if low < 8 {
+                c.store(op, (v & 0xF0) | (c.acc() & 15))
+                c.set_acc((c.acc() & 0xF0) | (v & 15))
+            } else {
+                c.store(op, v + 255)
+                c.branch(v != 1)
+            }
+        }
+        14 => { let v = c.operand(op); c.set_acc(v) }
+        _ => c.store(op, c.acc())
+    }
+}
