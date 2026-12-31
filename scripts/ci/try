@@ -1,14 +1,16 @@
 #!/bin/sh
 # Checks a built program the way a person or an agent would use it. Usage: try BIN_DIR
 set -e
+# A failing command still shows what it said.
+ask() { "$@" 2>&1 || true; }
 end=; [ -e "$1/beil.exe" ] && end=.exe
 beil="$1/beil$end" broteus="$1/broteus$end"
 out=build/try
 mkdir -p $out
 is() { if printf '%s' "$2" | grep -qF -- "$3"; then echo "ok    $1"; else echo "FAIL  $1: $2"; exit 1; fi; }
-is 'it says its version' "$("$beil" --version)" 0.1.0
-shown=$("$broteus" do labs/lab2-lcd-16x2 "run 1s" lcd "screenshot $out/lcd.png")
+is 'it says its version' "$(ask "$beil" --version)" 0.1.0
+shown=$(ask "$broteus" do labs/lab2-lcd-16x2 "run 1s" lcd "screenshot $out/lcd.png")
 is 'the LCD lab shows its text' "$shown" 'Hello, 8051!'
-is 'the keypad lab answers a key' "$("$broteus" do labs/keypad-serial "run 50ms" "tap K1 5" terminal)" 5
+is 'the keypad lab answers a key' "$(ask "$broteus" do labs/keypad-serial "run 50ms" "tap K1 5" terminal)" 5
 "$broteus" record labs/lab1-led-blink $out/a.mp4 1s fps=30 width=1280 height=720 > /dev/null
 is 'a video has every frame' "$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames,codec_name -of csv=p=0 $out/a.mp4)" h264,30

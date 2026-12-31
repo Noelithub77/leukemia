@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck disable=SC2034,SC2154,SC2100
 # Installs leukemia: beil, an 8051 IDE, and broteus, a circuit simulator.
-#   curl -fsSL https://noelithub77.github.io/leukemia/install.sh | sh
+#   curl -fsSL https://leukemia.allpyq.in/install.sh | sh
 # Without questions: add `-s -- --yes`, or name what you want, as in `-s -- beil`.
 # To remove it: `-s -- --remove`. Labs are always kept.
 set -eu

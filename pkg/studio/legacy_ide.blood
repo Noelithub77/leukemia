@@ -346,7 +346,7 @@ pub fn draw_editor(d: Desk, mut p: Paper, room: Area, skin: Skin, classic: bool)
         let (runs, still) = colour(e.lines[i], asm, open)
         open = still
         for r in runs {
-            let ink = match r.word { .Plain => skin.plain, .Key => skin.key, .Number => skin.digits, .Text => skin.quote, .Note => skin.note, .Rule => skin.key }
+            let ink = match r.word { .Plain => skin.plain, .Key => skin.key, .Number => skin.digits, .Text => skin.quote, .Note => skin.note, .Rule => if classic { 0x7F7F00 } else { skin.key }, .Rare => if classic { 0xB00040 } else { skin.key } }
             let s = e.lines[i][r.from..r.to].clone()
             if !s.trim().is_empty() { p.text(text_x + columns(e.lines[i], r.from).to_f64() * col, m, s, ink, .Mono, size) }
         }

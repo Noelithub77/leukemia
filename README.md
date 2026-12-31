@@ -17,13 +17,13 @@ They open the same lab folder and share one simulator. No Wine and no virtual ma
 Linux and macOS:
 
 ```sh
-curl -fsSL https://noelithub77.github.io/leukemia/install.sh | sh
+curl -fsSL https://leukemia.allpyq.in/install.sh | sh
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-irm https://noelithub77.github.io/leukemia/install.ps1 | iex
+irm https://leukemia.allpyq.in/install.ps1 | iex
 ```
 
 The first release is not out yet; until then, [build from source](#build-from-source). Only Linux is tested so far.
@@ -145,4 +145,4 @@ The illness itself is no joke. If you can, give blood.
 
 ## Credits
 
-Modern icons are from [Lucide](https://lucide.dev), under the [ISC licence](licenses/lucide.txt). The [web page](https://noelithub77.github.io/leukemia/) credits its sources in [NOTICE](NOTICE). This project is not affiliated with Arm, Keil or Labcenter Electronics, and contains none of their code or artwork.
+Modern icons are from [Lucide](https://lucide.dev), under the [ISC licence](licenses/lucide.txt). The [web page](https://leukemia.allpyq.in/) credits its sources in [NOTICE](NOTICE). This project is not affiliated with Arm, Keil or Labcenter Electronics, and contains none of their code or artwork.

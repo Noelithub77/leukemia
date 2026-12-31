@@ -30,7 +30,7 @@ test "the 16x2 LCD lab shows exactly the expected text" {
         let b = board_for("lab2-lcd-16x2")?
         assert b.plan.clock_hz == 12000000 && b.plan.warnings.len() == 0
         let p = build("labs/lab2-lcd-16x2/main.c", t.path(), .At89c51)?
-        assert p.diagnostics.len() == 0
+        for x in p.diagnostics { assert "${x.file}:${x.line} ${x.message}" == "" }
         assert p.ok
         b.cpu.load(p.image.bytes)
         let end = b.cycles_in(0.2)
@@ -88,10 +88,10 @@ test "the core agrees with uCsim on time, place, stack and registers" {
             let p = build("labs/$dir/main.c", t.path(), .At89c51)?
             // Much further on, `s51` quits before it prints.
             for steps in [777u64, 5000u64, 20000u64] {
-                let cmd = std.sys.command("s51")
+                let cmd = std.sys.command(if std.os.target() is .Windows { "ucsim_51" } else { "s51" })
                 for a in ["-b", "-t", "51", "-X", "12M", "-e", "step $steps", "-e", "quit", p.hex_path.clone()] { std.sys.arg(mut cmd, a) }
                 std.sys.timeout(mut cmd, 10000000000)
-                let said = std.sys.Process.run(cmd)?.stdout
+                let said = std.sys.Process.run(cmd)?.stdout.replace("\r", "")
                 let c = mcs51.Cpu.new(.At89c51)
                 c.load(p.image.bytes)
                 while c.instructions < steps { let _ = c.step() }

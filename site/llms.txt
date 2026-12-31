@@ -6,8 +6,8 @@ The first release is not out yet, and it is tested on Linux only so far. SDCC co
 
 ## Install
 
-    curl -fsSL https://noelithub77.github.io/leukemia/install.sh | sh
-    irm https://noelithub77.github.io/leukemia/install.ps1 | iex
+    curl -fsSL https://leukemia.allpyq.in/install.sh | sh
+    irm https://leukemia.allpyq.in/install.ps1 | iex
 
 The first is for Linux and macOS, the second for Windows. Ask before running either.
 

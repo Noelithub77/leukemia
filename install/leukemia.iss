@@ -9,6 +9,7 @@ AppName=Leukemia
 AppVersion={#Version}
 AppPublisher=Leukemia
 AppPublisherURL=https://github.com/Noelithub77/leukemia
+AppSupportURL=https://leukemia.allpyq.in
 DefaultDirName={localappdata}\Programs\leukemia
 DisableProgramGroupPage=yes
 DisableDirPage=yes

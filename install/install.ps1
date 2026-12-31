@@ -1,5 +1,5 @@
 # Downloads the leukemia setup program, checks it and opens it.
-#   irm https://noelithub77.github.io/leukemia/install.ps1 | iex
+#   irm https://leukemia.allpyq.in/install.ps1 | iex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $site = 'https://github.com/Noelithub77/leukemia/releases/latest/download'
