@@ -51,7 +51,7 @@ Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a ne
 | F9 | Breakpoint on this line |
 | Ctrl+F5 | Enter or leave the debugger |
 | Ctrl+P, Ctrl+R | Save a picture, start or stop a video |
-| Ctrl+M, Ctrl+L | Modern look, legacy look |
+| Ctrl+M | Switch between the legacy and modern look, also a button at the top right |
 
 The legacy look follows the layout students know from the lab. The modern look shows the same things with fewer controls. Pictures and videos always use the legacy look, so they match lab manuals.
 
@@ -112,6 +112,7 @@ nets:
 - **The compiler is SDCC, not Keil's.** Common Keil C (`sbit`, `code`, `interrupt`, `reg51.h`) is translated for you. Software delay loops take a different time than under Keil C51, because the compiled code differs. Use a timer when the time matters.
 - **Empty delay loops are kept.** SDCC normally deletes calls to functions that do nothing but wait. The build turns that off.
 - **The board is digital.** Levels, pull-ups and drive strength are modelled. Analogue voltages and currents are not, and capacitors and crystals are only drawn.
+- **Fractional screen scales** such as 125% look soft on Wayland with Blood 0.0.28. Blood has merged [the fix](https://github.com/anomalyco/blood/pull/13545) for a later release.
 - **Tested on Linux only.** It is written to be portable, but macOS and Windows have not been built or run yet.
 
 ## Credits

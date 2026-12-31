@@ -150,3 +150,13 @@ pub fn status_cell(mut p: Paper, x: f64, a: Area, text: str) {
     p.box(area(x, a.y + 2.0, 1.0, a.h - 4.0), SOFT)
     p.text(x + 5.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
 }
+
+/// Switches to the modern look, from the empty end of the menu row. Pictures and video leave it out.
+pub fn look_button(d: Desk, mut p: Paper, a: Area) {
+    let w = width("Modern look", .Sans, UI) + 28.0
+    let r = area(a.right() - w - 2.0, a.y + 1.0, w, 18.0)
+    if r.holds(d.pointer_x, d.pointer_y) { p.box(r, 0xE5F1FB); p.frame(r, 0x90C0F0) }
+    p.icon("look", r.x + 5.0, r.y + 2.5, 13.0, 0x20508A)
+    p.text(r.x + 22.0, r.y + 9.0, "Modern look", INK, .Sans, UI)
+    p.hit(r, .Do(.SwapLook), "Modern look (Ctrl+M)")
+}

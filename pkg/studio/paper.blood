@@ -21,7 +21,11 @@ pub fn Area.overlap(a: Area, b: Area) -> Area {
 pub struct Mark { pub at: Area, pub fill: u32, pub alpha: f64, pub radius: f64, pub edge: f64, pub edge_color: u32 }
 
 @derive(Copy, Eq)
-pub struct Tri { pub ax: f64, pub ay: f64, pub bx: f64, pub by: f64, pub cx: f64, pub cy: f64, pub fill: u32, pub shared: u32 }
+pub struct Tri { pub ax: f64, pub ay: f64, pub bx: f64, pub by: f64, pub cx: f64, pub cy: f64, pub fill: u32 }
+
+/// A slanted line. Level and upright ones are boxes, so they stay on whole pixels.
+@derive(Copy, Eq)
+pub struct Slant { pub ax: f64, pub ay: f64, pub bx: f64, pub by: f64, pub thick: f64, pub fill: u32 }
 
 @derive(Copy, Eq, Show)
 pub enum Face { Sans, Bold, Mono, MonoBold }
@@ -30,7 +34,7 @@ pub enum Face { Sans, Bold, Mono, MonoBold }
 pub struct Words { pub x: f64, pub y: f64, pub text: str, pub face: Face, pub size: f64, pub color: u32 }
 
 @derive(Eq)
-pub struct Sheet { pub marks: Vec<Mark>, pub tris: Vec<Tri>, pub words: Vec<Words> }
+pub struct Sheet { pub marks: Vec<Mark>, pub tris: Vec<Tri>, pub slants: Vec<Slant>, pub words: Vec<Words> }
 
 pub struct Hit { pub at: Area, pub act: Act, pub tip: str }
 
@@ -69,11 +73,11 @@ pub fn fit(s: str, face: Face, size: f64, room: f64) -> str {
 }
 
 pub fn Paper.new(w: f64, h: f64, zoom: f64) -> Paper {
-    Paper { w, h, zoom, sheets: [Sheet { marks: [], tris: [], words: [] }], hits: [], clip: area(0.0, 0.0, w, h) }
+    Paper { w, h, zoom, sheets: [Sheet { marks: [], tris: [], slants: [], words: [] }], hits: [], clip: area(0.0, 0.0, w, h) }
 }
 
 /// Starts a sheet above everything drawn so far. Within a sheet, text covers lines and lines cover boxes.
-pub fn Paper.over(mut p: Paper) { p.sheets.push(Sheet { marks: [], tris: [], words: [] }) }
+pub fn Paper.over(mut p: Paper) { p.sheets.push(Sheet { marks: [], tris: [], slants: [], words: [] }) }
 
 /// Limits drawing and clicks to `a`; returns what to pass to `unclip`.
 pub fn Paper.clip_to(mut p: Paper, a: Area) -> Area {
@@ -94,18 +98,20 @@ pub fn Paper.box(mut p: Paper, at: Area, fill: u32, radius: f64 = 0.0, edge: f64
 
 /// An outline with nothing inside.
 pub fn Paper.frame(mut p: Paper, at: Area, color: u32, thick: f64 = 1.0) {
+    // As one shape all four sides get the same width; a cut one shows only the sides in view.
+    if at.overlap(p.clip) == at { p.box(at, 0, 0.0, thick, color, 0.0); return }
     p.box(area(at.x, at.y, at.w, thick), color)
     p.box(area(at.x, at.bottom() - thick, at.w, thick), color)
     p.box(area(at.x, at.y + thick, thick, at.h - 2.0 * thick), color)
     p.box(area(at.right() - thick, at.y + thick, thick, at.h - 2.0 * thick), color)
 }
 
-pub fn Paper.tri(mut p: Paper, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, fill: u32, shared: u32 = 0) {
+pub fn Paper.tri(mut p: Paper, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, fill: u32) {
     let c = p.clip
     if std.num.max(ax, std.num.max(bx, cx)) < c.x || std.num.min(ax, std.num.min(bx, cx)) > c.right() { return }
     if std.num.max(ay, std.num.max(by, cy)) < c.y || std.num.min(ay, std.num.min(by, cy)) > c.bottom() { return }
     let top = p.sheets.len() - 1
-    p.sheets[top].tris.push(Tri { ax, ay, bx, by, cx, cy, fill, shared })
+    p.sheets[top].tris.push(Tri { ax, ay, bx, by, cx, cy, fill })
 }
 
 pub fn Paper.line(mut p: Paper, x0: f64, y0: f64, x1: f64, y1: f64, color: u32, thick: f64 = 1.0) {
@@ -127,12 +133,8 @@ pub fn Paper.line(mut p: Paper, x0: f64, y0: f64, x1: f64, y1: f64, color: u32, 
     let ay = y0 + (y1 - y0) * t0
     let bx = x0 + (x1 - x0) * t1
     let by = y0 + (y1 - y0) * t1
-    let len = std.f64.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
-    if len < 0.0001 { return }
-    let nx = (ay - by) / len * half
-    let ny = (bx - ax) / len * half
-    p.tri(ax + nx, ay + ny, ax - nx, ay - ny, bx - nx, by - ny, color, 3)
-    p.tri(ax + nx, ay + ny, bx - nx, by - ny, bx + nx, by + ny, color, 1)
+    let top = p.sheets.len() - 1
+    p.sheets[top].slants.push(Slant { ax, ay, bx, by, thick, fill: color })
 }
 
 pub fn Paper.path(mut p: Paper, points: [(f64, f64)], color: u32, thick: f64 = 1.0) {

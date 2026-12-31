@@ -108,7 +108,8 @@ priv fn top_bar(d: Desk, mut p: Paper, a: Area, view: View) {
     let e = a.right() - 12.0
     key_button(d, mut p, area(e - 32.0, a.y + 8.0, 32.0, 32.0), "video", .Film, if d.recorder is .Some(_) { "Stop recording (Ctrl+R)" } else { "Record video (Ctrl+R)" }, if d.recorder is .Some(_) { RED } else { TYPE })
     key_button(d, mut p, area(e - 66.0, a.y + 8.0, 32.0, 32.0), "camera", .Picture, "Save picture (Ctrl+P)", TYPE)
-    if d.session.program.ok && e - 80.0 - 96.0 > bx { p.text_end(e - 80.0, m, "${seconds_text(d.session.board, 6)} s", TYPE, .Mono, 13.0) }
+    key_button(d, mut p, area(e - 100.0, a.y + 8.0, 32.0, 32.0), "look", .SwapLook, "Legacy look (Ctrl+M)", TYPE)
+    if d.session.program.ok && e - 114.0 - 96.0 > bx { p.text_end(e - 114.0, m, "${seconds_text(d.session.board, 6)} s", TYPE, .Mono, 13.0) }
 }
 
 /// The legacy menus without what this look already shows: panes, ports and the view switch.

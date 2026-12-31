@@ -81,6 +81,7 @@ pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
             }
         }
     }
+    if look is .Legacy && !framed { look_button(d, mut p, all) }
     draw_picker(d, mut p, all, tone)
     draw_dialog(d, mut p, all, tone)
     if look is .Modern { draw_toast(d, mut p, all) }

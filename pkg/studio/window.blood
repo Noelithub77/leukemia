@@ -19,16 +19,17 @@ priv fn from_input(e: ui.InputEvent) -> Option<Event> {
 }
 
 pub fn draw_live(l: Live, mut v: ui.View<Event>) {
-    v.stack("root", ui.Box.fill()) { v => stage(l.paper, mut v, 1.0) }
+    v.stack("root", ui.Box.fill()) { v => stage(l.paper, mut v, l.paper.zoom) }
     v.on_input { move e => match from_input(e) { .Some(x) => ui.Reply<Event>.Send(x), .None => ui.Reply<Event>.Pass } }
 }
 
 pub fn on_live(mut l: Live, move e: Event, move cmds: ui.Cmds<Event>) -> ui.Cmds<Event> { l.inbox.push(e); cmds }
 
-/// Paints what the window shows now, and learns how many rows the editor has.
-pub fn Desk.picture(mut d: Desk, w: f64, h: f64) -> Paper {
+/// Paints what the window shows now, and learns how many rows the editor has. `scale` is the
+/// screen's pixels per point, so edges and text land on whole pixels at 125% as well.
+pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     d.ide.row_high = if d.look is .Modern { 21.0 } else { 16.0 }
-    let p = Paper.new(w, h, 1.0)
+    let p = Paper.new(w, h, scale)
     paint(d, mut p, d.home, d.look, false)
     draw_tip(d, mut p)
     for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high } }
@@ -50,6 +51,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     let w = 1280.0
     let h = 800.0
     let then = std.perf.now_ns()
+    let scale = 1.0
     let open = true
     let focused = false
     let said = ""
@@ -75,8 +77,10 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         if scene.rect_of(ui.key("root")) is .Some(r) {
             if r.w.to_f64() != w || r.h.to_f64() != h { w = r.w.to_f64(); h = r.h.to_f64(); changed = true }
         }
+        let now_scale = pixels_per_point(sh)
+        if now_scale != scale { scale = now_scale; changed = true }
         if changed {
-            let next = d.picture(w, h)
+            let next = d.picture(w, h, scale)
             if !next.same(live.paper) { scene.invalidate() }
             live.paper = move next
         }
@@ -90,6 +94,11 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     d.close()
     sh.close()
     0
+}
+
+priv fn pixels_per_point(w: ui.Window) -> f64 needs { ui.WindowHost } {
+    let s = if w.window_display() is .Some(x) { x.scale.to_f64() } else { 1.0 }
+    if s >= 0.5 && s <= 8.0 { s } else { 1.0 }
 }
 
 /// Lets `nanos` of simulated time pass, stopping at breakpoints and faults.

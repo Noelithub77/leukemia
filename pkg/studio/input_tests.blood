@@ -49,6 +49,19 @@ test "both looks run, step and stop the lab from their own buttons" {
     }
 }
 
+test "one button switches the look both ways, in every view" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let ok = true
+        for view in [View.Ide, View.Schematic, View.Split] {
+            let d = Desk.blank(view)
+            ok = ok && click(mut d, .Do(.SwapLook)) && d.look is .Modern
+            ok = ok && click(mut d, .Do(.SwapLook)) && d.look is .Legacy
+            d.close()
+        }
+        assert ok
+    }
+}
+
 test "running after an edit builds the edited program, not the old one" {
     provide { std.sys.Host, ui.WindowHost } {
         let tmp = std.r#test.TempDir.with_prefix("studio")?

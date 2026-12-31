@@ -36,6 +36,6 @@ pub enum Cmd {
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs
     Port0, Port1, Port2, Port3
     Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
-    Legacy, Modern, ShowIde, ShowSheet, ShowSplit
+    Legacy, Modern, SwapLook, ShowIde, ShowSheet, ShowSplit
     Picture, Film, Messages,  About, Close, Quit
 }

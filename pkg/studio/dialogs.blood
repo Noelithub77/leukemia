@@ -64,7 +64,7 @@ pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
                 let r = area(a.x + 16.0, a.y + 108.0 + i.to_f64() * 26.0, a.w - 32.0, 26.0)
                 let here = r.holds(d.pointer_x, d.pointer_y)
                 if here { p.box(r, t.pick, t.round / 2.0) }
-                p.text(r.x + 8.0, r.y + 13.0, d.found[i], if here { t.pick_ink } else { t.ink }, .Sans, 12.0)
+                p.text(r.x + 8.0, r.y + 13.0, fit(d.found[i], .Sans, 12.0, r.w - 16.0), if here { t.pick_ink } else { t.ink }, .Sans, 12.0)
                 p.hit(r, .Lab { at: i })
             }
         }

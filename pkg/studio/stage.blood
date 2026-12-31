@@ -21,6 +21,76 @@ pub fn load_fonts(mut w: ui.Window) needs { ui.WindowHost } {
 
 priv fn snap(v: f64) -> f64 { std.f64.floor(v + 0.5) }
 
+/// Both ends of a span on whole pixels. A thin span keeps one width wherever it falls.
+priv fn whole(from: f64, to: f64) -> (f64, f64) {
+    let size = to - from
+    if size > 3.0 { return (snap(from), snap(to)) }
+    let wide = std.num.max(snap(size), std.num.min(1.0, snap(size + 0.5)))
+    let start = snap(from + (size - wide) / 2.0)
+    (start, start + wide)
+}
+
+// The GPU draws triangles with hard edges, so shapes get a rim one pixel wide that fades out.
+priv fn rim<Msg>(mut v: ui.View<Msg>, a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64), fill: u32, k: f64) {
+    let ink = ui.Color.from_rgb(fill, 1.0)
+    let none = ui.Color.from_rgb(fill, 0.0)
+    v.tri(ui.engine.tri_inst((a.0 * k).to_f32(), (a.1 * k).to_f32(), (b.0 * k).to_f32(), (b.1 * k).to_f32(), (c.0 * k).to_f32(), (c.1 * k).to_f32(), ink, ink, none, 1.0, ui.engine.NO_CLIP, 0u32))
+    v.tri(ui.engine.tri_inst((b.0 * k).to_f32(), (b.1 * k).to_f32(), (d.0 * k).to_f32(), (d.1 * k).to_f32(), (c.0 * k).to_f32(), (c.1 * k).to_f32(), ink, none, none, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+priv fn flat<Msg>(mut v: ui.View<Msg>, a: (f64, f64), b: (f64, f64), c: (f64, f64), fill: u32, k: f64) {
+    v.tri(ui.engine.tri_solid((a.0 * k).to_f32(), (a.1 * k).to_f32(), (b.0 * k).to_f32(), (b.1 * k).to_f32(), (c.0 * k).to_f32(), (c.1 * k).to_f32(), ui.Color.from_rgb(fill, 1.0), 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+/// A triangle given in pixels.
+priv fn soft_tri<Msg>(mut v: ui.View<Msg>, p: [(f64, f64); 3], fill: u32, k: f64) {
+    let turn = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0)
+    if turn.abs() < 0.01 { return }
+    let side = if turn > 0.0 { 1.0 } else { -1.0 }
+    let out: [(f64, f64); 3] = p
+    let inner: [(f64, f64); 3] = p
+    for i in 0..3u64 {
+        let before = away(p[(i + 2) % 3], p[i], side)
+        let after = away(p[i], p[(i + 1) % 3], side)
+        // Where the two moved edges meet, kept short at sharp corners.
+        let m = (before.0 + after.0, before.1 + after.1)
+        let grow = std.num.min(1.0 / std.num.max(m.0 * m.0 + m.1 * m.1, 0.0001), 1.0)
+        out[i] = (p[i].0 + m.0 * grow, p[i].1 + m.1 * grow)
+        inner[i] = (p[i].0 - m.0 * grow, p[i].1 - m.1 * grow)
+    }
+    flat(mut v, inner[0], inner[1], inner[2], fill, k)
+    for i in 0..3u64 { let j = (i + 1) % 3; rim(mut v, inner[i], inner[j], out[i], out[j], fill, k) }
+}
+
+/// The outward direction of the edge from `a` to `b`, one unit long.
+priv fn away(a: (f64, f64), b: (f64, f64), side: f64) -> (f64, f64) {
+    let dx = b.0 - a.0
+    let dy = b.1 - a.1
+    let len = std.num.max(std.f64.sqrt(dx * dx + dy * dy), 0.0001)
+    (dy / len * side, 0.0 - dx / len * side)
+}
+
+priv fn beside(p: (f64, f64), n: (f64, f64), d: f64) -> (f64, f64) { (p.0 + n.0 * d, p.1 + n.1 * d) }
+
+priv fn soft_line<Msg>(mut v: ui.View<Msg>, l: Slant, z: f64, k: f64) {
+    let a = (l.ax * z, l.ay * z)
+    let b = (l.bx * z, l.by * z)
+    let n = away(a, b, 1.0)
+    let half = std.num.max(l.thick * z, 1.0) / 2.0
+    // A little longer than asked, so the pieces of a bent line close up.
+    let reach = half * 0.5
+    let a = (a.0 + n.1 * reach, a.1 - n.0 * reach)
+    let b = (b.0 - n.1 * reach, b.1 + n.0 * reach)
+    let near = half - 0.5
+    let far = half + 0.5
+    if near > 0.0 {
+        flat(mut v, beside(a, n, near), beside(b, n, near), beside(a, n, 0.0 - near), l.fill, k)
+        flat(mut v, beside(b, n, near), beside(b, n, 0.0 - near), beside(a, n, 0.0 - near), l.fill, k)
+    }
+    rim(mut v, beside(a, n, near), beside(b, n, near), beside(a, n, far), beside(b, n, far), l.fill, k)
+    rim(mut v, beside(a, n, 0.0 - near), beside(b, n, 0.0 - near), beside(a, n, 0.0 - far), beside(b, n, 0.0 - far), l.fill, k)
+}
+
 pub fn stage<Msg>(p: Paper, mut v: ui.View<Msg>, scale: f64) {
     let z = p.zoom
     let size = ui.Box { w: .Fixed { pt: (p.w * z / scale).to_f32() }, h: .Fixed { pt: (p.h * z / scale).to_f32() }, snap: true }
@@ -37,23 +107,19 @@ priv fn draw_layer<Msg>(p: Paper, mut v: ui.View<Msg>, i: u64, size: ui.Box, sca
             let x1 = m.at.right() * z
             let y1 = m.at.bottom() * z
             if m.radius == 0.0 {
-                let w = x1 - x0
-                let h = y1 - y0
-                x0 = snap(x0); y0 = snap(y0)
-                x1 = std.num.max(snap(x1), x0 + std.num.min(1.0, w + 0.5)); y1 = std.num.max(snap(y1), y0 + std.num.min(1.0, h + 0.5))
+                let (left, right) = whole(x0, x1)
+                let (high, low) = whole(y0, y1)
+                x0 = left; x1 = right; y0 = high; y1 = low
             }
             let _ = v.paint_rect(ui.PaintRect {
                 at: ui.Rect { x: (x0 / scale).to_f32(), y: (y0 / scale).to_f32(), w: ((x1 - x0) / scale).to_f32(), h: ((y1 - y0) / scale).to_f32() }
                 fill: ui.Color.from_rgb(m.fill, m.alpha.to_f32()), radius: (m.radius * z / scale).to_f32()
-                border_w: (m.edge * z / scale).to_f32(), border_color: ui.Color.from_rgb(m.edge_color, 1.0)
+                border_w: (if m.edge > 0.0 { std.num.max(snap(m.edge * z), 1.0) } else { 0.0 } / scale).to_f32(), border_color: ui.Color.from_rgb(m.edge_color, 1.0)
             })
         }
-        let k = z / scale
-        for t in p.sheets[i].tris {
-            // Edges two triangles share must not be softened, or a seam shows.
-            let sharp = match t.shared { 3 => 32u32, 1 => 8u32, _ => 0u32 }
-            v.tri(ui.engine.tri_solid((t.ax * k).to_f32(), (t.ay * k).to_f32(), (t.bx * k).to_f32(), (t.by * k).to_f32(), (t.cx * k).to_f32(), (t.cy * k).to_f32(), ui.Color.from_rgb(t.fill, 1.0), 1.0, ui.engine.NO_CLIP, sharp))
-        }
+        let k = 1.0 / scale
+        for t in p.sheets[i].tris { soft_tri(mut v, [(t.ax * z, t.ay * z), (t.bx * z, t.by * z), (t.cx * z, t.cy * z)], t.fill, k) }
+        for l in p.sheets[i].slants { soft_line(mut v, l, z, k) }
         for w in p.sheets[i].words {
             let size_px = w.size * z
             let high = snap(size_px * 1.15)

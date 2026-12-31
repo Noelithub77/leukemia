@@ -32,6 +32,8 @@ Run `blood pkg lock` after changing a `package.blood`.
 - **Captures must repeat exactly.** Nothing drawn may depend on wall-clock time. Only `window.blood` reads the real clock.
 - **Redraws:** a scene keeps its old frame until `scene.invalidate()`. Call it when app data changes.
 - **Drawing order** inside one node is boxes, triangles, then text. Something that must cover text needs its own sheet.
+- **Whole pixels:** the window paints at the screen's own scale, such as 125%. `Paper.zoom` is pixels per point, and `stage.blood` puts edges on whole pixels. Never pass a fixed `1.0` for a live window.
+- **Blood draws triangles with hard edges.** Use `p.line` and `p.tri`, which add a soft rim.
 - **Pointer targets** are recorded while painting (`p.hit`), so what is drawn and what is clickable cannot drift apart.
 - **`Desk` is linear.** Close it on every path; in tests, send keys and clicks instead of calling fallible commands.
 - **Builds** run in a private temporary folder and only the `.hex` lands in the lab's `out/`, so parallel runs are safe.

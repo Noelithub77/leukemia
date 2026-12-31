@@ -257,7 +257,7 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
                 'n' => .Some(.New), 'o' => .Some(.Open), 's' => .Some(.Save), 'b' => .Some(.Build)
                 'z' => if shift { .Some(.Redo) } else { .Some(.Undo) }
                 'y' => .Some(.Redo), 'x' => .Some(.Cut), 'c' => .Some(.Copy), 'v' => .Some(.Paste), 'a' => .Some(.SelectAll)
-                'p' => .Some(.Picture), 'r' => .Some(.Film), 'm' => .Some(.Modern), 'l' => .Some(.Legacy)
+                'p' => .Some(.Picture), 'r' => .Some(.Film), 'm' => .Some(.SwapLook)
                 _ => .None
             }
         }
