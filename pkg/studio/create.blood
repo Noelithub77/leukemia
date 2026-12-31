@@ -62,12 +62,30 @@ priv fn labs_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
-/// Numbered labs first, then the other samples.
-priv fn templates() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
-    let all = labs_in(templates_home())
-    let out = [n.clone() for n in all if n.starts_with("lab")]
-    for n in all { if !n.starts_with("lab") { out.push(n.clone()) } }
+priv fn templates() -> Vec<str> needs { std.sys.Env, std.sys.Fs } { numbered_first(labs_in(templates_home())) }
+
+/// Folders such as `lab1-led-blink` first, then the others.
+priv fn numbered_first(all: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for first in [true, false] { for n in all { if (std.path.file_name(n) ?? n).starts_with("lab") == first { out.push(n.clone()) } } }
     out
+}
+
+/// Draws every board in `found` once, for the start screen in the colours in use.
+pub fn Desk.draw_covers(mut d: Desk) needs { std.sys.Fs, std.sys.Process } {
+    if !(d.dialog is .Start) { return }
+    let ink = if d.look is .Modern { board_colours(d) } else { CLASSIC }
+    let covers: Vec<Paper> = []
+    for n in d.found {
+        let c = Paper.new(COVER_W, COVER_H, 1.0)
+        try {
+            let one = Desk.open(lab_path(n), .Schematic)?
+            draw_sheet(one, mut c, c.visible(), ink)
+            one.close()
+        } catch { lab.Trouble { .. } => {} }
+        covers.push(move c)
+    }
+    d.covers = move covers
 }
 
 priv fn lab_title(folder: str) -> str needs { std.sys.Fs } {

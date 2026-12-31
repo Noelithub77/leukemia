@@ -43,6 +43,9 @@ Run `blood pkg lock` after changing a `package.blood`.
 - **Pointer targets** are recorded while painting (`p.hit`), so what is drawn and what is clickable cannot drift apart.
 - **`Desk` is linear.** Close it on every path; in tests, send keys and clicks instead of calling fallible commands.
 - **Builds** run in a private temporary folder and only the `.hex` lands in the lab's `out/`, so parallel runs are safe.
+- **Buttons with words** in the modern look come from `word_button`, tooltips from `draw_tip`. Do not draw your own.
+- **Small pictures of the interface** are real frames: paint a `Paper`, then `p.miniature` it. Never ship a screenshot inside the program.
+- **Alt with a letter** arrives as a key on Windows but as text on Linux and Mac; see `from_input`.
 - **`icons_modern.blood` is generated** by `scripts/icons.py`. Do not edit it.
 - Never add vendor artwork, icons or code. Never name real students in labs.
 

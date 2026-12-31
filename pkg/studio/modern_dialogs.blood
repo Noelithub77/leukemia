@@ -14,27 +14,122 @@ pub fn float_card(mut p: Paper, room: Area, w: f64, high: f64, h: Hue, away: Act
     a
 }
 
-/// Shown once, the first time either program opens.
-pub fn draw_hello(d: Desk, mut p: Paper, room: Area) {
-    if !d.hello { return }
+/// Every button of the modern look with words on it. It ends at `right` and returns where it starts.
+/// The main one of a card shows the Enter key that also presses it.
+pub fn word_button(d: Desk, mut p: Paper, right: f64, mid: f64, words: str, act: Act, main: bool = true) -> f64 {
     let h = d.hue()
-    let a = float_card(mut p, room, 440.0, 250.0, h, .Nothing)
-    p.text(a.x + 30.0, a.y + 42.0, "Two keys to know", h.ink, .Bold, 21.0)
-    let rows: [(str, str); 2] = [("Find anything", "Ctrl K"), ("Modern or classic look", "Ctrl M")]
-    for i in 0..2u64 {
-        let y = a.y + 96.0 + i.to_f64() * 46.0
-        if i > 0 { p.box(area(a.x + 30.0, y - 23.0, a.w - 60.0, 1.0), h.rule) }
-        p.text(a.x + 30.0, y, rows[i].0, h.ink, .Sans, 15.0)
-        let _ = key_caps(mut p, a.right() - 30.0, y, rows[i].1, h)
+    let w = std.f64.ceil(width(words, .Bold, 13.0) + (if main { 54.0 } else { 30.0 }))
+    let a = area(std.f64.floor(right - w), std.f64.floor(mid - 17.0), w, 34.0)
+    let near = a.holds(d.pointer_x, d.pointer_y)
+    p.hit(a, act)
+    if !main {
+        p.box(a, if near { h.wash } else { h.card }, 9.0, 1.0, h.cap_edge)
+        p.text_mid(a.x + w / 2.0, mid, words, h.ink, .Bold, 13.0)
+        return a.x
     }
-    let ok = area(a.right() - 30.0 - 88.0, a.bottom() - 64.0, 88.0, 38.0)
-    p.box(ok, h.red, 11.0)
-    p.text_mid(ok.x + 44.0, ok.y + 19.0, "Start", 0xFFFFFF, .Bold, 14.0)
-    p.hit(ok, .Do(.GotIt))
-    let old = area(a.x + 18.0, ok.y, 144.0, 38.0)
-    if old.holds(d.pointer_x, d.pointer_y) { p.box(old, h.wash, 11.0) }
-    p.text_mid(old.x + 72.0, old.y + 19.0, "Use classic look", h.soft, .Sans, 14.0)
-    p.hit(old, .Do(.Legacy))
+    // A darker lower lip and a lighter rim give it some depth without a glow.
+    p.box(area(a.x, a.y + 1.5, a.w, a.h), mix(h.red, 0x000000, 0.45), 9.0)
+    let face = if near { mix(h.red, 0xFFFFFF, 0.08) } else { mix(h.red, 0x000000, 0.08) }
+    p.over()
+    p.box(a, face, 9.0, 1.0, mix(face, 0xFFFFFF, 0.2))
+    p.text(a.x + 16.0, mid, words, 0xFFFFFF, .Bold, 13.0)
+    let soft = mix(face, 0xFFFFFF, 0.62)
+    let x = a.right() - 15.0
+    p.path([(x, mid - 4.0), (x, mid + 1.5), (x - 10.0, mid + 1.5)], soft, 1.4)
+    p.path([(x - 7.0, mid - 1.5), (x - 10.0, mid + 1.5), (x - 7.0, mid + 4.5)], soft, 1.4)
+    a.x
+}
+
+/// Light and dark side by side, ending at `right`.
+priv fn tone_switch(d: Desk, mut p: Paper, right: f64, mid: f64, h: Hue) {
+    let a = area(right - 74.0, mid - 16.0, 74.0, 32.0)
+    p.box(a, h.page, 10.0, 1.0, h.rule)
+    for i in 0..2u64 {
+        let c = area(a.x + 3.0 + i.to_f64() * 34.0, a.y + 3.0, 34.0, 26.0)
+        let on = d.dark() == (i == 1)
+        if on { p.box(c, h.wash, 7.0, 1.0, h.cap_edge) }
+        p.icon(if i == 0 { "light" } else { "dark" }, c.x + 9.0, c.y + 5.0, 16.0, if on || c.holds(d.pointer_x, d.pointer_y) { h.ink } else { h.faint }, 1.7)
+        p.hit(c, if on { .Nothing } else { .Do(.Dark) }, if i == 0 { "Light" } else { "Dark" })
+    }
+}
+
+/// Rounds a picture's corners with the card's colour, then rings it.
+priv fn ring(mut p: Paper, at: Area, on: bool, near: bool, h: Hue) {
+    p.over()
+    p.box(at.inset(-5.0), 0, 15.0, 5.0, h.card, 0.0)
+    p.box(at.inset(-5.0), 0, 15.0, if on { 2.0 } else { 1.0 }, if on { h.red } else if near { h.off } else { h.rule }, 0.0)
+}
+
+pub const COVER_W: f64 = 480.0
+pub const COVER_H: f64 = 300.0
+const TILE: f64 = 216.0
+
+/// How many tiles of the start screen sit side by side.
+pub fn shelf_columns(d: Desk) -> u64 { std.num.min(d.found.len() + 1, 4) }
+
+/// What to open: a new lab, or one that is there. Shown when a program starts without a lab.
+pub fn draw_start(d: Desk, mut p: Paper, room: Area) {
+    if d.hello { return }
+    let h = d.hue()
+    let across = shelf_columns(d)
+    let rows = (d.found.len() + across) / across
+    let k = std.num.min(1.0, (room.w - 48.0) / (across.to_f64() * (TILE + 20.0) + 40.0))
+    let wide = std.f64.floor(TILE * k)
+    let high = std.f64.floor(wide * COVER_H / COVER_W)
+    let step = high + 56.0
+    let fits = std.num.max(1, std.num.min(rows, std.num.min(3, ((room.h - 130.0) / step).to_u64())))
+    let a = float_card(mut p, room, across.to_f64() * (wide + 20.0) + 40.0, 84.0 + fits.to_f64() * step, h, .Do(.Close))
+    p.text(a.x + 25.0, a.y + 38.0, "Open a lab", h.ink, .Bold, 20.0)
+    if !d.note.is_empty() { p.text_end(a.right() - 25.0, a.y + 38.0, fit(d.note, .Sans, 13.0, a.w - 180.0), h.rose_ink, .Sans, 13.0) }
+    let row = d.start / across
+    let top = if row >= fits { row + 1 - fits } else { 0 }
+    for i in top * across..std.num.min((top + fits) * across, d.found.len() + 1) {
+        let at = area(a.x + 30.0 + (i % across).to_f64() * (wide + 20.0), a.y + 78.0 + (i / across - top).to_f64() * step, wide, high)
+        let whole = area(at.x - 6.0, at.y - 6.0, wide + 12.0, high + 46.0)
+        let near = whole.holds(d.pointer_x, d.pointer_y)
+        let on = d.start == i
+        if i == 0 {
+            p.box(at, h.page)
+            let (x, y) = (at.x + wide / 2.0, at.y + high / 2.0)
+            p.icon("add", x - 15.0, y - 15.0, 30.0, if on || near { h.ink } else { h.soft }, 1.6)
+        } else if i <= d.covers.len() { p.miniature(d.covers[i - 1], at) }
+        ring(mut p, at, on, near, h)
+        let y = at.bottom() + 24.0
+        let cap = if on { caps_width("Enter") + 8.0 } else { 0.0 }
+        p.text(at.x - 2.0, y, fit(if i == 0 { "New lab" } else { d.titles[i - 1].clone() }, if on { .Bold } else { .Sans }, 13.5, wide - cap), if on || near { h.ink } else { h.soft }, if on { .Bold } else { .Sans }, 13.5)
+        if on { let _ = key_caps(mut p, at.right() + 4.0, y, "Enter", h) }
+        p.hit(whole, .Start { at: i })
+    }
+}
+
+/// The window size the first-run pictures are drawn at before they shrink.
+pub const SMALL_W: f64 = 1080.0
+pub const SMALL_H: f64 = 675.0
+
+/// Shown once, the first time either program opens. Choosing a picture changes the window behind it.
+pub fn draw_hello(d: Desk, mut p: Paper, modern_look: Paper, classic: Paper) {
+    let h = d.hue()
+    let room = p.visible()
+    let wide = std.f64.floor(std.num.max(std.num.min(std.num.min(336.0, (room.w - 132.0) / 2.0), (room.h - 236.0) * SMALL_W / SMALL_H), 120.0))
+    let high = std.f64.floor(wide * SMALL_H / SMALL_W)
+    let a = float_card(mut p, room, wide * 2.0 + 84.0, high + 204.0, h, .Nothing)
+    p.text(a.x + 25.0, a.y + 40.0, "Pick your look", h.ink, .Bold, 20.0)
+    tone_switch(d, mut p, a.right() - 25.0, a.y + 40.0, h)
+    let choices: [(str, Look, Cmd); 2] = [("Modern", .Modern, .Modern), ("Classic", .Legacy, .Legacy)]
+    for i in 0..2u64 {
+        let on = d.look == choices[i].1
+        let at = area(a.x + 30.0 + i.to_f64() * (wide + 24.0), a.y + 80.0, wide, high)
+        p.miniature(if i == 0 { modern_look } else { classic }, at)
+        let whole = area(at.x - 6.0, at.y - 6.0, wide + 12.0, high + 50.0)
+        let near = whole.holds(d.pointer_x, d.pointer_y)
+        ring(mut p, at, on, near, h)
+        p.text_mid(at.x + wide / 2.0, at.bottom() + 26.0, choices[i].0, if on || near { h.ink } else { h.soft }, if on { .Bold } else { .Sans }, 14.5)
+        p.hit(whole, .Do(choices[i].2))
+    }
+    let y = a.bottom() - 42.0
+    p.text(a.x + 26.0, y, "Switch any time", h.soft, .Sans, 13.0)
+    let _ = key_caps(mut p, a.x + 26.0 + width("Switch any time", .Sans, 13.0) + 12.0 + caps_width("Ctrl M"), y, "Ctrl M", h)
+    let _ = word_button(d, mut p, a.right() - 25.0, y, "Start", .Do(.GotIt))
 }
 
 priv fn modern_field(mut p: Paper, f: Area, text: str, on: bool, focus: Focus, h: Hue) {
@@ -48,6 +143,7 @@ priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
     let h = d.hue()
     match d.dialog {
         .None => {}
+        .Start => draw_start(d, mut p, room)
         .About => {
             let a = float_card(mut p, room, 440.0, 188.0, h, .Do(.Close))
             p.text(a.x + 30.0, a.y + 42.0, "beil and broteus $VERSION", h.ink, .Bold, 19.0)
@@ -65,10 +161,6 @@ priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
             if swap {
                 p.text(a.x + 30.0, a.y + 152.0, "Replace with", h.soft, .Sans, 13.0)
                 modern_field(mut p, area(a.x + 30.0, a.y + 166.0, a.w - 60.0, 38.0), d.second, d.focus is .Second, .Second, h)
-                let every = area(a.right() - 240.0, a.bottom() - 58.0, 112.0, 38.0)
-                p.box(every, h.wash, 11.0)
-                p.text_mid(every.x + 56.0, every.y + 19.0, "Replace all", h.ink, .Sans, 14.0)
-                p.hit(every, .Do(.SwapAll))
             }
             if new {
                 p.text(a.x + 30.0, a.y + 154.0, "Start with", h.soft, .Sans, 13.0)
@@ -82,10 +174,8 @@ priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
                 }
             }
             if !d.note.is_empty() { p.text(a.x + 30.0, a.bottom() - 38.0, fit(d.note, .Sans, 13.0, a.w - (if swap { 280.0 } else { 160.0 })), h.rose_ink, .Sans, 13.0) }
-            let ok = area(a.right() - 30.0 - 88.0, a.bottom() - 58.0, 88.0, 38.0)
-            p.box(ok, h.red, 11.0)
-            p.text_mid(ok.x + 44.0, ok.y + 19.0, if new { "Create" } else if d.dialog is .Seek { .. } { "Find" } else { "Done" }, 0xFFFFFF, .Bold, 14.0)
-            p.hit(ok, .Accept)
+            let left = word_button(d, mut p, a.right() - 30.0, a.bottom() - 39.0, if new { "Create" } else if d.dialog is .Seek { .. } { "Find" } else { "Done" }, .Accept)
+            if swap { let _ = word_button(d, mut p, left - 10.0, a.bottom() - 39.0, "Replace all", .Do(.SwapAll), false) }
         }
     }
 }

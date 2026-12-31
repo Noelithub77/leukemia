@@ -95,7 +95,19 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             d.perform(.Close)?
             d.hello = true
             shoot(mut d, mut cam, "$tone-hello")?
+            d.look = .Legacy
+            shoot(mut d, mut cam, "$tone-hello-classic")?
+            d.look = .Modern
             d.hello = false
+            d.perform(.Welcome)?
+            shoot(mut d, mut cam, "$tone-start")?
+            d.perform(.Close)?
+            d.shell.info = true
+            let p = d.picture(1440.0, 900.0, 1.5)
+            for x in p.hits { if x.act is .Do(.InfoSide) { d.handle(.Move { x: x.at.x + 16.0, y: x.at.y + 16.0 }, p); break } }
+            shoot(mut d, mut cam, "$tone-tip")?
+            d.tip = ""
+            d.shell.info = false
         }
         d.shell.info = true
         d.shell.tab = 0

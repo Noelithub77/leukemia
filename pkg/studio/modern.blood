@@ -44,21 +44,29 @@ pub fn key_caps(mut p: Paper, right: f64, mid: f64, keys: str, h: Hue, bright: b
     x
 }
 
+/// The room `key_caps` takes for these keys.
+pub fn caps_width(keys: str) -> f64 {
+    let sum = -4.0
+    for w in key_names(keys).split(" ") { if !w.is_empty() { sum += std.num.max(width(w, .Bold, 11.0) + 12.0, 20.0) + 4.0 } }
+    sum
+}
+
 priv fn top_bar(d: Desk, mut p: Paper, a: Area, h: Hue) {
     let m = a.y + a.h / 2.0
     let left = a.x + 8.0 + d.corner
     key_button(d, mut p, area(left, m - 16.0, 32.0, 32.0), "code-side", .CodeSide, if d.shell.code { "Hide code (Ctrl+B)" } else { "Show code (Ctrl+B)" }, h)
     key_button(d, mut p, area(a.right() - 40.0, m - 16.0, 32.0, 32.0), "info-side", .InfoSide, if d.shell.info { "Hide inspector (Ctrl+I)" } else { "Show inspector (Ctrl+I)" }, h)
+    key_button(d, mut p, area(a.right() - 74.0, m - 16.0, 32.0, 32.0), if d.dark() { "light" } else { "dark" }, .Dark, if d.dark() { "Light colours (Ctrl+Shift+D)" } else { "Dark colours (Ctrl+Shift+D)" }, h)
     let name = fit(d.session.board.plan.name, .Bold, 14.0, a.w * 0.3)
     p.text(left + 42.0, m, name, h.ink, .Bold, 14.0)
     let end = left + 42.0 + width(name, .Bold, 14.0)
     p.hit(area(left + 38.0, a.y + 6.0, end - left - 34.0, 32.0), .Do(.FindLab), "Open another lab (Ctrl+O)")
     if d.ide.editor.dirty || d.session.unsaved { p.disc(end + 13.0, m, 3.5, h.red); p.hit(area(end + 4.0, a.y, 20.0, a.h), .Do(.Save), "Unsaved changes. Click to save (Ctrl+S)") }
-    let x = key_caps(mut p, a.right() - 52.0, m, "Ctrl K", h)
+    let x = key_caps(mut p, a.right() - 86.0, m, "Ctrl K", h)
     let words = "Search or run"
     let from = x - 6.0 - width(words, .Sans, 12.5)
     p.text(from, m, words, h.soft, .Sans, 12.5)
-    p.hit(area(from - 6.0, a.y + 6.0, a.right() - 50.0 - from, 32.0), .Do(.Find))
+    p.hit(area(from - 6.0, a.y + 6.0, a.right() - 82.0 - from, 32.0), .Do(.Find))
     // The latest result or mistake.
     if !d.note.is_empty() {
         let room = from - end - 80.0
@@ -317,11 +325,35 @@ priv fn registers_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
 /// What the control under the pointer does.
 pub fn draw_tip(d: Desk, mut p: Paper) {
     if d.tip.is_empty() || d.shell.finding || !(d.menu is .None) || !(d.drag is .None) { return }
-    let tip = if d.look is .Modern { key_names(d.tip) } else { d.tip.clone() }
-    let w = width(tip, .Sans, 11.5) + 16.0
     p.over()
+    if d.look is .Modern { modern_tip(d, mut p); return }
+    let w = width(d.tip, .Sans, 11.5) + 16.0
     let y = if d.pointer_y + 46.0 > p.h { d.pointer_y - 30.0 } else { d.pointer_y + 20.0 }
     let a = area(std.num.min(d.pointer_x, p.w - w - 4.0), y, w, 22.0)
-    if d.look is .Modern { let h = d.hue(); p.box(a, h.ink, 6.0); p.text(a.x + 8.0, a.y + 11.0, tip, h.page, .Sans, 11.5) }
-    else { p.box(a, 0xFFFFE1); p.frame(a, 0x606060); p.text(a.x + 8.0, a.y + 11.0, tip, INK, .Sans, 11.5) }
+    p.box(a, 0xFFFFE1)
+    p.frame(a, 0x606060)
+    p.text(a.x + 8.0, a.y + 11.0, d.tip, INK, .Sans, 11.5)
+}
+
+/// A small card centred under its control, with the keys as caps.
+priv fn modern_tip(d: Desk, mut p: Paper) {
+    let h = d.hue()
+    let words = d.tip.clone()
+    let keys = ""
+    if d.tip.ends_with(")") {
+        let parts = [x.clone() for x in d.tip.split(" (")]
+        if parts.len() == 2 { words = parts[0].clone(); keys = parts[1][0..parts[1].len() - 1].clone().replace("+", " ") }
+    }
+    let caps = if keys.is_empty() { 0.0 } else { caps_width(keys) + 10.0 }
+    let w = std.f64.ceil(width(words, .Sans, 12.5) + 24.0 + caps - (if keys.is_empty() { 0.0 } else { 5.0 }))
+    // Beside the pointer where the control is too large to point at as a whole.
+    let c = if d.tip_at.h > 60.0 { area(d.pointer_x, d.pointer_y, 0.0, 14.0) } else { d.tip_at }
+    let below = c.bottom() + 8.0
+    let y = if below + 40.0 > p.h { c.y - 40.0 } else { below }
+    let a = area(std.f64.floor(std.num.max(8.0, std.num.min(c.x + (c.w - w) / 2.0, p.w - w - 8.0))), std.f64.floor(y), w, 32.0)
+    p.box(area(a.x, a.y + 5.0, a.w, a.h), 0x000000, 10.0, 0.0, 0, if d.dark() { 0.4 } else { 0.1 })
+    p.over()
+    p.box(a, h.card, 10.0, 1.0, h.cap_edge)
+    p.text(a.x + 12.0, a.y + 16.0, words, h.ink, .Sans, 12.5)
+    if !keys.is_empty() { let _ = key_caps(mut p, a.right() - 7.0, a.y + 16.0, keys, h) }
 }

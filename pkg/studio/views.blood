@@ -122,5 +122,4 @@ pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
         draw_context(d, mut p, all)
     } else { modern_dialog(d, mut p, all) }
     if look is .Modern && !framed { draw_finder(d, mut p, all) }
-    if !framed { draw_hello(d, mut p, all) }
 }

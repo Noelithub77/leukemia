@@ -47,6 +47,8 @@ pub struct Desk {
     pub path: str = ""
     pub found: Vec<str>
     pub titles: Vec<str>
+    /// Small drawings of the boards in `found`, for the start screen.
+    pub covers: Vec<Paper>
     /// What a new lab starts from: 0 is blank, then the templates in `found`.
     pub start: u64 = 0
     /// The one-time note about the two looks.
@@ -76,20 +78,22 @@ pub struct Desk {
     pub past: Vec<board.Schematic>
     pub future: Vec<board.Schematic>
     pub tip: str = ""
+    /// The control it belongs to.
+    pub tip_at: Area = Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
 }
 
 pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab.Trouble } {
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], past: [], future: [] }
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], past: [], future: [] }
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

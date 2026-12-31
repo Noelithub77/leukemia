@@ -109,7 +109,7 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
         .Lab { at: k } => { d.path = d.found[k].clone(); d.accept()? }
         .Accept => d.accept()?
         .Found { at: k } => { d.shell.pick = k; d.choose()? }
-        .Start { at: k } => { d.start = k }
+        .Start { at: k } => { d.start = k; if d.dialog is .Start { d.accept()? } }
         .Pin { part, pin } => d.click_pin(board.PinRef { part, pin })?
         .Part { at: k } => {
             if d.bench.placing is .Some(_) { d.place(p, x, y)?; return }
@@ -247,6 +247,7 @@ priv fn Desk.moved(mut d: Desk, p: Paper, x: f64, y: f64) {
     d.tip = ""
     if p.find(x, y) is .Some(i) {
         d.tip = p.hits[i].tip.clone()
+        d.tip_at = p.hits[i].at
         // With a menu open, the pointer alone moves to its neighbours and opens the ones beside it.
         if d.menu is .Some(now) {
             match p.hits[i].act {
@@ -411,7 +412,7 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
 priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     let chosen = if d.look is .Modern { modern_shortcut(key, shift, ctrl, !(d.focus is .Editor)) } else { shortcut(d.home, key, shift, ctrl) }
     if d.hello {
-        if key is .Enter | .Escape { d.perform(.GotIt)? } else if chosen is .Some(.SwapLook) { d.perform(.SwapLook)? }
+        if key is .Enter | .Escape { d.perform(.GotIt)? } else if key is .Left { d.perform(.Modern)? } else if key is .Right { d.perform(.Legacy)? } else if chosen is .Some(.SwapLook) { d.perform(.SwapLook)? }
         return
     }
     if chosen is .Some(c) {
@@ -476,6 +477,17 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
                 let n = d.matches().len()
                 if key is .Down && d.bench.result + 1 < n { d.bench.result += 1 }
                 if key is .Up && d.bench.result > 0 { d.bench.result -= 1 }
+            }
+            if d.dialog is .Start {
+                let last = d.found.len()
+                let row = shelf_columns(d)
+                match key {
+                    .Left => { if d.start > 0 { d.start -= 1 } }
+                    .Right | .Tab => { d.start = std.num.min(d.start + 1, last) }
+                    .Up => { if d.start >= row { d.start -= row } }
+                    .Down => { d.start = std.num.min(d.start + row, last) }
+                    _ => {}
+                }
             }
             if d.dialog is .New {
                 if key is .Down { d.start = std.num.min(d.start + 1, d.found.len()) }

@@ -17,12 +17,27 @@ priv fn from_input(e: ui.InputEvent) -> Option<Event> {
         .Move => .Some(.Move { x, y })
         .Up { .. } => .Some(.Up { x, y })
         .Wheel { dy, .. } => .Some(.Wheel { x, y, by: dy.to_f64() })
-        // Alt+F7, the one key here that needs Alt.
+        // Alt+F7 is the one legacy key that needs Alt.
         .Key { key: .F { n: 7 }, .. } if e.mods.opt => .Some(.Key { key: .F { n: 107 }, shift: false, ctrl: false })
+        .Key { key: .Char { ch }, .. } if e.mods.opt && !ctrl => with_alt(ch)
+        .Text { text } if e.mods.opt && !ctrl => if with_alt_text(text) is .Some(x) { .Some(x) } else { .Some(.Text { text: text.clone() }) }
         .Key { key, .. } => .Some(.Key { key, shift: e.mods.shift, ctrl })
         .Text { text } => .Some(.Text { text: text.clone() })
         _ => .None
     }
+}
+
+/// Alt+S and Alt+D, the sidebars. Windows sends the letter as a key.
+priv fn with_alt(ch: u32) -> Option<Event> {
+    let n: u8 = if ch | 32 == 's' { 108 } else if ch | 32 == 'd' { 109 } else { 0 }
+    if n == 0 { .None } else { .Some(.Key { key: .F { n }, shift: false, ctrl: false }) }
+}
+
+/// Linux sends it as text, and a Mac as the sign it types with Option.
+priv fn with_alt_text(text: str) -> Option<Event> {
+    if text == "s" || text == "S" || text == "ß" { return with_alt('s') }
+    if text == "d" || text == "D" || text == "∂" { return with_alt('d') }
+    .None
 }
 
 pub fn draw_live(l: Live, mut v: ui.View<Event>) {
@@ -32,15 +47,41 @@ pub fn draw_live(l: Live, mut v: ui.View<Event>) {
 
 pub fn on_live(mut l: Live, move e: Event, move cmds: ui.Cmds<Event>) -> ui.Cmds<Event> { l.inbox.push(e); cmds }
 
+/// Sets the measures that differ between the looks.
+priv fn Desk.measure(mut d: Desk, look: Look) {
+    d.ide.row_high = if look is .Modern { 21.0 } else { 16.0 }
+    d.bench.foot = if look is .Modern { 60.0 } else { 0.0 }
+}
+
+/// The first-run card, with this lab drawn small in both looks.
+priv fn Desk.hello_card(mut d: Desk, mut p: Paper) {
+    let (x, y, corner) = (d.pointer_x, d.pointer_y, d.corner)
+    // The pointer is on the card, not in its pictures.
+    d.pointer_x = -1.0
+    d.pointer_y = -1.0
+    d.corner = 0.0
+    let modern_look = Paper.new(SMALL_W, SMALL_H, p.zoom)
+    d.measure(.Modern)
+    modern(d, mut modern_look, modern_look.visible())
+    let classic = Paper.new(SMALL_W, SMALL_H, p.zoom)
+    d.measure(.Legacy)
+    if d.home is .Schematic { legacy_bench(d, mut classic, classic.visible(), true) } else { legacy_ide(d, mut classic, classic.visible(), true) }
+    d.measure(d.look)
+    d.pointer_x = x
+    d.pointer_y = y
+    d.corner = corner
+    draw_hello(d, mut p, modern_look, classic)
+}
+
 /// Paints what the window shows now, and learns how many rows the editor has. `scale` is the
 /// screen's pixels per point, so edges and text land on whole pixels at 125% as well.
 pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
-    d.ide.row_high = if d.look is .Modern { 21.0 } else { 16.0 }
-    d.bench.foot = if d.look is .Modern { 60.0 } else { 0.0 }
+    d.measure(d.look)
     let size = d.shown_size(w)
     d.corner = if mac() { 74.0 / size } else { 0.0 }
     let p = Paper.new(w / size, h / size, scale * size)
     paint(d, mut p, d.home, d.look, false)
+    if d.hello { d.hello_card(mut p) }
     draw_tip(d, mut p)
     for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high }; if x.act is .Sheet { d.bench.room = x.at } }
     p
@@ -65,13 +106,20 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     d.hello = kept.is_empty()
     d.recall(kept)
     d.focus = if d.look is .Modern && !d.shell.code || d.look is .Legacy && home is .Schematic { .None } else { .Editor }
-    if path.is_empty() { d.perform(.Open) catch { lab.Trouble { message } => { d.note = message } } }
+    if path.is_empty() {
+        try {
+            d.perform(.Welcome)?
+            // The first lab waits behind the question, so the window is never empty.
+            if d.found.len() > 0 { d.reopen(lab_path(d.found[0]))? }
+        } catch { lab.Trouble { message } => { d.note = message } }
+    }
     let scene = ui.Scene.open<Event>(64, 1280.0, 800.0)
     let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     let text = ui.OutlineText { advance: 8.5 }
     let live = Live { paper: d.picture(1280.0, 800.0), inbox: [] }
     let w = 1280.0
     let h = 800.0
+    let going = false
     let then = std.perf.now_ns()
     let scale = 1.0
     let open = true
@@ -94,7 +142,10 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         // Real time, but never more than a tenth of a second at once, so a stall cannot snowball.
         let passed = std.num.min(now - then, 100000000)
         then = now
-        if d.running { d.run_live(passed); changed = true }
+        // Building comes first and takes a while; the program's own time starts after it.
+        if d.running && !going { passed = 0 }
+        going = d.running
+        if passed > 0 && d.running { d.run_live(passed); changed = true }
         // A message floats over the modern look for four seconds; the legacy status bar keeps it.
         if d.note != said { said = d.note.clone(); said_at = now; changed = true }
         if d.look is .Modern && !d.note.is_empty() && now - said_at > 4000000000 { d.note = ""; said = ""; changed = true }

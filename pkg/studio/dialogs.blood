@@ -2,7 +2,7 @@
 namespace studio
 
 @derive(Copy, Eq, Show)
-pub enum Dialog { None, Open, New, About, Value { part: u64 }, Seek { swap: bool }, GoLine, Breaks, Options, Net { at: u64 }, Register { at: u64 }, Watch { at: u64 } }
+pub enum Dialog { None, Start, Open, New, About, Value { part: u64 }, Seek { swap: bool }, GoLine, Breaks, Options, Net { at: u64 }, Register { at: u64 }, Watch { at: u64 } }
 
 @derive(Copy)
 pub struct Tone {
@@ -54,6 +54,7 @@ pub fn legacy_dialog(d: Desk, mut p: Paper, room: Area) {
     let t = CLASSIC_TONE
     match d.dialog {
         .None => {}
+        .Start => draw_start(d, mut p, room)
         .Seek { swap } => draw_seek(d, mut p, room, swap)
         .Breaks => draw_breaks(d, mut p, room)
         .Options => draw_options(d, mut p, room)

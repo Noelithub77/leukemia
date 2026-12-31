@@ -17,7 +17,7 @@ In this order. Settled choices are marked **[chosen]**.
 | Ctrl+K | Find a command, lab or part |
 | Ctrl+Enter, Space on the board | Run or pause |
 | F10, F11, Shift+F11 | Step over, into, out |
-| Ctrl+B, Ctrl+I | Code, inspector |
+| Ctrl+B or Alt+S, Ctrl+I or Alt+D | Code, inspector |
 | Ctrl+1, 2, 3, 4 | Registers, memory, serial, disassembly |
 | A, W, R, Del on the board | Add, wire, rotate, delete |
 | Ctrl+Shift+D | Dark or light |

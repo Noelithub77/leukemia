@@ -107,6 +107,8 @@ pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool, board: bool) -> O
     match key {
         .F { n } => match n {
             2 | 3 | 4 => shortcut(.Ide, key, shift, ctrl)
+            // Alt+S and Alt+D.
+            108 => .Some(.CodeSide), 109 => .Some(.InfoSide)
             5 => .Some(.RunOrPause), 7 => .Some(.Build), 9 => .Some(.Break)
             10 => if ctrl { .Some(.ToCursor) } else { .Some(.Over) }
             11 => if shift || ctrl { .Some(.Out) } else { .Some(.Into) }

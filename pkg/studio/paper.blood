@@ -197,5 +197,22 @@ pub fn Paper.find(p: Paper, x: f64, y: f64) -> Option<u64> {
     found
 }
 
+/// Draws the whole of `small` inside `at`, above everything so far. Clicks stay out of it.
+pub fn Paper.miniature(mut p: Paper, small: Paper, at: Area) {
+    let k = at.w / small.w
+    // A line thinner than a pixel would be drawn as a whole one, so it fades instead.
+    let thin = 1.0 / p.zoom
+    for s in small.sheets {
+        p.over()
+        for m in s.marks {
+            let a = area(at.x + m.at.x * k, at.y + m.at.y * k, m.at.w * k, m.at.h * k)
+            p.box(a, m.fill, m.radius * k, m.edge * k, m.edge_color, m.alpha * std.num.min(std.num.min(a.w, a.h) / thin, 1.0))
+        }
+        for t in s.tris { p.tri(at.x + t.ax * k, at.y + t.ay * k, at.x + t.bx * k, at.y + t.by * k, at.x + t.cx * k, at.y + t.cy * k, t.fill) }
+        for l in s.slants { p.line(at.x + l.ax * k, at.y + l.ay * k, at.x + l.bx * k, at.y + l.by * k, l.fill, l.thick * k) }
+        for w in s.words { p.text(at.x + w.x * k, at.y + w.y * k, w.text, w.color, w.face, w.size * k) }
+    }
+}
+
 /// Whether two frames look the same.
 pub fn Paper.same(a: Paper, b: Paper) -> bool { a.w == b.w && a.h == b.h && a.zoom == b.zoom && a.sheets == b.sheets }

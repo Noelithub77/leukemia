@@ -41,7 +41,7 @@ The programs are not signed, so Windows and macOS may ask before the first start
 | Ctrl+K | Find a command, lab or part |
 | Ctrl+Enter | Run or pause |
 | F10, F11 | Step over, into |
-| Ctrl+B, Ctrl+I | Code, inspector |
+| Ctrl+B or Alt+S, Ctrl+I or Alt+D | Code, inspector |
 | Ctrl+Shift+T, Ctrl+Shift+D | Pick a theme, dark or light |
 | Ctrl with +, - or 0 | Zoom everything |
 | Ctrl+M | Legacy or modern look |

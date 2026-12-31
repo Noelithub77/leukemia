@@ -19,6 +19,7 @@ priv fn Desk.stale(d: Desk) -> bool {
 pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     match c {
         .New => { d.dialog = .New; d.path = free_folder(); d.focus = .Path; d.found = templates(); d.titles = [lab_title(std.path.join(templates_home(), n)) for n in d.found]; d.start = 0 }
+        .Welcome => { d.found = numbered_first(find_labs()); d.titles = [lab_title(n) for n in d.found]; d.dialog = .Start; d.focus = .Path; d.path = ""; d.start = std.num.min(d.found.len(), 1); d.draw_covers() }
         .Open if d.look is .Modern => d.perform(.FindLab)?
         .Open => { d.dialog = .Open; d.path = ""; d.focus = .Path; d.found = find_labs() }
         .Close => { d.dialog = .None; d.note = ""; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
@@ -147,10 +148,10 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .ZoomIn => { d.bench.zoom = std.num.min(d.bench.zoom * 1.25, 6.0) }
         .ZoomOut => { d.bench.zoom = std.num.max(d.bench.zoom / 1.25, 0.3) }
         .Fit => { d.bench.zoom = 1.0; d.bench.pan_x = 0.0; d.bench.pan_y = 0.0 }
-        .Legacy => { d.look = .Legacy; d.hello = false }
-        .Modern => { d.look = .Modern; d.hello = false }
-        .SwapLook => { d.look = if d.look is .Modern { .Legacy } else { .Modern }; d.hello = false }
-        .Dark => d.flip()
+        .Legacy => { d.look = .Legacy; d.draw_covers() }
+        .Modern => { d.look = .Modern; d.draw_covers() }
+        .SwapLook => { d.look = if d.look is .Modern { .Legacy } else { .Modern }; d.draw_covers() }
+        .Dark => { d.flip(); d.draw_covers() }
         .Theme { at } => { d.shell.theme = at }
         .Themes => { d.perform(.Find)?; d.shell.query = "theme "; d.try_theme() }
         .Bigger => { d.size = std.num.min(d.size + 0.1, 2.5) }
@@ -241,6 +242,7 @@ pub fn Desk.accept(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process
     let path = d.path.trim().clone()
     if d.bench.picking { d.list_marked(); if d.bench.placing is .None { d.bench.placing = d.marked() }; d.bench.picking = false; d.focus = .None; return }
     match d.dialog {
+        .Start => { if d.start == 0 { d.perform(.New)?; return }; d.reopen(lab_path(d.found[d.start - 1]))? }
         .New => { create_lab(path, "", if d.start == 0 { "" } else { d.found[d.start - 1].clone() })?; d.reopen(lab_path(path))? }
         .Open => { if path.is_empty() { fail lab.Trouble { message: "Type a folder, or pick a lab below" } }; d.reopen(find_lab(path)?)? }
         .Seek { .. } => { d.look_for(path, false); return }

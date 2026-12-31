@@ -57,7 +57,7 @@ pub enum Focus { None, Editor, Command, Address, Terminal, Path, Second, Find, D
 
 @derive(Copy, Eq, Show)
 pub enum Cmd {
-    New, Open, Save, Undo, Redo, Cut, Copy, Paste, Delete, SelectAll
+    Welcome, New, Open, Save, Undo, Redo, Cut, Copy, Paste, Delete, SelectAll
     Build, Translate, Debug, Reset, Run, Stop, Into, Over, Out, ToCursor, ShowNow
     Break, ClearBreaks
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs, PaneProject, PaneOutput, PaneStack, PaneWatch, PaneMemory, StatusBar
