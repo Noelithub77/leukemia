@@ -82,7 +82,7 @@ priv fn sheet_menus() -> Vec<Menu> {
         menu("Design", [no("Edit Design Properties..."), no("Edit Sheet Properties..."), no("Edit Design Notes..."), gap(), no("Configure Power Rails..."), gap(), no("New (Root) Sheet"), no("Remove/Delete Sheet"), gap(), no("Previous Sheet", "PgUp"), no("Next Sheet", "PgDn")])
         menu("Graph", [no("Edit Graph..."), no("Add Traces..."), no("Simulate Graph", "Space"), no("View Simulation Log")])
         menu("Debug", [
-            e("Start VSM Debugging", "Ctrl+F12", .Debug), e("Pause VSM Debugging", "Pause", .Stop), e("Stop VSM Debugging", "Shift+Pause", .Reset), gap()
+            e("Start VSM Debugging", "Ctrl+F12", .Debug), e("Pause VSM Debugging", "Esc", .Stop), e("Stop VSM Debugging", "Shift+F12", .Reset), gap()
             e("Run Simulation", "F12", .Run), gap(), e("Step Over Source Line", "F10", .Over), e("Step Into Source Line", "F11", .Into), e("Step Out from Source Line", "Ctrl+F11", .Out), gap()
             e("Build Project", "Ctrl+B", .Build), e("Simulation Log", "", .Messages)
         ])

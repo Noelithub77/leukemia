@@ -128,7 +128,8 @@ pub fn tool_row(d: Desk, mut p: Paper, a: Area, tools: [(str, Option<Cmd>, str)]
 
 /// The blue strip above a docked pane.
 pub fn pane_title(mut p: Paper, a: Area, text: str, close: Option<Cmd>) {
-    for i in 0..a.h.to_u64() { p.box(area(a.x, a.y + i.to_f64(), a.w, 1.0), mix(0xDCE6F1, 0xB6C6D8, i.to_f64() / a.h)) }
+    // Each strip reaches the bottom, so no seam shows at 125%.
+    for i in 0..a.h.to_u64() { p.box(area(a.x, a.y + i.to_f64(), a.w, a.h - i.to_f64()), mix(0xDCE6F1, 0xB6C6D8, i.to_f64() / a.h)) }
     p.text(a.x + 5.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
     if close is .Some(c) {
         let b = area(a.right() - 17.0, a.y + 3.0, 14.0, 14.0)

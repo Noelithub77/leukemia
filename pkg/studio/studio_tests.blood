@@ -118,3 +118,8 @@ test "a recording is H.264 yuv420p with one frame per step of simulated time, an
         assert std.sys.Fs.read(one)? == std.sys.Fs.read(two)?
     }
 }
+
+test "a quoted Windows path keeps its backslashes, and quoted text keeps its escapes" {
+    assert split_words("record \"C:\\new\\two one.mp4\" 1s")? == ["record", "C:\\new\\two one.mp4", "1s"]
+    assert split_words("edit \"a\\n\\\"b\\\"\"")? == ["edit", "a\n\"b\""]
+}

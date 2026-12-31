@@ -28,6 +28,10 @@ Run `blood pkg lock` after changing a `package.blood`.
 ## Rules that are easy to break
 
 - **Methods:** add one to the table in `pkg/studio/methods.blood` and handle it in `dispatch.blood`. The command line, API, MCP and guide follow by themselves.
+- **Legacy parity:** `plan/next/parity.md` lists what matches the original programs and what does not. Commands with no counterpart are `Cmd.Absent` and stay grey. Tick only what works.
+- **Swapping looks keeps everything.** Both looks draw the same `Desk`; never keep lab state in one look.
+- **Schematic edits** go through `Desk.apply`, which keeps the old plan for undo.
+- **Windows paths:** Blood's `std.path` splits on `/` only. Pass paths from outside through `lab.slashes`.
 - **Two looks:** `legacy*.blood` follows the lab programs; `modern*.blood` and `finder.blood` are our own design. Its keys are in `modern_shortcut`, its commands in `commands`, and new colours belong in `Hue`, for dark and light.
 - **Zoom:** event positions are shrunk by `Desk.size` before `handle`, so drawing code never needs to know it.
 - **Captures are legacy only.** `Camera` always paints the legacy look, without pointer or open menu.

@@ -23,17 +23,28 @@ LAB is a lab.yaml file, its folder, or the start of its name, such as lab1. Argu
 Pictures and video always use the legacy look."
 }
 
-/// Splits a step into words. Double quotes keep spaces together, and `\n` in quotes is a new line.
+/// Whether the text ends in a drive, as `"C:` and `path="C:` do.
+priv fn at_drive(s: str) -> bool {
+    let n = s.len()
+    if n < 3 || s.byte(n - 1) != ':' { return false }
+    let letter = s.byte(n - 2) | 0x20
+    letter >= 'a' && letter <= 'z' && (s.byte(n - 3) == '"' || s.byte(n - 3) == '=')
+}
+
+/// Splits a step into words. Double quotes keep spaces together, and `\n` in quotes is a new line,
+/// except in a Windows path such as `"C:\new\one.mp4"`, which keeps its backslashes.
 pub fn split_words(s: str) -> Vec<str> fails { lab.Trouble } {
     let out: Vec<str> = []
     let word = std.bytes.Bytes.new()
     let quoted = false
     let begun = false
+    let path = false
     let i: u64 = 0
     while i < s.len() {
         let c = s.byte(i)
-        if c == '"' { quoted = !quoted; begun = true }
-        else if quoted && c == '\\' && i + 1 < s.len() {
+        if quoted && c == '\\' && at_drive(s[0..i]) { path = true }
+        if c == '"' { quoted = !quoted; begun = true; path = false }
+        else if quoted && !path && c == '\\' && i + 1 < s.len() {
             i += 1
             word.push_byte(match s.byte(i) { 'n' => '\n', 't' => '\t', x => x })
         }

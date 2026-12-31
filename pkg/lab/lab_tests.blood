@@ -81,6 +81,7 @@ priv fn low_hex(v: u64, digits: u64) -> str { std.text.ascii_lower_str(mcs51.hex
 
 @timeout(ms: 60000)
 test "the core agrees with uCsim on time, place, stack and registers" {
+    if std.os.target() is .Windows { std.r#test.skip("SDCC for Windows comes without uCsim") }
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("ucsim")?
         defer std.r#test.TempDir.close_quiet(move t)
@@ -88,10 +89,11 @@ test "the core agrees with uCsim on time, place, stack and registers" {
             let p = build("labs/$dir/main.c", t.path(), .At89c51)?
             // Much further on, `s51` quits before it prints.
             for steps in [777u64, 5000u64, 20000u64] {
-                let cmd = std.sys.command(if std.os.target() is .Windows { "ucsim_51" } else { "s51" })
+                let cmd = std.sys.command("s51")
                 for a in ["-b", "-t", "51", "-X", "12M", "-e", "step $steps", "-e", "quit", p.hex_path.clone()] { std.sys.arg(mut cmd, a) }
                 std.sys.timeout(mut cmd, 10000000000)
-                let said = std.sys.Process.run(cmd)?.stdout.replace("\r", "")
+                let said = std.sys.Process.run(cmd)?.stdout
+                if said.contains("uCsim 0.6.") { std.r#test.skip("this old uCsim shows a timer overflow one instruction earlier than newer ones") }
                 let c = mcs51.Cpu.new(.At89c51)
                 c.load(p.image.bytes)
                 while c.instructions < steps { let _ = c.step() }

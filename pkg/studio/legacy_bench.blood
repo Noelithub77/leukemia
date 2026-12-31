@@ -194,7 +194,7 @@ priv fn thou(v: f64) -> str {
 priv fn draw_player(d: Desk, mut p: Paper, a: Area, sheet: Area) {
     p.box(a, PALE)
     p.box(area(a.x, a.y, a.w, 1.0), 0x9CB6D1)
-    let buttons: [(Cmd, str); 4] = [(.Run, "Run the simulation (F12)"), (.Frame, "Advance the simulation by one animation frame"), (.Stop, "Pause the simulation (Pause)"), (.Reset, "Stop the simulation (Shift+Pause)")]
+    let buttons: [(Cmd, str); 4] = [(.Run, "Run the simulation (F12)"), (.Frame, "Advance the simulation by one animation frame"), (.Stop, "Pause the simulation (Esc)"), (.Reset, "Stop the simulation (Shift+F12)")]
     let m = a.y + a.h / 2.0
     let begun = d.session.board.cpu.cycles > 0
     for i in 0..4u64 {
