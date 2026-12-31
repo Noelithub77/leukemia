@@ -37,9 +37,9 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
         d.perform(.Close)?
 
         d.look = .Modern
-        for dark in [true, false] {
-            let tone = if dark { "dark" } else { "light" }
-            d.shell.dark = dark
+        for theme in [0u64, studio.THEMES - 1] {
+            let tone = if theme == 0 { "dark" } else { "light" }
+            d.shell.theme = theme
             d.shell.code = true
             d.shell.info = true
             for tab in 0..4u64 { d.shell.tab = tab; shoot(mut d, mut cam, "$tone-tab$tab")? }
@@ -61,6 +61,9 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             shoot(mut d, mut cam, "$tone-hello")?
             d.hello = false
         }
+        d.shell.info = true
+        d.shell.tab = 0
+        for i in 0..studio.THEMES { d.shell.theme = i; shoot(mut d, mut cam, "theme-$i")? }
         d.size = 1.5
         shoot(mut d, mut cam, "zoomed")?
         ""

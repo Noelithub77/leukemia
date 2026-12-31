@@ -41,7 +41,7 @@ pub enum Cmd {
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs
     Port0, Port1, Port2, Port3
     Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
-    Legacy, Modern, SwapLook, GotIt, Dark,
+    Legacy, Modern, SwapLook, GotIt, Dark, Themes, Theme { at: u64 }
     Bigger, Smaller, PlainSize
     Find, FindPart, FindLab, CodeSide, InfoSide, Info { tab: u64 }, RunOrPause, EditPart, ShowIde, ShowSheet, ShowSplit
     Picture, Film, Messages,  About, Close, Quit

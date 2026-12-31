@@ -14,7 +14,11 @@ pub fn View.parse(s: str) -> Option<View> {
 
 /// What the modern look shows around the board.
 pub struct Shell {
-    pub dark: bool = true
+    pub theme: u64 = 0
+    /// The dark theme to come back to from the light one.
+    pub night: u64 = 0
+    /// The theme under the marker in the search, shown before it is chosen.
+    pub trying: Option<u64> = .None
     pub code: bool = true
     pub info: bool = true
     /// Inspector page: 0 registers, 1 memory, 2 serial, 3 assembly.

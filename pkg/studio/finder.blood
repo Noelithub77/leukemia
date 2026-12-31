@@ -21,7 +21,7 @@ priv fn commands(d: Desk) -> Vec<Found> {
         f("Add a part", "A", .FindPart), f("Wire", "W", .Wire), f("Rotate part", "R", .Rotate), f("Edit part", "E", .EditPart), f("Delete part", "Del", .Delete), f("Fit the board", "F", .Fit)
         f(if d.recorder is .Some(_) { "Stop recording" } else { "Record video" }, "Ctrl R", .Film), f("Save picture", "Ctrl P", .Picture)
         f("New lab", "Ctrl N", .New), f("Open lab", "Ctrl O", .FindLab), f("Save", "Ctrl S", .Save)
-        f(if d.shell.dark { "Light colours" } else { "Dark colours" }, "Ctrl Shift D", .Dark), f("Legacy look", "Ctrl M", .Legacy)
+        f(if d.shell.theme == BONE { "Dark colours" } else { "Light colours" }, "Ctrl Shift D", .Dark), f("Change theme", "Ctrl Shift T", .Themes), f("Legacy look", "Ctrl M", .Legacy)
         f("Zoom in", "Ctrl +", .Bigger), f("Zoom out", "Ctrl -", .Smaller), f("Normal size", "Ctrl 0", .PlainSize)
         f("Problems on the board", "", .Messages), f("About", "", .About), f("Quit", "", .Quit)
     ]
@@ -43,6 +43,7 @@ pub fn Desk.results(d: Desk) -> Vec<Found> {
     for c in commands(d) { if c.goal is .Do(x) { if d.can(x) { all.push(Found { label: c.label.clone(), keys: c.keys.clone(), goal: .Do(x) }) } } }
     for i in 0..d.found.len() { all.push(Found { label: "Open ${d.titles[i]}", keys: "", goal: .Lab(d.found[i].clone()) }) }
     if !q.trim().is_empty() {
+        for i in 0..THEMES { all.push(Found { label: "Theme ${theme_name(i)}", keys: "", goal: .Do(.Theme { at: i }) }) }
         let kinds = board.catalogue()
         for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}, ${kinds[i].about}", keys: "", goal: .Part(i) }) }
     }
@@ -70,6 +71,13 @@ pub fn Desk.find_key(mut d: Desk, key: ui.KeyIn) needs { std.sys.Env, std.sys.Fs
         .Backspace => { shorten(mut d.shell.query); d.shell.pick = 0 }
         _ => {}
     }
+}
+
+/// Shows the marked theme at once, so moving through the list compares them.
+pub fn Desk.try_theme(mut d: Desk) {
+    let all = d.results()
+    d.shell.trying = .None
+    if d.shell.pick < all.len() { if all[d.shell.pick].goal is .Do(.Theme { at }) { d.shell.trying = .Some(at) } }
 }
 
 /// Does what the marked row says.
@@ -105,7 +113,7 @@ pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cmd> {
             if !ctrl { return .None }
             let c = (ch | 32).to_u8()
             if shift {
-                match c { 'b' => { return .Some(.Build) }, 'd' => { return .Some(.Dark) }, 'r' => { return .Some(.Reset) }, 'p' => { return .Some(.Find) }, _ => {} }
+                match c { 'b' => { return .Some(.Build) }, 'd' => { return .Some(.Dark) }, 't' => { return .Some(.Themes) }, 'r' => { return .Some(.Reset) }, 'p' => { return .Some(.Find) }, _ => {} }
             }
             match c {
                 'k' => .Some(.Find), 'b' => .Some(.CodeSide), 'i' => .Some(.InfoSide)

@@ -2,64 +2,6 @@
 /// close, one floating bar runs the lab, and the search box reaches everything else.
 namespace studio
 
-/// The colours around the board and the code.
-@derive(Copy)
-pub struct Hue {
-    pub page: u32, pub card: u32, pub wash: u32, pub rule: u32
-    pub ink: u32, pub soft: u32, pub faint: u32
-    pub red: u32, pub rose: u32, pub rose_ink: u32, pub off: u32
-    pub cap: u32, pub cap_edge: u32, pub note: u32
-}
-
-const LIGHT: Hue = Hue {
-    page: 0xFBFAF8, card: 0xFFFFFF, wash: 0xF1EEE9, rule: 0xE3DED6
-    ink: 0x1F1D1B, soft: 0x716B62, faint: 0xA8A195
-    red: 0xBE1531, rose: 0xFAE6E9, rose_ink: 0xA3122B, off: 0xC9C3B8
-    cap: 0xFFFFFF, cap_edge: 0xD5CFC5, note: 0xC98A00
-}
-
-const DARK: Hue = Hue {
-    page: 0x111112, card: 0x1C1C1E, wash: 0x252528, rule: 0x2B2B2E
-    ink: 0xECE8E1, soft: 0x98938A, faint: 0x67635D
-    red: 0xC4122F, rose: 0x3A1219, rose_ink: 0xF2788C, off: 0x4B4844
-    cap: 0x252528, cap_edge: 0x3A3A3E, note: 0xD9B071
-}
-
-pub fn Desk.hue(d: Desk) -> Hue { if d.shell.dark { DARK } else { LIGHT } }
-
-pub fn modern_tone(d: Desk) -> Tone {
-    let h = d.hue()
-    Tone { face: h.card, head: h.card, head_ink: h.ink, ink: h.ink, faint: h.soft, field: h.page, line: h.rule, pick: h.rose, pick_ink: h.rose_ink, round: 12.0 }
-}
-
-const BOARD_LIGHT: Ink = Ink {
-    paper: 0xFFFFFF, grid: 0xF3F0EB, edge: 0xDDD7CD
-    outline: 0x3B3A3C, fill: 0xF6F3EE, wire: 0x8A6A2C
-    text: 0x1F1D1B, faint: 0x716B62
-    high: 0xD4213F, low: 0x4F76C4, idle: 0xC9C3B8
-    glass: 0xB9D04C, dark: 0x27330A, chosen: 0xBE1531
-}
-
-const BOARD_DARK: Ink = Ink {
-    paper: 0x161617, grid: 0x1E1E20, edge: 0x2F2F33
-    outline: 0xB9B3A8, fill: 0x202023, wire: 0xC9A164
-    text: 0xECE8E1, faint: 0x98938A
-    high: 0xE0304C, low: 0x5474BC, idle: 0x55534F
-    glass: 0xB5CC4B, dark: 0x27330A, chosen: 0xF0405C
-}
-
-const CODE_LIGHT: Skin = Skin {
-    back: 0xFBFAF8, gutter: 0xFBFAF8, number: 0xB3ACA0
-    plain: 0x1F1D1B, key: 0xB0173A, digits: 0x8A6414, quote: 0x3C7A3F, note: 0x968F83
-    here: 0xFAE6E9, ran: 0xB9D6BD, picked: 0xF3D3D9, stop: 0xBE1531, now: 0xBE1531
-}
-
-const CODE_DARK: Skin = Skin {
-    back: 0x111112, gutter: 0x111112, number: 0x57544F
-    plain: 0xE4E0D8, key: 0xE8607A, digits: 0xD9B071, quote: 0x9DBB84, note: 0x77736C
-    here: 0x2A181C, ran: 0x3F5A45, picked: 0x4A1822, stop: 0xD4213F, now: 0xD9B071
-}
-
 pub fn modern(d: Desk, mut p: Paper, room: Area) {
     let h = d.hue()
     p.box(room, h.page)
@@ -127,7 +69,7 @@ priv fn top_bar(d: Desk, mut p: Paper, a: Area, h: Hue) {
 priv fn code_side(d: Desk, mut p: Paper, a: Area, h: Hue) {
     let bad = if d.session.program.ok || d.ide.editor.dirty { 0 } else { std.num.min(d.session.program.diagnostics.len(), 5) }
     let low = if bad > 0 { bad.to_f64() * 24.0 + 16.0 } else { 0.0 }
-    draw_editor(d, mut p, area(a.x, a.y + 4.0, a.w, a.h - 4.0 - low), if d.shell.dark { CODE_DARK } else { CODE_LIGHT }, false)
+    draw_editor(d, mut p, area(a.x, a.y + 4.0, a.w, a.h - 4.0 - low), code_colours(d), false)
     if bad == 0 { return }
     let c = area(a.x + 12.0, a.bottom() - low, a.w - 20.0, low)
     p.box(c, h.card, 10.0, 1.0, h.rule)
@@ -141,7 +83,7 @@ priv fn code_side(d: Desk, mut p: Paper, a: Area, h: Hue) {
 }
 
 priv fn board_card(d: Desk, mut p: Paper, a: Area, h: Hue) {
-    let ink = if d.shell.dark { BOARD_DARK } else { BOARD_LIGHT }
+    let ink = board_colours(d)
     p.box(a, ink.paper, 14.0, 1.0, h.rule)
     let sheet = a.inset(6.0)
     draw_sheet(d, mut p, sheet, ink)
@@ -183,7 +125,7 @@ priv fn run_bar(d: Desk, mut p: Paper, board: Area, h: Hue) {
     let full = board.w > 400.0
     let w = if full { 356.0 } else { 150.0 }
     let a = area(std.f64.floor(board.x + (board.w - w) / 2.0), board.bottom() - 66.0, w, 52.0)
-    p.box(area(a.x, a.y + 5.0, a.w, a.h), 0x000000, 16.0, 0.0, 0, if d.shell.dark { 0.35 } else { 0.07 })
+    p.box(area(a.x, a.y + 5.0, a.w, a.h), 0x000000, 16.0, 0.0, 0, if d.dark() { 0.35 } else { 0.07 })
     p.over()
     p.box(a, h.card, 16.0, 1.0, h.rule)
     p.hit(a, .Nothing)
@@ -213,7 +155,7 @@ pub fn draw_finder(d: Desk, mut p: Paper, room: Area) {
     // Keeps the marked row in view.
     let first = if d.shell.pick >= 8 { d.shell.pick - 7 } else { 0 }
     p.over()
-    p.box(room, 0x000000, 0.0, 0.0, 0, if d.shell.dark { 0.55 } else { 0.28 })
+    p.box(room, 0x000000, 0.0, 0.0, 0, if d.dark() { 0.55 } else { 0.28 })
     p.hit(room, .Do(.Close))
     let w = std.num.min(560.0, room.w - 40.0)
     let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + room.h * 0.14), w, 66.0 + std.num.max(rows, 1).to_f64() * 40.0)

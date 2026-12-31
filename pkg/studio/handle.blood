@@ -228,7 +228,7 @@ priv fn Desk.typed(mut d: Desk, text: str) needs { std.sys.Env, std.sys.Fs, std.
         .Command => d.ide.command.push(text)
         .Address => d.ide.address.push(text)
         .Path => d.path.push(text)
-        .Find => { d.shell.query.push(text); d.shell.pick = 0 }
+        .Find => { d.shell.query.push(text); d.shell.pick = 0; d.try_theme() }
         .None if d.look is .Modern => {
             let c: Option<Cmd> = match std.text.ascii_lower_str(text) { "a" => .Some(.FindPart), "w" => .Some(.Wire), "r" => .Some(.Rotate), "e" => .Some(.EditPart), "f" => .Some(.Fit), _ => .None }
             if c is .Some(x) && d.can(x) { d.perform(x) catch { lab.Trouble { message } => { d.note = message } } }
@@ -294,7 +294,7 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
         if d.can(c) { d.perform(c)? }
         return
     }
-    if d.shell.finding { d.find_key(key)?; return }
+    if d.shell.finding { d.find_key(key)?; if d.shell.finding { d.try_theme() }; return }
     if key is .Escape {
         if d.menu is .Some(_) { d.menu = .None }
         else if !(d.dialog is .None) || d.bench.picking || d.bench.messages { d.perform(.Close)? }

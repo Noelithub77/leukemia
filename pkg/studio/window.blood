@@ -122,16 +122,16 @@ priv fn kept_choices() -> str needs { std.sys.Env, std.sys.Fs } {
     (text ?? "").clone()
 }
 
-/// The choices worth keeping, one a line: look, colours, size in percent.
+/// The choices worth keeping, one a line: look, theme, size in percent.
 priv fn Desk.choices(d: Desk) -> str {
-    "${if d.look is .Modern { "modern" } else { "legacy" }}\n${if d.shell.dark { "dark" } else { "light" }}\n${(d.size * 100.0 + 0.5).to_u64()}\n"
+    "${if d.look is .Modern { "modern" } else { "legacy" }}\n${theme_name(d.shell.theme)}\n${(d.size * 100.0 + 0.5).to_u64()}\n"
 }
 
 priv fn Desk.recall(mut d: Desk, text: str) {
     for l in text.split("\n") {
         match l.trim() {
             "legacy" => { d.look = .Legacy }
-            "light" => { d.shell.dark = false }
+            other if theme_called(other) is .Some(_) => { d.shell.theme = theme_called(other) ?? 0 }
             other => { let n = std.num.parse_f64(other) catch { std.Malformed { .. } => { continue } }; d.size = std.num.max(0.6, std.num.min(n / 100.0, 2.5)) }
         }
     }
