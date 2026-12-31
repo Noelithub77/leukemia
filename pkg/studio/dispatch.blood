@@ -289,8 +289,8 @@ priv fn Desk.capture(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env
         "record_stop" => d.stop_recording()?
         "hold" => {
             if d.recorder is .None { fail lab.Trouble { message: "nothing is being recorded" } }
-            let s = c.real("seconds", 1.0)?
-            if !(s >= 0.0) || s > 600.0 { fail lab.Trouble { message: "`seconds` must be 0 to 600" } }
+            let s = d.time(c.text("for"))?.to_f64() / d.session.board.cycles_in(1.0).to_f64()
+            if s > 600.0 { fail lab.Trouble { message: "`for` can be at most 600s" } }
             d.hold(s)?
             lab.object([("held", lab.real(s))])
         }

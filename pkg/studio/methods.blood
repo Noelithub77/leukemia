@@ -55,7 +55,7 @@ pub fn methods() -> Vec<Method> {
     // Capturing
     m.push(does("screenshot", "Save a PNG.", [may("path", "string", "file; default out/shot-N.png"), may("view", "string", "ide, schematic or split"), may("width", "number", "pixels; default 2560"), may("height", "number", "pixels; default 1440")]))
     m.push(does("record_start", "Start recording. Everything you run or change is filmed until record_stop.", [may("path", "string", "file; default out/video-N.mp4"), may("view", "string", "ide, schematic or split"), may("width", "number", "pixels; default 1920"), may("height", "number", "pixels; default 1080"), may("fps", "number", "default 30"), may("speed", "number", "simulated seconds per video second; default 1"), may("pace", "number", "seconds shown after each action that takes no time; default 0.5")]))
-    m.push(does("hold", "Hold the picture still in the video.", [need("seconds", "number", "video seconds")]))
+    m.push(does("hold", "Hold the picture still in the video.", [need("for", "string", "video time, such as 500ms or 2s")]))
     m.push(does("record_stop", "Finish the video.", []))
     m.push(does("record", "Reset, then film one run.", [need("path", "string", "MP4 file"), may("for", "string", "simulated time; default 5s"), may("view", "string", "ide, schematic or split"), may("fps", "number", "default 30"), may("speed", "number", "default 1"), may("width", "number", "default 1920"), may("height", "number", "default 1080")]))
     m.push(does("trace_start", "Start a waveform of every net.", [may("path", "string", "VCD file; default out/trace.vcd")]))

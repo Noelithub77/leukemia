@@ -1,0 +1,41 @@
+# Leukemia
+
+`bkeil` (8051 IDE and debugger) and `bproteus` (schematic simulator), written in Blood. Both are thin mains over the same `studio` package. `README.md` has setup and use.
+
+## Layout
+
+| Path | Owns |
+| --- | --- |
+| `pkg/mcs51` | CPU core, A51 assembler, disassembler, Intel HEX |
+| `pkg/board` | Schematic format, parts, nets, HD44780, wire routing, board simulation |
+| `pkg/lab` | Keil C translation, SDCC builds, the debugging session, JSON reports |
+| `pkg/studio` | Methods, command line, JSON API, MCP, both looks, pictures, video, the window |
+| `apps/preview` | Renders every view in both looks to `build/looks/` |
+| `labs` | Sample labs, also used as test fixtures |
+
+## Commands
+
+```sh
+. scripts/env                 # sets PATH and the C compiler wrapper
+blood check                   # types and lint
+blood test studio             # one package; run packages in parallel
+scripts/build                 # both programs into build/
+blood build preview.main -o build/preview && build/preview labs/lcd-16x2 "run 1s"
+```
+
+Run `blood pkg lock` after changing a `package.blood`.
+
+## Rules that are easy to break
+
+- **Methods:** add one to the table in `pkg/studio/methods.blood` and handle it in `dispatch.blood`. The command line, API, MCP and guide follow by themselves.
+- **Captures are legacy only.** `Camera` always paints the legacy look, without pointer or open menu.
+- **Captures must repeat exactly.** Nothing drawn may depend on wall-clock time. Only `window.blood` reads the real clock.
+- **Redraws:** a scene keeps its old frame until `scene.invalidate()`. Call it when app data changes.
+- **Drawing order** inside one node is boxes, triangles, then text. Something that must cover text needs its own sheet.
+- **Pointer targets** are recorded while painting (`p.hit`), so what is drawn and what is clickable cannot drift apart.
+- **`Desk` is linear.** Close it on every path; in tests, send keys and clicks instead of calling fallible commands.
+- **Builds** run in a private temporary folder and only the `.hex` lands in the lab's `out/`, so parallel runs are safe.
+- **`icons_modern.blood` is generated** by `scripts/icons.py`. Do not edit it.
+- Never add vendor artwork, icons or code. Never name real students in labs.
+
+After a visual change, render with `preview` and look at the pictures in both looks.
