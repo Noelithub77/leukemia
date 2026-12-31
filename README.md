@@ -42,9 +42,11 @@ The first release is not out yet; until then, [build from source](#build-from-so
 | Ctrl+Enter | Run or pause |
 | F10, F11 | Step over, into |
 | Ctrl+B, Ctrl+I | Code, inspector |
-| Ctrl+Shift+D | Dark or light |
-| Ctrl with + or - | Zoom |
+| Ctrl+Shift+T, Ctrl+Shift+D | Pick a theme, dark or light |
+| Ctrl with +, - or 0 | Zoom everything |
 | Ctrl+M | Legacy or modern look |
+
+On the board: `A` adds a part, `W` wires, `R` rotates, `E` edits, `F` fits, Space runs. On a Mac, Cmd works for all but Ctrl+M.
 
 Both programs open in the modern look and remember your choice. The legacy look follows the layout students know from the lab. Pictures and videos always use it, so they match lab manuals.
 
@@ -105,7 +107,7 @@ nets:
 - **The compiler is SDCC, not Keil's.** Common Keil C (`sbit`, `code`, `interrupt`, `reg51.h`) is translated for you. Software delay loops take a different time than under Keil C51, because the compiled code differs. Use a timer when the time matters.
 - **Empty delay loops are kept.** SDCC normally deletes calls to functions that do nothing but wait. The build turns that off.
 - **The board is digital.** Levels, pull-ups and drive strength are modelled. Analogue voltages and currents are not, and capacitors and crystals are only drawn.
-- **Fractional screen scales** such as 125% look soft on Wayland with Blood 0.0.28. Blood has merged [the fix](https://github.com/anomalyco/blood/pull/13545) for a later release.
+- **Fractional screen scales** such as 125% are sharp in the ready-made programs. A build of your own with Blood 0.0.28 looks soft on Wayland unless you apply [`patches/`](patches); Blood has merged [the fix](https://github.com/anomalyco/blood/pull/13545) for a later release.
 - **Tested on Linux only.** It is written to be portable, but macOS and Windows have not been proven yet.
 
 ## Build from source
@@ -125,7 +127,7 @@ scripts/build --release
 build/broteus labs/lab2-lcd-16x2
 ```
 
-On Linux, `scripts/install` builds both, puts them on your path in `~/.local/bin`, and adds them to the app launcher. Launched that way, labs live in `~/.local/share/leukemia/labs`. Run it again to update; your labs are kept.
+On Linux and macOS, `scripts/install` builds both and installs them the way the one-line installer does. Installed programs keep labs in `~/.local/share/leukemia/labs`. Run it again to update; your labs are kept.
 
 Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a newer Clang is better.
 
@@ -136,6 +138,10 @@ Leukemia is a cancer of the blood. Both programs are written in [Blood](https://
 The illness itself is no joke. If you can, give blood.
 
 <sub>Flow, converge, pierce.</sub>
+
+## Licence
+
+[GPL-3.0](LICENSE).
 
 ## Credits
 

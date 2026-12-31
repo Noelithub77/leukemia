@@ -12,7 +12,7 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
     let args = std.os.args()
     if args.len() == 0 { fail lab.Trouble { message: "name a lab" } }
     std.sys.Fs.make_dir_all("build/looks") catch { e => fail lab.io_trouble("build/looks", e) }
-    let cam = studio.Camera.open(1440, 900)?
+    let cam = studio.Camera.open(2160, 1350)?
     let d = studio.Desk.open(studio.lab_path(args[0]), .Ide)?
     let worked = try {
         for i in 1..args.len() {
@@ -74,7 +74,7 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
 
 /// One picture of the window as it stands.
 priv fn shoot(mut d: studio.Desk, mut cam: studio.Camera, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
-    let _ = cam.draw(d.picture(1440.0, 900.0))
+    let _ = cam.draw(d.picture(1440.0, 900.0, 1.5))
     cam.save("build/looks/$name.png")?
 }
 
