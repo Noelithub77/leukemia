@@ -9,4 +9,4 @@ for a in "$@"; do case $a in -c|-E|-S|-fsyntax-only|--version|-v|-print-*|-dumpm
 novec=
 case "$(clang -dumpversion)" in 23.1.[0-7]) novec=-fno-vectorize ;; esac
 lib="$(cat "$prefix/wgpu-lib")"
-exec clang $novec -Wno-unused-command-line-argument -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$lib" -Wl,-rpath,"$lib" "$@" ${libs:+-Wl,--as-needed $libs}
+exec clang $novec -Wno-unused-command-line-argument -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$lib" -Wl,-rpath,'$ORIGIN' -Wl,-rpath,"$lib" "$@" ${libs:+-Wl,--as-needed $libs}

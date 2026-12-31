@@ -150,11 +150,11 @@ pub fn Session.lcd_json(s: Session) -> std.json.Value {
 const SEGMENTS: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "."]
 const DIGITS: [str; 16] = ["ABCDEF", "BC", "ABDEG", "ABCDG", "BCFG", "ACDFG", "ACDEFG", "ABC", "ABCDEFG", "ABCDFG", "ABCEFG", "CDEFG", "ADEF", "BCDEG", "ADEFG", "AEFG"]
 
-/// The hex digit a set of lit segments forms, with its point, or `?`.
+/// The hex digit a set of lit segments forms (or `H` or `-`), with its point, or `?`.
 pub fn digit_shown(lit: str) -> str {
     let dot = lit.ends_with(".")
     let body = if dot { lit[0..lit.len() - 1].clone() } else { lit.clone() }
-    let shown = if body.is_empty() { "" } else { "?" }
+    let shown = if body.is_empty() { "" } else if body == "BCEFG" { "H" } else if body == "G" { "-" } else { "?" }
     for i in 0..16u64 { if DIGITS[i] == body { shown = mcs51.hex(i, 1) } }
     if dot { shown.push(".") }
     shown

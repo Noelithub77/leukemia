@@ -1,0 +1,37 @@
+name: Keypad and serial
+source: main.c
+clock: 11.0592MHz
+baud: 9600
+
+parts:
+  - {id: U1, type: AT89S52, at: [30, 10]}
+  - {id: K1, type: KEYPAD-4X4, at: [8, 20]}
+  - {id: DS1, type: 7SEG-CA, at: [54, 6]}
+  - {id: T1, type: VTERM, at: [52, 24]}
+  - {id: S1, type: BUTTON, at: [52, 38]}
+  - {id: R1, type: RES, at: [52, 43], value: 330}
+  - {id: D1, type: LED-GREEN, at: [62, 41]}
+
+nets:
+  VCC: [VCC, U1.EA, DS1.COM, D1.A]
+  GND: [GND, S1.2]
+  LED: [D1.K, R1.2]
+  P3.7: [R1.1, U1.P3.7]
+  R1: [U1.P1.0, K1.R1]
+  R2: [U1.P1.1, K1.R2]
+  R3: [U1.P1.2, K1.R3]
+  R4: [U1.P1.3, K1.R4]
+  C1: [U1.P1.4, K1.C1]
+  C2: [U1.P1.5, K1.C2]
+  C3: [U1.P1.6, K1.C3]
+  C4: [U1.P1.7, K1.C4]
+  A: [U1.P2.0, DS1.A]
+  B: [U1.P2.1, DS1.B]
+  C: [U1.P2.2, DS1.C]
+  D: [U1.P2.3, DS1.D]
+  E: [U1.P2.4, DS1.E]
+  F: [U1.P2.5, DS1.F]
+  G: [U1.P2.6, DS1.G]
+  INT0: [U1.P3.2, S1.1]
+  TXD: [U1.P3.1, T1.RXD]
+  RXD: [U1.P3.0, T1.TXD]

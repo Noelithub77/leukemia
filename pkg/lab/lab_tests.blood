@@ -106,3 +106,39 @@ test "the core agrees with uCsim on time, place, stack and registers" {
         }
     }
 }
+
+@timeout(ms: 60000)
+test "the keypad lab scans keys, prints at 9600 baud and takes the button's interrupt once per press" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("keypad")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let b = board_for("keypad-serial")?
+        let p = build("labs/keypad-serial/main.c", t.path(), .At89s52)?
+        assert p.ok
+        b.cpu.load(p.image.bytes)
+        run_for(mut b, 0.02)
+        let k = b.plan.find_part("K1") ?? 0
+        let s = b.plan.find_part("S1") ?? 0
+        for key in ["5", "#"] {
+            let _ = b.set_contact(k, key, true)
+            run_for(mut b, 0.02)
+            let _ = b.set_contact(k, key, false)
+            run_for(mut b, 0.02)
+        }
+        assert b.terminal_text() == "Ready: 5#"
+        let before = b.cpu.reg(mcs51.P3) & 0x80
+        let _ = b.set_contact(s, "", true)
+        run_for(mut b, 0.02)
+        let during = b.cpu.reg(mcs51.P3) & 0x80
+        let _ = b.set_contact(s, "", false)
+        run_for(mut b, 0.02)
+        assert before == 0x80 && during == 0 && b.cpu.reg(mcs51.P3) & 0x80 == 0
+        // `#` shows as an H, lit by low outputs.
+        assert b.cpu.reg(mcs51.P2) == 0x89
+    }
+}
+
+priv fn run_for(mut b: board.Board, seconds: f64) {
+    let end = b.cpu.cycles + b.cycles_in(seconds)
+    while b.cpu.cycles < end { b.step() }
+}

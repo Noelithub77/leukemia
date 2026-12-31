@@ -17,14 +17,21 @@ priv fn click(mut d: Desk, act: Act, clicks: u64 = 1) -> bool needs { std.sys.En
     false
 }
 
+/// Presses a function key.
+priv fn press(mut d: Desk, n: u8, ctrl: bool = false) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
+    let p = d.picture(1280.0, 800.0)
+    d.handle(.Key { key: .F { n }, shift: false, ctrl }, p)
+}
+
 test "both looks run, step and stop the lab from their own buttons" {
     provide { std.sys.Host, ui.WindowHost } {
         for look in [Look.Legacy, Look.Modern] {
             let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
             d.look = look
-            let early = click(mut d, .Do(.Run))
             let built = click(mut d, .Do(.Build))
-            let stepped = click(mut d, .Do(.Into))
+            let kept = d.ide.debugging
+            // F11 enters the debugger by itself.
+            press(mut d, 11)
             let after = d.session.board.cpu.instructions
             let ran = click(mut d, .Do(.Run))
             for _ in 0..20 { d.run_live(5000000) }
@@ -33,8 +40,8 @@ test "both looks run, step and stop the lab from their own buttons" {
             let stopped = click(mut d, .Do(.Stop))
             let still = d.running
             d.close()
-            assert !early
-            assert built && stepped && ran && stopped
+            assert kept == (look is .Modern)
+            assert built && ran && stopped
             assert after > 0
             assert running && !still
             assert time > 0.1 && time < 0.11
@@ -42,10 +49,32 @@ test "both looks run, step and stop the lab from their own buttons" {
     }
 }
 
+test "running after an edit builds the edited program, not the old one" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let tmp = std.r#test.TempDir.with_prefix("studio")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        for name in ["lab.yaml", "main.c"] {
+            lab.write_file(std.path.join(tmp.path(), name), lab.read_if_there(std.path.join("labs/led-blink", name))? ?? "")?
+        }
+        let d = Desk.open(lab_path(tmp.path()), .Ide)?
+        press(mut d, 5)
+        let first = d.session.program.image.used
+        d.running = false
+        d.ide.editor.go(Spot { line: 100000, col: 0 }, false)
+        d.ide.editor.insert("\nvoid extra(void) { P2 = 0x55; }\n")
+        press(mut d, 5)
+        let second = d.session.program.image.used
+        let running = d.running
+        d.close()
+        assert first > 0 && second > first && running
+    }
+}
+
 test "a click in the margin sets a breakpoint that stops a live run on that line" {
     provide { std.sys.Host, ui.WindowHost } {
         let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
         let _ = click(mut d, .Do(.Build))
+        press(mut d, 5, true)
         let p = d.picture(1280.0, 800.0)
         for h in p.hits {
             if h.act is .Margin { d.handle(.Down { x: h.at.x + 5.0, y: h.at.y + (26.0 - 1.0 - d.ide.editor.top + 0.5) * 16.0, clicks: 1, shift: false }, p); break }

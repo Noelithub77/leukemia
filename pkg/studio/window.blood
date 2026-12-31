@@ -52,6 +52,8 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     let then = std.perf.now_ns()
     let open = true
     let focused = false
+    let said = ""
+    let said_at = then
     while open && !d.quit {
         open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 64)
@@ -67,6 +69,9 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         let passed = std.num.min(now - then, 100000000)
         then = now
         if d.running { d.run_live(passed); changed = true }
+        // A message floats over the modern look for four seconds; the legacy status bar keeps it.
+        if d.note != said { said = d.note.clone(); said_at = now; changed = true }
+        if d.look is .Modern && !d.note.is_empty() && now - said_at > 4000000000 { d.note = ""; said = ""; changed = true }
         if scene.rect_of(ui.key("root")) is .Some(r) {
             if r.w.to_f64() != w || r.h.to_f64() != h { w = r.w.to_f64(); h = r.h.to_f64(); changed = true }
         }

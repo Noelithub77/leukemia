@@ -45,7 +45,7 @@ pub fn Desk.can(d: Desk, c: Cmd) -> bool {
         .Build | .Translate => !d.session.board.plan.source.is_empty() && !d.running
         .Debug => d.session.program.ok
         .Reset => debug
-        .Run | .Into | .Over | .Out | .ToCursor => debug && !d.running && d.session.board.cpu.fault is .None
+        .Run | .Into | .Over | .Out | .ToCursor => !d.running && d.session.board.cpu.fault is .None && (d.session.program.ok || !d.session.board.plan.source.is_empty())
         .Stop => d.running
         .ShowNow | .PaneCommand | .PaneDisasm | .PaneSerial | .PaneRegs | .Port0 | .Port1 | .Port2 | .Port3 => debug
         .ClearBreaks => d.session.breaks.len() > 0
