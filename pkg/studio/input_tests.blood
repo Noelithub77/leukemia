@@ -23,21 +23,33 @@ priv fn press(mut d: Desk, n: u8, ctrl: bool = false) needs { std.sys.Env, std.s
     d.handle(.Key { key: .F { n }, shift: false, ctrl }, p)
 }
 
+/// Opens the command search, types and presses Enter.
+priv fn search(mut d: Desk, words: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
+    let p = d.picture(1280.0, 800.0)
+    let k: u32 = 'k'
+    d.handle(.Key { key: .Char { ch: k }, shift: false, ctrl: true }, p)
+    d.handle(.Text { text: words.clone() }, p)
+    d.handle(.Key { key: .Enter, shift: false, ctrl: false }, p)
+}
+
 test "both looks run, step and stop the lab from their own buttons" {
     provide { std.sys.Host, ui.WindowHost } {
         for look in [Look.Legacy, Look.Modern] {
             let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
             d.look = look
-            let built = click(mut d, .Do(.Build))
+            // The modern look has one run button, and builds by itself or with F7.
+            let modern = look is .Modern
+            let (go, halt): (Cmd, Cmd) = if modern { (.RunOrPause, .RunOrPause) } else { (.Run, .Stop) }
+            let built = if modern { press(mut d, 7); d.session.program.ok } else { click(mut d, .Do(.Build)) }
             let kept = d.ide.debugging
             // F11 enters the debugger by itself.
             press(mut d, 11)
             let after = d.session.board.cpu.instructions
-            let ran = click(mut d, .Do(.Run))
+            let ran = click(mut d, .Do(go))
             for _ in 0..20 { d.run_live(5000000) }
             let running = d.running
             let time = d.session.board.seconds()
-            let stopped = click(mut d, .Do(.Stop))
+            let stopped = click(mut d, .Do(halt))
             let still = d.running
             d.close()
             assert kept == (look is .Modern)
@@ -49,16 +61,68 @@ test "both looks run, step and stop the lab from their own buttons" {
     }
 }
 
-test "one button switches the look both ways, in every view" {
+test "the look can be left and reached again, in every view" {
     provide { std.sys.Host, ui.WindowHost } {
         let ok = true
         for view in [View.Ide, View.Schematic, View.Split] {
             let d = Desk.blank(view)
             ok = ok && click(mut d, .Do(.SwapLook)) && d.look is .Modern
-            ok = ok && click(mut d, .Do(.SwapLook)) && d.look is .Legacy
+            search(mut d, "legacy")
+            ok = ok && d.look is .Legacy
             d.close()
         }
         assert ok
+    }
+}
+
+test "the search adds the part it names, and letters typed into it stay out of the code" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        d.look = .Modern
+        d.shell.code = true
+        d.focus = .Editor
+        let before = d.ide.editor.text()
+        search(mut d, "add keypad")
+        let placing = d.bench.placing
+        let untouched = d.ide.editor.text() == before
+        d.close()
+        let .Some(k) = placing else { assert false; return }
+        assert untouched
+        assert board.catalogue()[k].name.contains("KEYPAD")
+    }
+}
+
+test "board letters act only when nothing is being typed" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        d.look = .Modern
+        let p = d.picture(1280.0, 800.0)
+        d.focus = .Editor
+        d.handle(.Text { text: "w" }, p)
+        let typing = d.bench.wiring
+        d.focus = .None
+        d.handle(.Text { text: "w" }, p)
+        let drawing = d.bench.wiring
+        d.close()
+        assert !typing && drawing
+    }
+}
+
+test "a zoomed window still sends a click to what is drawn under it" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        d.look = .Modern
+        d.size = 1.5
+        let p = d.picture(1280.0, 800.0)
+        let at = area(0.0, 0.0, 0.0, 0.0)
+        for h in p.hits { if h.act == Act.Do(.InfoSide) { at = h.at } }
+        let was = d.shell.info
+        // Window points are half as large again as the drawing's units.
+        let e = Event.Down { x: (at.x + at.w / 2.0) * 1.5, y: (at.y + at.h / 2.0) * 1.5, clicks: 1, shift: false }
+        d.handle(e.shrink(1.5), p)
+        let now = d.shell.info
+        d.close()
+        assert at.w > 0.0 && was != now
     }
 }
 

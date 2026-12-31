@@ -1,0 +1,118 @@
+/// The modern look's one search box: every command with its key, every lab, every part, and any
+/// method typed as on the command line.
+namespace studio
+
+pub enum Goal { Do(Cmd), Lab(str), Part(u64), Line(str) }
+
+pub struct Found { pub label: str, pub keys: str, pub goal: Goal }
+
+priv fn f(label: str, keys: str, c: Cmd) -> Found { Found { label: label.clone(), keys: keys.clone(), goal: .Do(c) } }
+
+/// Commands in the order people need them. Keys are written as `Ctrl K`, one cap a word.
+priv fn commands(d: Desk) -> Vec<Found> {
+    [
+        f(if d.running { "Pause" } else { "Run" }, "Ctrl Enter", if d.running { .Stop } else { .Run })
+        f("Step over", "F10", .Over), f("Step into", "F11", .Into), f("Step out", "Shift F11", .Out)
+        f("Run to the cursor", "Ctrl F10", .ToCursor), f("Reset", "Ctrl Shift R", .Reset), f("Build", "F7", .Build)
+        f("Breakpoint on this line", "F9", .Break), f("Remove all breakpoints", "", .ClearBreaks)
+        f(if d.shell.code { "Hide code" } else { "Show code" }, "Ctrl B", .CodeSide)
+        f(if d.shell.info { "Hide inspector" } else { "Show inspector" }, "Ctrl I", .InfoSide)
+        f("Registers", "Ctrl 1", .Info { tab: 0 }), f("Memory", "Ctrl 2", .Info { tab: 1 }), f("Serial", "Ctrl 3", .Info { tab: 2 }), f("Assembly", "Ctrl 4", .Info { tab: 3 })
+        f("Add a part", "A", .FindPart), f("Wire", "W", .Wire), f("Rotate part", "R", .Rotate), f("Edit part", "E", .EditPart), f("Delete part", "Del", .Delete), f("Fit the board", "F", .Fit)
+        f(if d.recorder is .Some(_) { "Stop recording" } else { "Record video" }, "Ctrl R", .Film), f("Save picture", "Ctrl P", .Picture)
+        f("New lab", "Ctrl N", .New), f("Open lab", "Ctrl O", .FindLab), f("Save", "Ctrl S", .Save)
+        f(if d.shell.dark { "Light colours" } else { "Dark colours" }, "Ctrl Shift D", .Dark), f("Legacy look", "Ctrl M", .Legacy)
+        f("Zoom in", "Ctrl +", .Bigger), f("Zoom out", "Ctrl -", .Smaller), f("Normal size", "Ctrl 0", .PlainSize)
+        f("Problems on the board", "", .Messages), f("About", "", .About), f("Quit", "", .Quit)
+    ]
+}
+
+/// How well a label answers the query: 0 is not at all.
+priv fn fits(label: str, query: str) -> u64 {
+    let l = std.text.ascii_lower_str(label)
+    let q = std.text.ascii_lower_str(query.trim())
+    if q.is_empty() { return 1 }
+    if l.starts_with(q) { return 3 }
+    for w in q.split(" ") { if !w.is_empty() && !l.contains(w) { return 0 } }
+    if l.contains(" $q") { 2 } else { 1 }
+}
+
+pub fn Desk.results(d: Desk) -> Vec<Found> {
+    let q = d.shell.query
+    let all: Vec<Found> = []
+    for c in commands(d) { if c.goal is .Do(x) { if d.can(x) { all.push(Found { label: c.label.clone(), keys: c.keys.clone(), goal: .Do(x) }) } } }
+    for i in 0..d.found.len() { all.push(Found { label: "Open ${d.titles[i]}", keys: "", goal: .Lab(d.found[i].clone()) }) }
+    if !q.trim().is_empty() {
+        let kinds = board.catalogue()
+        for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}, ${kinds[i].about}", keys: "", goal: .Part(i) }) }
+    }
+    let out: Vec<Found> = []
+    for rank in [3u64, 2, 1] {
+        for x in all {
+            if fits(x.label, q) != rank { continue }
+            let goal: Goal = match x.goal { .Do(c) => .Do(c), .Lab(s) => .Lab(s.clone()), .Part(k) => .Part(k), .Line(s) => .Line(s.clone()) }
+            out.push(Found { label: x.label.clone(), keys: x.keys.clone(), goal: move goal })
+        }
+    }
+    let words = [w.clone() for w in q.trim().split(" ")]
+    if words.len() > 1 && find_method(words[0]) is .Some(_) { out.push(Found { label: q.trim().clone(), keys: "Enter", goal: .Line(q.trim().clone()) }) }
+    out
+}
+
+pub fn Desk.find_key(mut d: Desk, key: ui.KeyIn) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let n = d.results().len()
+    match key {
+        .Escape => d.perform(.Close)?
+        .Enter => d.choose()?
+        .Down | .Tab => { if n > 0 { d.shell.pick = (d.shell.pick + 1) % n } }
+        .Up => { if n > 0 { d.shell.pick = (d.shell.pick + n - 1) % n } }
+        .Space => { d.shell.query.push(" "); d.shell.pick = 0 }
+        .Backspace => { shorten(mut d.shell.query); d.shell.pick = 0 }
+        _ => {}
+    }
+}
+
+/// Does what the marked row says.
+pub fn Desk.choose(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let all = d.results()
+    if d.shell.pick >= all.len() { return }
+    let goal: Goal = match all[d.shell.pick].goal { .Do(c) => .Do(c), .Lab(s) => .Lab(s.clone()), .Part(k) => .Part(k), .Line(s) => .Line(s.clone()) }
+    d.perform(.Close)?
+    match goal {
+        .Do(c) => d.perform(c)?
+        .Lab(path) => d.reopen(lab_path(path))?
+        .Part(k) => { d.bench.placing = .Some(k); d.focus = .None }
+        .Line(s) => {
+            let was = d.ide.log.len()
+            d.ide.command = s
+            d.run_command()?
+            if d.ide.log.len() > was + 1 { d.note = d.ide.log[was + 1].clone() }
+        }
+    }
+}
+
+/// Modern keys. Letters without Ctrl belong to the board and are handled where text arrives.
+pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cmd> {
+    match key {
+        .F { n } => match n {
+            5 => .Some(.RunOrPause), 7 => .Some(.Build), 9 => .Some(.Break)
+            10 => if ctrl { .Some(.ToCursor) } else { .Some(.Over) }
+            11 => if shift || ctrl { .Some(.Out) } else { .Some(.Into) }
+            _ => .None
+        }
+        .Enter => if ctrl { .Some(.RunOrPause) } else { .None }
+        .Char { ch } => {
+            if !ctrl { return .None }
+            let c = (ch | 32).to_u8()
+            if shift {
+                match c { 'b' => { return .Some(.Build) }, 'd' => { return .Some(.Dark) }, 'r' => { return .Some(.Reset) }, 'p' => { return .Some(.Find) }, _ => {} }
+            }
+            match c {
+                'k' => .Some(.Find), 'b' => .Some(.CodeSide), 'i' => .Some(.InfoSide)
+                '1' => .Some(.Info { tab: 0 }), '2' => .Some(.Info { tab: 1 }), '3' => .Some(.Info { tab: 2 }), '4' => .Some(.Info { tab: 3 })
+                _ => shortcut(.Ide, key, shift, ctrl)
+            }
+        }
+        _ => .None
+    }
+}

@@ -12,10 +12,25 @@ pub fn View.parse(s: str) -> Option<View> {
     match s { "ide" | "beil" => .Some(.Ide), "schematic" | "broteus" => .Some(.Schematic), "split" => .Some(.Split), _ => .None }
 }
 
+/// What the modern look shows around the board.
+pub struct Shell {
+    pub dark: bool = true
+    pub code: bool = true
+    pub info: bool = true
+    /// Inspector page: 0 registers, 1 memory, 2 serial, 3 assembly.
+    pub tab: u64 = 0
+    pub finding: bool = false
+    pub query: str = ""
+    pub pick: u64 = 0
+}
+
 pub struct Desk {
     pub session: lab.Session
     pub home: View
     pub look: Look = .Legacy
+    pub shell: Shell
+    /// How large the whole interface is drawn, in either look.
+    pub size: f64 = 1.0
     pub ide: Ide
     pub bench: Bench
     pub running: bool = false
@@ -52,14 +67,14 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, camera: .None, recorder: .None, found: [], titles: [] }
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, camera: .None, recorder: .None, found: [], titles: [] }
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

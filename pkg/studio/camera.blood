@@ -56,11 +56,14 @@ pub fn Desk.shoot(mut d: Desk, view: View, w: u64, h: u64) -> bool needs { ui.Wi
     d.menu = .None
     let high = d.ide.row_high
     d.ide.row_high = 16.0
+    let foot = d.bench.foot
+    d.bench.foot = 0.0
     paint(d, mut p, view, .Legacy, true)
     d.pointer_x = x
     d.pointer_y = y
     d.menu = menu
     d.ide.row_high = high
+    d.bench.foot = foot
     let fresh = cam.draw(move p)
     d.camera = .Some(move cam)
     fresh

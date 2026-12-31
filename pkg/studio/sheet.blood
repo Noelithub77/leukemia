@@ -3,6 +3,8 @@ namespace studio
 
 @derive(Copy)
 pub struct Ink {
+    /// Whether the lab's name is written on the sheet.
+    pub titled: bool = false
     pub paper: u32, pub grid: u32, pub edge: u32
     pub outline: u32, pub fill: u32, pub wire: u32
     pub text: u32, pub faint: u32
@@ -11,6 +13,7 @@ pub struct Ink {
 }
 
 pub const CLASSIC: Ink = Ink {
+    titled: true
     paper: 0xDEDCCB, grid: 0xC6C5B6, edge: 0x2020A0
     outline: 0x800000, fill: 0xC8C5A5, wire: 0x005000
     text: 0x000000, faint: 0x303030
@@ -29,6 +32,7 @@ pub fn Frame.y(f: Frame, y: f64) -> f64 { f.oy + y * f.unit }
 pub fn Bench.frame(b: Bench, room: Area) -> Frame {
     let w = b.layout.w.to_f64()
     let h = b.layout.h.to_f64()
+    let room = area(room.x, room.y, room.w, room.h - b.foot)
     let unit = std.num.min(std.num.min(room.w / w, room.h / h), 16.0) * b.zoom
     Frame {
         ox: room.x + (room.w - w * unit) / 2.0 - b.layout.x.to_f64() * unit + b.pan_x
@@ -91,7 +95,7 @@ pub fn draw_sheet(d: Desk, mut p: Paper, room: Area, ink: Ink) {
     while f.y(gy) < room.bottom() { p.box(area(room.x, f.y(gy), room.w, 1.0 / p.zoom), ink.grid); gy += every }
     let border = area(f.x(l.x.to_f64() + 1.0), f.y(l.y.to_f64() + 1.0), (l.w.to_f64() - 3.0) * f.unit, (l.h.to_f64() - 2.0) * f.unit)
     p.frame(border, ink.edge, 1.0)
-    p.text(border.x + f.unit, border.y + f.unit * 1.6, s.name, ink.edge, .Bold, f.unit * 1.5)
+    if ink.titled { p.text(border.x + f.unit, border.y + f.unit * 1.6, s.name, ink.edge, .Bold, f.unit * 1.5) }
     p.hit(room, .Sheet)
 
     p.over()

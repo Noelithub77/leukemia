@@ -1,0 +1,78 @@
+/// Cards that float over the modern look: the first-run note and every question the programs ask.
+namespace studio
+
+/// A raised card in the middle of a dimmed window. Clicking outside does `away`.
+pub fn float_card(mut p: Paper, room: Area, w: f64, high: f64, h: Hue, away: Act) -> Area {
+    p.over()
+    p.box(room, 0x000000, 0.0, 0.0, 0, 0.5)
+    p.hit(room, away)
+    let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + (room.h - high) / 2.0), w, high)
+    p.box(area(a.x, a.y + 12.0, a.w, a.h), 0x000000, 20.0, 0.0, 0, 0.25)
+    p.over()
+    p.box(a, h.card, 18.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+    a
+}
+
+/// Shown once, the first time either program opens.
+pub fn draw_hello(d: Desk, mut p: Paper, room: Area) {
+    if !d.hello { return }
+    let h = d.hue()
+    let a = float_card(mut p, room, 440.0, 250.0, h, .Nothing)
+    p.text(a.x + 30.0, a.y + 42.0, "Two keys to know", h.ink, .Bold, 21.0)
+    let rows: [(str, str); 2] = [("Find anything", "Ctrl K"), ("Modern or classic look", "Ctrl M")]
+    for i in 0..2u64 {
+        let y = a.y + 96.0 + i.to_f64() * 46.0
+        if i > 0 { p.box(area(a.x + 30.0, y - 23.0, a.w - 60.0, 1.0), h.rule) }
+        p.text(a.x + 30.0, y, rows[i].0, h.ink, .Sans, 15.0)
+        let _ = key_caps(mut p, a.right() - 30.0, y, rows[i].1, h)
+    }
+    let ok = area(a.right() - 30.0 - 88.0, a.bottom() - 64.0, 88.0, 38.0)
+    p.box(ok, h.red, 11.0)
+    p.text_mid(ok.x + 44.0, ok.y + 19.0, "Start", 0xFFFFFF, .Bold, 14.0)
+    p.hit(ok, .Do(.GotIt))
+    let old = area(a.x + 18.0, ok.y, 144.0, 38.0)
+    if old.holds(d.pointer_x, d.pointer_y) { p.box(old, h.wash, 11.0) }
+    p.text_mid(old.x + 72.0, old.y + 19.0, "Use classic look", h.soft, .Sans, 14.0)
+    p.hit(old, .Do(.Legacy))
+}
+
+priv fn modern_dialog(d: Desk, mut p: Paper, room: Area) {
+    let h = d.hue()
+    match d.dialog {
+        .None => {}
+        .About => {
+            let a = float_card(mut p, room, 440.0, 188.0, h, .Do(.Close))
+            p.text(a.x + 30.0, a.y + 42.0, "beil and broteus $VERSION", h.ink, .Bold, 19.0)
+            let lines: [str; 4] = ["8051 lab tools that run natively, built with Blood.", "Compiler: SDCC. Icons: own drawings and Lucide (ISC).", "An independent project, not affiliated with Arm Keil,", "Labcenter Electronics or their products."]
+            for i in 0..4u64 { p.text(a.x + 30.0, a.y + 82.0 + i.to_f64() * 22.0, lines[i], h.soft, .Sans, 13.5) }
+        }
+        _ => {
+            let new = d.dialog is .New
+            let rows = if new { d.found.len() + 1 } else { 0 }
+            let a = float_card(mut p, room, 480.0, 206.0 + (if new { rows.to_f64() * 38.0 + 34.0 } else { 0.0 }), h, .Do(.Close))
+            p.text(a.x + 30.0, a.y + 42.0, heading(d), h.ink, .Bold, 19.0)
+            p.text(a.x + 30.0, a.y + 78.0, asks(d), h.soft, .Sans, 13.0)
+            let f = area(a.x + 30.0, a.y + 92.0, a.w - 60.0, 38.0)
+            p.box(f, h.page, 10.0, 1.0, h.red)
+            p.text(f.x + 13.0, f.y + 19.0, d.path, h.ink, .Mono, 14.0)
+            p.box(area(f.x + 15.0 + width(d.path, .Mono, 14.0), f.y + 10.0, 2.0, 18.0), h.red)
+            if new {
+                p.text(a.x + 30.0, a.y + 154.0, "Start with", h.soft, .Sans, 13.0)
+                for i in 0..rows {
+                    let r = area(a.x + 30.0, a.y + 168.0 + i.to_f64() * 38.0, a.w - 60.0, 38.0)
+                    let on = d.start == i
+                    if on { p.box(r, h.rose, 10.0) } else if r.holds(d.pointer_x, d.pointer_y) { p.box(r, h.wash, 10.0) }
+                    p.text(r.x + 13.0, r.y + 19.0, if i == 0 { "Blank" } else { d.titles[i - 1].clone() }, if on { h.rose_ink } else { h.ink }, .Sans, 14.0)
+                    if on { p.disc(r.right() - 18.0, r.y + 19.0, 4.0, h.rose_ink) }
+                    p.hit(r, .Start { at: i })
+                }
+            }
+            if !d.note.is_empty() { p.text(a.x + 30.0, a.bottom() - 38.0, fit(d.note, .Sans, 13.0, a.w - 160.0), h.rose_ink, .Sans, 13.0) }
+            let ok = area(a.right() - 30.0 - 88.0, a.bottom() - 58.0, 88.0, 38.0)
+            p.box(ok, h.red, 11.0)
+            p.text_mid(ok.x + 44.0, ok.y + 19.0, if new { "Create" } else { "Done" }, 0xFFFFFF, .Bold, 14.0)
+            p.hit(ok, .Accept)
+        }
+    }
+}

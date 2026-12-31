@@ -1,7 +1,12 @@
 /// The live window: turns system events into desk events and keeps the simulation at real speed.
 namespace studio
 
-pub struct Live { pub paper: Paper, pub inbox: Vec<Event> }
+pub struct Live {
+    pub paper: Paper
+    pub inbox: Vec<Event>
+    /// The screen's pixels per point.
+    pub scale: f64 = 1.0
+}
 
 priv fn from_input(e: ui.InputEvent) -> Option<Event> {
     let x = e.x.to_f64()
@@ -19,7 +24,7 @@ priv fn from_input(e: ui.InputEvent) -> Option<Event> {
 }
 
 pub fn draw_live(l: Live, mut v: ui.View<Event>) {
-    v.stack("root", ui.Box.fill()) { v => stage(l.paper, mut v, l.paper.zoom) }
+    v.stack("root", ui.Box.fill()) { v => stage(l.paper, mut v, l.scale) }
     v.on_input { move e => match from_input(e) { .Some(x) => ui.Reply<Event>.Send(x), .None => ui.Reply<Event>.Pass } }
 }
 
@@ -29,12 +34,17 @@ pub fn on_live(mut l: Live, move e: Event, move cmds: ui.Cmds<Event>) -> ui.Cmds
 /// screen's pixels per point, so edges and text land on whole pixels at 125% as well.
 pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     d.ide.row_high = if d.look is .Modern { 21.0 } else { 16.0 }
-    let p = Paper.new(w, h, scale)
+    d.bench.foot = if d.look is .Modern { 60.0 } else { 0.0 }
+    let size = d.shown_size(w)
+    let p = Paper.new(w / size, h / size, scale * size)
     paint(d, mut p, d.home, d.look, false)
     draw_tip(d, mut p)
     for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high } }
     p
 }
+
+/// The chosen size, held back where a narrow window could not fit it.
+priv fn Desk.shown_size(d: Desk, w: f64) -> f64 { std.num.max(std.num.min(d.size, w / 640.0), 0.5) }
 
 pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     let title = if home is .Schematic { "broteus" } else { "beil" }
@@ -42,11 +52,12 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     if !sh.is_open() { fail lab.Trouble { message: "could not open a window; `$title help` lists the commands that work without one" } }
     load_fonts(mut sh)
     let d = if path.is_empty() { Desk.blank(home) } else { Desk.open(path, home)? }
+    let kept = kept_choices()
+    d.look = .Modern
+    d.hello = kept.is_empty()
+    d.recall(kept)
+    d.focus = if d.look is .Modern && !d.shell.code || d.look is .Legacy && home is .Schematic { .None } else { .Editor }
     if path.is_empty() { d.perform(.Open) catch { lab.Trouble { message } => { d.note = message } } }
-    let kept = kept_look()
-    d.look = kept ?? .Modern
-    d.hello = kept is .None
-    if home is .Schematic { d.focus = if path.is_empty() { .Path } else { .None } }
     let scene = ui.Scene.open<Event>(64, 1280.0, 800.0)
     let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     let text = ui.OutlineText { advance: 8.5 }
@@ -66,9 +77,9 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         }
         let events = std.mem.take(mut live.inbox)
         let changed = events.len() > 0
-        for e in events { d.handle(e, live.paper) }
-        // Choosing a look, or closing the note about it, is remembered for next time.
-        if !d.hello && kept != .Some(d.look) { kept = .Some(d.look); keep_look(d.look) }
+        for e in events { d.handle(e.shrink(d.shown_size(w)), live.paper) }
+        // The look, its colours and size are remembered for next time.
+        if !d.hello && kept != d.choices() { kept = d.choices(); keep(kept) }
         if d.copied is .Some(s) { let _ = sh.clipboard_write(s); d.copied = .None }
         if d.wants_paste { d.wants_paste = false; if sh.clipboard_read() is .Some(s) { d.ide.editor.insert(s) }; changed = true }
         let now = std.perf.now_ns()
@@ -88,6 +99,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
             let next = d.picture(w, h, scale)
             if !next.same(live.paper) { scene.invalidate() }
             live.paper = move next
+            live.scale = scale
         }
         let kind = scene.step_with(live, mut sh, text, draw_live)
         if !(kind is ui.engine.FrameKind.Idle) {
@@ -106,16 +118,31 @@ priv fn look_file() -> str needs { std.sys.Env } {
     std.path.join(state, "leukemia/look")
 }
 
-priv fn kept_look() -> Option<Look> needs { std.sys.Env, std.sys.Fs } {
+priv fn kept_choices() -> str needs { std.sys.Env, std.sys.Fs } {
     let text = lab.read_if_there(look_file()) catch { lab.Trouble { .. } => Option<str>.None }
-    match (text ?? "").trim() { "modern" => .Some(.Modern), "legacy" => .Some(.Legacy), _ => .None }
+    (text ?? "").clone()
+}
+
+/// The choices worth keeping, one a line: look, colours, size in percent.
+priv fn Desk.choices(d: Desk) -> str {
+    "${if d.look is .Modern { "modern" } else { "legacy" }}\n${if d.shell.dark { "dark" } else { "light" }}\n${(d.size * 100.0 + 0.5).to_u64()}\n"
+}
+
+priv fn Desk.recall(mut d: Desk, text: str) {
+    for l in text.split("\n") {
+        match l.trim() {
+            "legacy" => { d.look = .Legacy }
+            "light" => { d.shell.dark = false }
+            other => { let n = std.num.parse_f64(other) catch { std.Malformed { .. } => { continue } }; d.size = std.num.max(0.6, std.num.min(n / 100.0, 2.5)) }
+        }
+    }
 }
 
 /// Failing to remember is not worth a message.
-priv fn keep_look(l: Look) needs { std.sys.Env, std.sys.Fs } {
+priv fn keep(text: str) needs { std.sys.Env, std.sys.Fs } {
     let file = look_file()
     std.sys.Fs.make_dir_all(std.path.parent(file) ?? ".") catch { std.sys.IoError { .. } => { return } }
-    lab.write_file(file, if l is .Modern { "modern\n" } else { "legacy\n" }) catch { lab.Trouble { .. } => {} }
+    lab.write_file(file, text) catch { lab.Trouble { .. } => {} }
 }
 
 priv fn pixels_per_point(w: ui.Window) -> f64 needs { ui.WindowHost } {

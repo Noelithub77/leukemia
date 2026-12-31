@@ -17,7 +17,7 @@ ICONS = {
     "select": "mouse-pointer-2", "wire": "spline", "add": "plus", "delete": "trash-2", "rotate": "rotate-cw",
     "zoom-in": "zoom-in", "zoom-out": "zoom-out", "fit": "maximize", "step": "step-forward", "light": "sun", "dark": "moon",
     "down": "chevron-down", "close": "x", "warn": "triangle-alert", "ok": "circle-check", "sheet": "circuit-board", "code": "code",
-    "split": "columns-2", "camera": "camera", "video": "video", "look": "layers",
+    "split": "columns-2", "camera": "camera", "video": "video", "look": "layers", "code-side": "panel-left", "info-side": "panel-right", "find": "search", "edit": "pencil", "film": "circle-dot",
 }
 
 def num(v): return round(float(v) * 10)

@@ -56,6 +56,8 @@ pub struct Bench {
     pub mouse_y: f64 = 0.0
     pub zoom: f64 = 1.0
     pub pan_x: f64 = 0.0
+    /// Height kept free below the drawing, for the modern run bar.
+    pub foot: f64 = 0.0
     pub pan_y: f64 = 0.0
 }
 pub fn Bench.new(s: board.Schematic) -> Bench { Bench { layout: board.layout(s) } }
@@ -63,8 +65,8 @@ pub fn Bench.new(s: board.Schematic) -> Bench { Bench { layout: board.layout(s) 
 /// Draws one view. `framed` adds the title bar a real window would get from the system.
 pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
     let all = p.visible()
-    let tone = if look is .Modern { MODERN_TONE } else { CLASSIC_TONE }
-    if look is .Modern { modern(d, mut p, all, view) } else {
+    let tone = if look is .Modern { modern_tone(d) } else { CLASSIC_TONE }
+    if look is .Modern { modern(d, mut p, all) } else {
         match view {
             .Ide => legacy_ide(d, mut p, all, framed)
             .Schematic => legacy_bench(d, mut p, all, framed)
@@ -82,8 +84,8 @@ pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
         }
     }
     if look is .Legacy && !framed { look_button(d, mut p, all) }
-    draw_picker(d, mut p, all, tone)
+    if look is .Legacy { draw_picker(d, mut p, all, tone) }
     draw_dialog(d, mut p, all, tone)
-    if look is .Modern { draw_toast(d, mut p, all) }
+    if look is .Modern && !framed { draw_finder(d, mut p, all) }
     if !framed { draw_hello(d, mut p, all) }
 }

@@ -28,6 +28,8 @@ Run `blood pkg lock` after changing a `package.blood`.
 ## Rules that are easy to break
 
 - **Methods:** add one to the table in `pkg/studio/methods.blood` and handle it in `dispatch.blood`. The command line, API, MCP and guide follow by themselves.
+- **Two looks:** `legacy*.blood` follows the lab programs; `modern*.blood` and `finder.blood` are our own design. Its keys are in `modern_shortcut`, its commands in `commands`, and new colours belong in `Hue`, for dark and light.
+- **Zoom:** event positions are shrunk by `Desk.size` before `handle`, so drawing code never needs to know it.
 - **Captures are legacy only.** `Camera` always paints the legacy look, without pointer or open menu.
 - **Captures must repeat exactly.** Nothing drawn may depend on wall-clock time. Only `window.blood` reads the real clock.
 - **Redraws:** a scene keeps its old frame until `scene.invalidate()`. Call it when app data changes.

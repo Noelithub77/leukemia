@@ -41,42 +41,8 @@ priv fn asks(d: Desk) -> str {
     }
 }
 
-priv fn key_cap(mut p: Paper, x: f64, y: f64, s: str) -> f64 {
-    let w = width(s, .Bold, 12.0) + 18.0
-    p.box(area(x, y + 1.5, w, 25.0), 0xD8D2C8, 6.0)
-    p.box(area(x, y, w, 25.0), 0xFFFFFF, 6.0, 1.0, 0xD8D2C8)
-    p.text(x + 9.0, y + 12.5, s, 0x24211D, .Bold, 12.0)
-    x + w + 5.0
-}
-
-/// Shown once, the first time either program opens.
-pub fn draw_hello(d: Desk, mut p: Paper, room: Area) {
-    if !d.hello { return }
-    p.over()
-    p.box(room, 0x1F1A16, 0.0, 0.0, 0, 0.35)
-    p.hit(room, .Nothing)
-    let a = area(std.f64.floor(room.x + (room.w - 420.0) / 2.0), std.f64.floor(room.y + (room.h - 216.0) / 2.0), 420.0, 216.0)
-    p.over()
-    p.box(a, 0xFDFCFA, 14.0)
-    p.text(a.x + 26.0, a.y + 36.0, "This is the modern look", 0x24211D, .Bold, 19.0)
-    p.text(a.x + 26.0, a.y + 66.0, "Prefer the classic lab layout? Switch at any time.", 0x7A746A, .Sans, 13.0)
-    p.text(a.x + 26.0, a.y + 85.0, "Nothing in your lab changes.", 0x7A746A, .Sans, 13.0)
-    let row = area(a.x + 26.0, a.y + 106.0, a.w - 52.0, 44.0)
-    p.box(row, 0xF5F2ED, 9.0)
-    p.text(row.x + 14.0, row.y + 22.0, "Modern or classic", 0x24211D, .Sans, 13.0)
-    let x = key_cap(mut p, row.right() - 86.0, row.y + 9.0, "Ctrl")
-    let _ = key_cap(mut p, x, row.y + 9.0, "M")
-    let ok = area(a.right() - 26.0 - 76.0, a.y + 166.0, 76.0, 32.0)
-    p.box(ok, 0xC22F47, 8.0)
-    p.text_mid(ok.x + 38.0, ok.y + 16.0, "Got it", 0xFFFFFF, .Bold, 13.0)
-    p.hit(ok, .Do(.GotIt))
-    let old = area(ok.x - 104.0, ok.y, 96.0, 32.0)
-    if old.holds(d.pointer_x, d.pointer_y) { p.box(old, 0xF5F2ED, 8.0) }
-    p.text_mid(old.x + 48.0, old.y + 16.0, "Use classic", 0x24211D, .Bold, 13.0)
-    p.hit(old, .Do(.Legacy))
-}
-
 pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
+    if d.look is .Modern { modern_dialog(d, mut p, room); return }
     match d.dialog {
         .None => {}
         .About => {

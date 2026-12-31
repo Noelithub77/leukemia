@@ -19,39 +19,60 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             let words = studio.split_words(args[i])?
             let _ = d.call(studio.call_from_words(words[0], [words[k].clone() for k in 1..words.len()])?)?
         }
-        for look in [studio.Look.Legacy, studio.Look.Modern] {
-            for view in [studio.View.Ide, studio.View.Schematic, studio.View.Split] {
-                d.look = look
-                d.home = view
-                let _ = cam.draw(d.picture(1440.0, 900.0))
-                cam.save(std.text.ascii_lower_str("build/looks/${name_of(look)}-${name_of_view(view)}.png"))?
-            }
-            if look is .Modern {
-                d.hello = true
-                let _ = cam.draw(d.picture(1440.0, 900.0))
-                cam.save("build/looks/hello.png")?
-                d.hello = false
-            }
-            d.home = .Ide
-            d.menu = .Some(0)
-            let _ = cam.draw(d.picture(1440.0, 900.0))
-            cam.save("build/looks/${name_of(look)}-menu.png")?
-            d.menu = .None
-            d.home = .Schematic
-            d.bench.picking = true
-            let _ = cam.draw(d.picture(1440.0, 900.0))
-            cam.save("build/looks/${name_of(look)}-parts.png")?
-            d.bench.picking = false
-            d.perform(.New)?
-            let _ = cam.draw(d.picture(1440.0, 900.0))
-            cam.save("build/looks/${name_of(look)}-new.png")?
-            d.perform(.Close)?
+        d.look = .Legacy
+        for view in [studio.View.Ide, studio.View.Schematic, studio.View.Split] {
+            d.home = view
+            shoot(mut d, mut cam, "legacy-${name_of(view)}")?
         }
+        d.home = .Ide
+        d.menu = .Some(0)
+        shoot(mut d, mut cam, "legacy-menu")?
+        d.menu = .None
+        d.home = .Schematic
+        d.bench.picking = true
+        shoot(mut d, mut cam, "legacy-parts")?
+        d.bench.picking = false
+        d.perform(.New)?
+        shoot(mut d, mut cam, "legacy-new")?
+        d.perform(.Close)?
+
+        d.look = .Modern
+        for dark in [true, false] {
+            let tone = if dark { "dark" } else { "light" }
+            d.shell.dark = dark
+            d.shell.code = true
+            d.shell.info = true
+            for tab in 0..4u64 { d.shell.tab = tab; shoot(mut d, mut cam, "$tone-tab$tab")? }
+            d.shell.code = false
+            d.shell.info = false
+            d.bench.selected = .Some(0)
+            shoot(mut d, mut cam, "$tone-board")?
+            d.bench.selected = .None
+            d.shell.code = true
+            d.perform(.Find)?
+            shoot(mut d, mut cam, "$tone-find")?
+            d.shell.query = "add l"
+            shoot(mut d, mut cam, "$tone-find-parts")?
+            d.perform(.New)?
+            d.shell.finding = false
+            shoot(mut d, mut cam, "$tone-new")?
+            d.perform(.Close)?
+            d.hello = true
+            shoot(mut d, mut cam, "$tone-hello")?
+            d.hello = false
+        }
+        d.size = 1.5
+        shoot(mut d, mut cam, "zoomed")?
         ""
     } catch { lab.Trouble { message } => message }
     d.close()
     if !worked.is_empty() { fail lab.Trouble { message: worked } }
 }
 
-priv fn name_of(l: studio.Look) -> str { match l { .Legacy => "legacy", .Modern => "modern" } }
-priv fn name_of_view(v: studio.View) -> str { match v { .Ide => "ide", .Schematic => "schematic", .Split => "split" } }
+/// One picture of the window as it stands.
+priv fn shoot(mut d: studio.Desk, mut cam: studio.Camera, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let _ = cam.draw(d.picture(1440.0, 900.0))
+    cam.save("build/looks/$name.png")?
+}
+
+priv fn name_of(v: studio.View) -> str { match v { .Ide => "ide", .Schematic => "schematic", .Split => "split" } }

@@ -1,353 +1,383 @@
-/// The modern look: the code or the sheet fills the window, one bar runs it, one inspector and one
-/// drawer explain it. Everything else waits in the menu.
+/// The modern look: code on one side, the board in the middle, an inspector on the other. Both sides
+/// close, one floating bar runs the lab, and the search box reaches everything else.
 namespace studio
 
-priv const PAGE: u32 = 0xFDFCFA
-priv const WASH: u32 = 0xF5F2ED
-priv const RULE: u32 = 0xE5E0D8
-priv const TYPE: u32 = 0x24211D
-priv const QUIET: u32 = 0x7A746A
-priv const RED: u32 = 0xC22F47
-priv const ROSE: u32 = 0xFBE9EB
-priv const GREEN: u32 = 0x2E8B57
-
-pub const MODERN_TONE: Tone = Tone { face: 0xFDFCFA, head: 0xFDFCFA, head_ink: 0x24211D, ink: 0x24211D, faint: 0x7A746A, field: 0xFFFFFF, line: 0xD8D2C8, pick: 0xFBE9EB, pick_ink: 0xA02238, round: 8.0 }
-
-priv const FRESH: Ink = Ink {
-    paper: 0xFBF9F5, grid: 0xF0ECE5, edge: 0xD8D2C8
-    outline: 0x34405A, fill: 0xEEF1F7, wire: 0x4C5F86
-    text: 0x24211D, faint: 0x69707E
-    high: 0xE0485C, low: 0x5B8DEF, idle: 0xC4C0B8
-    glass: 0xB5CC4B, dark: 0x27330A, chosen: 0xC22F47
+/// The colours around the board and the code.
+@derive(Copy)
+pub struct Hue {
+    pub page: u32, pub card: u32, pub wash: u32, pub rule: u32
+    pub ink: u32, pub soft: u32, pub faint: u32
+    pub red: u32, pub rose: u32, pub rose_ink: u32, pub off: u32
+    pub cap: u32, pub cap_edge: u32, pub note: u32
 }
 
-priv const PAGE_SKIN: Skin = Skin {
-    back: 0xFDFCFA, gutter: 0xFDFCFA, number: 0xB0A99D
-    plain: 0x24211D, key: 0xA02C6D, digits: 0x1C6FB5, quote: 0x2E7D4F, note: 0x958E82
-    here: 0xFFF3D6, ran: 0xA9D5B8, picked: 0xF6D5DA, stop: 0xC22F47, now: 0xD79A00
+const LIGHT: Hue = Hue {
+    page: 0xFBFAF8, card: 0xFFFFFF, wash: 0xF1EEE9, rule: 0xE3DED6
+    ink: 0x1F1D1B, soft: 0x716B62, faint: 0xA8A195
+    red: 0xBE1531, rose: 0xFAE6E9, rose_ink: 0xA3122B, off: 0xC9C3B8
+    cap: 0xFFFFFF, cap_edge: 0xD5CFC5, note: 0xC98A00
 }
 
-pub fn modern(d: Desk, mut p: Paper, room: Area, view: View) {
-    p.box(room, PAGE)
-    let bar = area(room.x, room.y, room.w, 48.0)
-    let body = area(room.x, bar.bottom() + 1.0, room.w, room.h - bar.h - 1.0)
-    match view {
-        .Ide => modern_code(d, mut p, body)
-        .Schematic => modern_sheet(d, mut p, body)
-        .Split => {
-            let half = std.f64.floor(room.w * 0.46)
-            let a = area(body.x, body.y, half, body.h)
-            let old = p.clip_to(a)
-            modern_code(d, mut p, a)
-            p.unclip(old)
-            p.box(area(body.x + half, body.y, 1.0, body.h), RULE)
-            modern_sheet(d, mut p, area(body.x + half + 1.0, body.y, body.w - half - 1.0, body.h))
-        }
-    }
+const DARK: Hue = Hue {
+    page: 0x111112, card: 0x1C1C1E, wash: 0x252528, rule: 0x2B2B2E
+    ink: 0xECE8E1, soft: 0x98938A, faint: 0x67635D
+    red: 0xC4122F, rose: 0x3A1219, rose_ink: 0xF2788C, off: 0x4B4844
+    cap: 0x252528, cap_edge: 0x3A3A3E, note: 0xD9B071
+}
+
+pub fn Desk.hue(d: Desk) -> Hue { if d.shell.dark { DARK } else { LIGHT } }
+
+pub fn modern_tone(d: Desk) -> Tone {
+    let h = d.hue()
+    Tone { face: h.card, head: h.card, head_ink: h.ink, ink: h.ink, faint: h.soft, field: h.page, line: h.rule, pick: h.rose, pick_ink: h.rose_ink, round: 12.0 }
+}
+
+const BOARD_LIGHT: Ink = Ink {
+    paper: 0xFFFFFF, grid: 0xF3F0EB, edge: 0xDDD7CD
+    outline: 0x3B3A3C, fill: 0xF6F3EE, wire: 0x8A6A2C
+    text: 0x1F1D1B, faint: 0x716B62
+    high: 0xD4213F, low: 0x4F76C4, idle: 0xC9C3B8
+    glass: 0xB9D04C, dark: 0x27330A, chosen: 0xBE1531
+}
+
+const BOARD_DARK: Ink = Ink {
+    paper: 0x161617, grid: 0x1E1E20, edge: 0x2F2F33
+    outline: 0xB9B3A8, fill: 0x202023, wire: 0xC9A164
+    text: 0xECE8E1, faint: 0x98938A
+    high: 0xE0304C, low: 0x5474BC, idle: 0x55534F
+    glass: 0xB5CC4B, dark: 0x27330A, chosen: 0xF0405C
+}
+
+const CODE_LIGHT: Skin = Skin {
+    back: 0xFBFAF8, gutter: 0xFBFAF8, number: 0xB3ACA0
+    plain: 0x1F1D1B, key: 0xB0173A, digits: 0x8A6414, quote: 0x3C7A3F, note: 0x968F83
+    here: 0xFAE6E9, ran: 0xB9D6BD, picked: 0xF3D3D9, stop: 0xBE1531, now: 0xBE1531
+}
+
+const CODE_DARK: Skin = Skin {
+    back: 0x111112, gutter: 0x111112, number: 0x57544F
+    plain: 0xE4E0D8, key: 0xE8607A, digits: 0xD9B071, quote: 0x9DBB84, note: 0x77736C
+    here: 0x2A181C, ran: 0x3F5A45, picked: 0x4A1822, stop: 0xD4213F, now: 0xD9B071
+}
+
+pub fn modern(d: Desk, mut p: Paper, room: Area) {
+    let h = d.hue()
+    p.box(room, h.page)
+    let bar = area(room.x, room.y, room.w, 44.0)
+    let body = area(room.x, bar.bottom(), room.w, room.h - bar.h)
+    // Both sides give way before the board does.
+    let info: f64 = if d.shell.info && room.w > 900.0 { 272.0 } else { 0.0 }
+    let code: f64 = if d.shell.code { std.num.min(std.num.max(std.f64.floor(room.w * 0.42), 320.0), 640.0) } else { 0.0 }
+    if code > 0.0 { code_side(d, mut p, area(body.x, body.y, code, body.h - 12.0), h) }
+    if info > 0.0 { inspector(d, mut p, area(body.right() - info, body.y, info, body.h), h) }
+    let left: f64 = if code > 0.0 { 4.0 } else { 12.0 }
+    let right: f64 = if info > 0.0 { 0.0 } else { 12.0 }
+    board_card(d, mut p, area(body.x + code + left, body.y, body.w - code - info - left - right, body.h - 12.0), h)
     p.over()
-    top_bar(d, mut p, bar, view)
-    draw_menu(d, mut p, bar, view)
+    top_bar(d, mut p, bar, h)
 }
 
-priv fn key_button(d: Desk, mut p: Paper, a: Area, icon: str, c: Cmd, tip: str, ink: u32) {
+priv fn key_button(d: Desk, mut p: Paper, a: Area, icon: str, c: Cmd, tip: str, h: Hue) {
     let live = d.can(c)
-    if d.on(c) && !(c is .Film) { p.box(a, ROSE, 6.0) } else if live && a.holds(d.pointer_x, d.pointer_y) { p.box(a, WASH, 6.0) }
-    p.icon(icon, a.x + (a.w - 18.0) / 2.0, a.y + (a.h - 18.0) / 2.0, 18.0, if live { ink } else { 0xCFC9BE })
+    if live && a.holds(d.pointer_x, d.pointer_y) { p.box(a, h.wash, 9.0) }
+    let on = c is .Wire && d.on(c)
+    if on { p.box(a, h.rose, 9.0) }
+    p.icon(icon, a.x + (a.w - 18.0) / 2.0, a.y + (a.h - 18.0) / 2.0, 18.0, if !live { h.off } else if on { h.rose_ink } else { h.ink }, 1.7)
     if live { p.hit(a, .Do(c), tip) }
 }
 
-priv fn top_bar(d: Desk, mut p: Paper, a: Area, view: View) {
-    p.box(a, PAGE)
-    p.box(area(a.x, a.bottom(), a.w, 1.0), RULE)
+/// Key caps for `Ctrl K`, ending at `right`. Returns where they start.
+pub fn key_caps(mut p: Paper, right: f64, mid: f64, keys: str, h: Hue, bright: bool = false) -> f64 {
+    let x = right
+    let words = [w.clone() for w in keys.split(" ")]
+    for i in 0..words.len() {
+        let w = words[words.len() - 1 - i].clone()
+        if w.is_empty() { continue }
+        let wide = std.num.max(width(w, .Bold, 11.0) + 12.0, 20.0)
+        x -= wide
+        p.box(area(x, mid - 10.0, wide, 20.0), if bright { mix(h.red, 0xFFFFFF, 0.16) } else { h.cap }, 5.0, 1.0, if bright { mix(h.red, 0xFFFFFF, 0.4) } else { h.cap_edge })
+        p.text_mid(x + wide / 2.0, mid, w, if bright { 0xFFFFFF } else { h.soft }, .Bold, 11.0)
+        x -= 4.0
+    }
+    x
+}
+
+priv fn top_bar(d: Desk, mut p: Paper, a: Area, h: Hue) {
     let m = a.y + a.h / 2.0
-    let wide = a.w >= 940.0
-    // Lab name, which opens the menu.
-    let name = fit(d.session.board.plan.name, .Bold, 14.0, if wide { 190.0 } else { 90.0 })
-    let w = width(name, .Bold, 14.0) + 42.0
-    let title = area(a.x + 10.0, a.y + 9.0, w, 30.0)
-    if d.menu is .Some(_) || title.holds(d.pointer_x, d.pointer_y) { p.box(title, WASH, 6.0) }
-    p.text(title.x + 10.0, m, name, TYPE, .Bold, 14.0)
-    p.icon("down", title.right() - 26.0, m - 7.0, 14.0, QUIET)
-    p.hit(title, .Menu { view, at: 0 }, "Menu")
-    if d.ide.editor.dirty || d.session.unsaved { p.disc(title.right() + 8.0, m, 3.5, RED); p.hit(area(title.right(), a.y, 18.0, a.h), .Do(.Save), "Unsaved changes. Click to save (Ctrl+S)") }
-    // Which view fills the window.
-    let views: [(str, str, Cmd, View); 3] = [("code", "Code", .ShowIde, .Ide), ("sheet", "Schematic", .ShowSheet, .Schematic), ("split", "Both", .ShowSplit, .Split)]
-    let total: f64 = 6.0
-    for v in views { total += if wide { width(v.1, .Sans, 12.5) + 42.0 } else { 34.0 } }
-    let x = title.right() + 24.0
-    p.box(area(x, a.y + 9.0, total, 30.0), WASH, 7.0)
-    x += 3.0
-    for v in views {
-        let vw = if wide { width(v.1, .Sans, 12.5) + 42.0 } else { 34.0 }
-        let c = area(x, a.y + 12.0, vw, 24.0)
-        let here = view == v.3
-        if here { p.box(c, 0xFFFFFF, 5.0, 1.0, RULE) }
-        p.icon(v.0, c.x + 9.0, m - 7.5, 15.0, if here { RED } else { QUIET })
-        if wide { p.text(c.x + 30.0, m, v.1, if here { TYPE } else { QUIET }, .Sans, 12.5) }
-        if !here { p.hit(c, .Do(v.2), v.1) }
-        x += vw
+    key_button(d, mut p, area(a.x + 8.0, m - 16.0, 32.0, 32.0), "code-side", .CodeSide, if d.shell.code { "Hide code (Ctrl+B)" } else { "Show code (Ctrl+B)" }, h)
+    key_button(d, mut p, area(a.right() - 40.0, m - 16.0, 32.0, 32.0), "info-side", .InfoSide, if d.shell.info { "Hide inspector (Ctrl+I)" } else { "Show inspector (Ctrl+I)" }, h)
+    let name = fit(d.session.board.plan.name, .Bold, 14.0, a.w * 0.3)
+    p.text(a.x + 50.0, m, name, h.ink, .Bold, 14.0)
+    let end = a.x + 50.0 + width(name, .Bold, 14.0)
+    p.hit(area(a.x + 46.0, a.y + 6.0, end - a.x - 42.0, 32.0), .Do(.FindLab), "Open another lab (Ctrl+O)")
+    if d.ide.editor.dirty || d.session.unsaved { p.disc(end + 13.0, m, 3.5, h.red); p.hit(area(end + 4.0, a.y, 20.0, a.h), .Do(.Save), "Unsaved changes. Click to save (Ctrl+S)") }
+    let x = key_caps(mut p, a.right() - 52.0, m, "Ctrl K", h)
+    let words = "Search or run"
+    let from = x - 6.0 - width(words, .Sans, 12.5)
+    p.text(from, m, words, h.soft, .Sans, 12.5)
+    p.hit(area(from - 6.0, a.y + 6.0, a.right() - 50.0 - from, 32.0), .Do(.Find))
+    // The latest result or mistake.
+    if !d.note.is_empty() {
+        let room = from - end - 80.0
+        let s = fit(d.note, .Sans, 12.5, room)
+        if room > 120.0 { p.text_mid((from + end) / 2.0, m, s, h.soft, .Sans, 12.5) }
     }
-    // Run controls, centred when there is room.
-    let steps = !(view is .Schematic)
-    let rx = std.num.max(x + 20.0, a.x + a.w / 2.0 - 40.0)
-    key_button(d, mut p, area(rx, a.y + 8.0, 32.0, 32.0), "build", .Build, "Build (F7)", TYPE)
-    let go = area(rx + 38.0, a.y + 8.0, 40.0, 32.0)
-    let now: Cmd = if d.running { .Stop } else { .Run }
-    let live = d.can(now)
-    p.box(go, if !live { 0xE9E4DB } else { RED }, 8.0)
-    p.icon(if d.running { "pause" } else { "run" }, go.x + 11.0, go.y + 7.0, 18.0, 0xFFFFFF, 2.0)
-    if live { p.hit(go, .Do(now), if d.running { "Pause (Esc)" } else { "Run (F5)" }) }
-    let bx = go.right() + 6.0
-    let keys: [(str, Cmd, str); 4] = [("over", .Over, "Step over (F10)"), ("into", .Into, "Step into (F11)"), ("out", .Out, "Step out (Ctrl+F11)"), ("reset", .Reset, "Reset")]
-    for i in 0..4u64 {
-        if !steps && i > 0 && i < 3 { continue }
-        key_button(d, mut p, area(bx, a.y + 8.0, 32.0, 32.0), keys[i].0, keys[i].1, keys[i].2, TYPE)
-        bx += 33.0
-    }
-    // Time, picture and video.
-    let e = a.right() - 12.0
-    key_button(d, mut p, area(e - 32.0, a.y + 8.0, 32.0, 32.0), "video", .Film, if d.recorder is .Some(_) { "Stop recording (Ctrl+R)" } else { "Record video (Ctrl+R)" }, if d.recorder is .Some(_) { RED } else { TYPE })
-    key_button(d, mut p, area(e - 66.0, a.y + 8.0, 32.0, 32.0), "camera", .Picture, "Save picture (Ctrl+P)", TYPE)
-    key_button(d, mut p, area(e - 100.0, a.y + 8.0, 32.0, 32.0), "look", .SwapLook, "Legacy look (Ctrl+M)", TYPE)
-    if d.session.program.ok && e - 114.0 - 96.0 > bx { p.text_end(e - 114.0, m, "${seconds_text(d.session.board, 6)} s", TYPE, .Mono, 13.0) }
 }
 
-/// The legacy menus without what this look already shows: panes, ports and the view switch.
-pub fn modern_menus(view: View) -> Vec<Menu> {
-    let out: Vec<Menu> = []
-    for m in menus(if view is .Schematic { .Schematic } else { .Ide }) {
-        let kept: Vec<Entry> = []
-        for x in m.entries {
-            let .Some(c) = x.cmd else { continue }
-            if c is .PaneCommand | .PaneDisasm | .PaneRegs | .PaneSerial | .Port0 | .Port1 | .Port2 | .Port3 | .ShowIde | .ShowSheet | .ShowSplit | .Modern | .Translate { continue }
-            kept.push(x.clone())
-        }
-        if kept.len() > 0 { out.push(Menu { title: m.title.clone(), entries: move kept }) }
+priv fn code_side(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let bad = if d.session.program.ok || d.ide.editor.dirty { 0 } else { std.num.min(d.session.program.diagnostics.len(), 5) }
+    let low = if bad > 0 { bad.to_f64() * 24.0 + 16.0 } else { 0.0 }
+    draw_editor(d, mut p, area(a.x, a.y + 4.0, a.w, a.h - 4.0 - low), if d.shell.dark { CODE_DARK } else { CODE_LIGHT }, false)
+    if bad == 0 { return }
+    let c = area(a.x + 12.0, a.bottom() - low, a.w - 20.0, low)
+    p.box(c, h.card, 10.0, 1.0, h.rule)
+    for i in 0..bad {
+        let x = d.session.program.diagnostics[i]
+        let y = c.y + 20.0 + i.to_f64() * 24.0
+        p.disc(c.x + 16.0, y, 3.5, if x.severity == "error" { h.red } else { h.note })
+        p.text(c.x + 28.0, y, "${x.line}", h.soft, .Mono, 12.0)
+        p.text(c.x + 62.0, y, fit(x.message, .Sans, 12.5, c.w - 74.0), h.ink, .Sans, 12.5)
     }
-    out
 }
 
-/// All commands, grouped as in the legacy menus, in one panel.
-priv fn draw_menu(d: Desk, mut p: Paper, bar: Area, view: View) {
-    if d.menu is .None { return }
-    let all = modern_menus(view)
-    let high: f64 = 0.0
-    for m in all { let h: f64 = 30.0; for x in m.entries { if x.cmd is .Some(_) { h += 25.0 } }; high = std.num.max(high, h) }
-    let col = 196.0
-    let a = area(bar.x + 10.0, bar.bottom() - 4.0, std.num.min(col * all.len().to_f64() + 16.0, bar.w - 20.0), high + 18.0)
+priv fn board_card(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let ink = if d.shell.dark { BOARD_DARK } else { BOARD_LIGHT }
+    p.box(a, ink.paper, 14.0, 1.0, h.rule)
+    let sheet = a.inset(6.0)
+    draw_sheet(d, mut p, sheet, ink)
     p.over()
-    p.box(area(a.x + 1.0, a.y + 5.0, a.w, a.h), 0x3A3020, 10.0, 0.0, 0, 0.12)
-    p.over()
-    p.box(a, 0xFFFFFF, 10.0, 1.0, RULE)
+    key_button(d, mut p, area(a.x + 10.0, a.y + 10.0, 34.0, 34.0), "add", .FindPart, "Add a part (A)", h)
+    if d.bench.selected is .Some(i) && d.drag is .None && i < d.session.board.plan.parts.len() { part_bar(d, mut p, sheet, i, h) }
+    let hint = if d.bench.placing is .Some(k) { "Click to place ${board.catalogue()[k].name}" } else if d.bench.wire_from is .Some(_) { "Click another pin" } else if d.bench.wiring { "Click a pin to start a wire" } else { "" }
+    if !hint.is_empty() {
+        let w = width(hint, .Sans, 12.5) + 28.0
+        let c = area(std.f64.floor(a.x + (a.w - w) / 2.0), a.y + 14.0, w, 30.0)
+        p.box(c, h.card, 15.0, 1.0, h.rule)
+        p.text_mid(c.x + w / 2.0, c.y + 15.0, hint, h.ink, .Sans, 12.5)
+    }
+    run_bar(d, mut p, a, h)
+    let n = d.session.board.problems().len()
+    if n > 0 && a.w > 560.0 {
+        let c = area(a.x + 14.0, a.bottom() - 52.0, 52.0, 32.0)
+        p.box(c, h.card, 10.0, 1.0, h.rule)
+        p.icon("warn", c.x + 9.0, c.y + 8.0, 16.0, h.note)
+        p.text(c.x + 32.0, c.y + 16.0, "$n", h.ink, .Sans, 12.5)
+        p.hit(c, .Do(.Messages), if n == 1 { "1 problem on the board" } else { "$n problems on the board" })
+        draw_messages(d, mut p, c.x, c.y - 8.0, modern_tone(d))
+    }
+}
+
+/// Rotate, edit and delete, above the chosen part.
+priv fn part_bar(d: Desk, mut p: Paper, sheet: Area, i: u64, h: Hue) {
+    let f = d.bench.frame(sheet)
+    let (x0, y0, x1, _y1) = d.session.board.plan.parts[i].bounds()
+    let mid = (f.x(x0.to_f64()) + f.x(x1.to_f64())) / 2.0
+    let a = area(std.f64.floor(std.num.max(sheet.x + 4.0, std.num.min(mid - 53.0, sheet.right() - 110.0))), std.f64.floor(std.num.max(sheet.y + 4.0, f.y(y0.to_f64()) - 44.0)), 106.0, 36.0)
+    p.box(a, h.card, 11.0, 1.0, h.rule)
     p.hit(a, .Nothing)
-    let old = p.clip_to(a)
-    for i in 0..all.len() {
-        let x = a.x + 8.0 + i.to_f64() * col
-        p.text(x + 10.0, a.y + 21.0, all[i].title, QUIET, .Bold, 11.5)
-        let y = a.y + 36.0
-        for it in all[i].entries {
-            let .Some(c) = it.cmd else { continue }
-            let r = area(x, y, col - 4.0, 25.0)
-            let live = d.can(c)
-            if live && r.holds(d.pointer_x, d.pointer_y) { p.box(r, WASH, 5.0) }
-            p.text(r.x + 10.0, r.y + 12.5, fit(it.label, .Sans, 12.0, col - 78.0), if !live { 0xBDB6AA } else if d.on(c) { RED } else { TYPE }, .Sans, 12.0)
-            p.text_end(r.right() - 8.0, r.y + 12.5, it.keys, 0xA8A195, .Sans, 10.5)
-            if live { p.hit(r, .Do(c)) }
-            y += 25.0
-        }
-    }
-    p.unclip(old)
+    let keys: [(str, Cmd, str); 3] = [("rotate", .Rotate, "Rotate (R)"), ("edit", .EditPart, "Edit (E)"), ("delete", .Delete, "Delete (Del)")]
+    for k in 0..3u64 { key_button(d, mut p, area(a.x + 3.0 + k.to_f64() * 33.5, a.y + 3.0, 33.0, 30.0), keys[k].0, keys[k].1, keys[k].2, h) }
 }
 
-priv fn modern_code(d: Desk, mut p: Paper, a: Area) {
-    let debug = d.ide.debugging && d.session.program.ok
-    let side = if debug && a.w > 640.0 { 268.0 } else { 0.0 }
-    let low = std.num.min(190.0, a.h * 0.3)
-    draw_editor(d, mut p, area(a.x, a.y + 8.0, a.w - side, a.h - low - 8.0), PAGE_SKIN, false)
-    let foot = area(a.x, a.bottom() - low, a.w - side, low)
-    drawer(d, mut p, foot, debug)
-    if side > 0.0 { inspector(d, mut p, area(a.right() - side, a.y, side, a.h)) }
+priv fn run_bar(d: Desk, mut p: Paper, board: Area, h: Hue) {
+    let full = board.w > 400.0
+    let w = if full { 356.0 } else { 150.0 }
+    let a = area(std.f64.floor(board.x + (board.w - w) / 2.0), board.bottom() - 66.0, w, 52.0)
+    p.box(area(a.x, a.y + 5.0, a.w, a.h), 0x000000, 16.0, 0.0, 0, if d.shell.dark { 0.35 } else { 0.07 })
+    p.over()
+    p.box(a, h.card, 16.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+    let go = area(a.x + 7.0, a.y + 7.0, 54.0, 38.0)
+    let live = d.running || d.can(.Run)
+    p.box(go, if live { h.red } else { h.wash }, 10.0)
+    p.icon(if d.running { "pause" } else { "run" }, go.x + 18.0, go.y + 10.0, 18.0, if live { 0xFFFFFF } else { h.off }, 2.0)
+    if live { p.hit(go, .Do(.RunOrPause), if d.running { "Pause (Ctrl+Enter)" } else { "Run (Ctrl+Enter)" }) }
+    let keys: [(str, Cmd, str); 3] = [("over", .Over, "Step over (F10)"), ("into", .Into, "Step into (F11)"), ("out", .Out, "Step out (Shift+F11)")]
+    let x = go.right() + 6.0
+    for k in 0..(if full { 3u64 } else { 2u64 }) { key_button(d, mut p, area(x, a.y + 8.0, 36.0, 36.0), keys[k].0, keys[k].1, keys[k].2, h); x += 38.0 }
+    if !full { return }
+    p.text(x + 8.0, a.y + 26.0, "${seconds_text(d.session.board, 3)} s", h.soft, .Mono, 13.5)
+    let filming = d.recorder is .Some(_)
+    let rec = area(a.right() - 44.0, a.y + 8.0, 36.0, 36.0)
+    if filming { p.box(rec, h.rose, 9.0) } else if rec.holds(d.pointer_x, d.pointer_y) { p.box(rec, h.wash, 9.0) }
+    p.disc(rec.x + 18.0, rec.y + 18.0, 6.0, h.red)
+    p.hit(rec, .Do(.Film), if filming { "Stop recording (Ctrl+R)" } else { "Record video (Ctrl+R)" })
 }
 
-priv fn drawer(d: Desk, mut p: Paper, a: Area, debug: bool) {
-    p.box(a, WASH)
-    p.box(area(a.x, a.y, a.w, 1.0), RULE)
-    let inside = area(a.x + 14.0, a.y + 36.0, a.w - 28.0, a.h - 44.0)
-    if !debug {
-        p.text(a.x + 18.0, a.y + 19.0, "Build", TYPE, .Bold, 12.5)
-        let old = p.clip_to(inside)
-        let q = d.session.program
-        let y = inside.y + 9.0
-        if q.diagnostics.len() == 0 { p.text(inside.x + 4.0, y, if q.ok { "${q.file} built, ${q.image.used} bytes" } else { "Not built yet. Press F7." }, QUIET, .Sans, 12.5) }
-        for x in q.diagnostics {
-            let bad = x.severity == "error"
-            p.icon("warn", inside.x + 4.0, y - 7.0, 14.0, if bad { RED } else { 0xC98A00 })
-            p.text(inside.x + 26.0, y, "${x.line}", QUIET, .Mono, 12.5)
-            p.text(inside.x + 62.0, y, x.message, TYPE, .Sans, 12.5)
-            y += 22.0
-        }
-        p.unclip(old)
-        return
+/// The search box over a dimmed window.
+pub fn draw_finder(d: Desk, mut p: Paper, room: Area) {
+    if !d.shell.finding { return }
+    let h = d.hue()
+    let all = d.results()
+    let rows = std.num.min(all.len(), 8)
+    // Keeps the marked row in view.
+    let first = if d.shell.pick >= 8 { d.shell.pick - 7 } else { 0 }
+    p.over()
+    p.box(room, 0x000000, 0.0, 0.0, 0, if d.shell.dark { 0.55 } else { 0.28 })
+    p.hit(room, .Do(.Close))
+    let w = std.num.min(560.0, room.w - 40.0)
+    let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + room.h * 0.14), w, 66.0 + std.num.max(rows, 1).to_f64() * 40.0)
+    p.box(area(a.x, a.y + 10.0, a.w, a.h), 0x000000, 18.0, 0.0, 0, 0.22)
+    p.over()
+    p.box(a, h.card, 16.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+    p.icon("find", a.x + 19.0, a.y + 19.0, 18.0, h.soft, 1.8)
+    let at = a.x + 50.0
+    let empty = d.shell.query.is_empty()
+    p.text(at, a.y + 28.0, if empty { "Find a command, lab or part" } else { d.shell.query.clone() }, if empty { h.faint } else { h.ink }, .Sans, 16.0)
+    p.box(area(at + (if empty { 0.0 } else { width(d.shell.query, .Sans, 16.0) }) + 1.0, a.y + 18.0, 2.0, 20.0), h.red)
+    if rows == 0 { p.text(at, a.y + 76.0, "Nothing matches", h.soft, .Sans, 14.0) }
+    for i in first..first + rows {
+        let r = area(a.x + 7.0, a.y + 58.0 + (i - first).to_f64() * 40.0, a.w - 14.0, 40.0)
+        let on = i == d.shell.pick
+        if on { p.box(r, h.red, 10.0) } else if r.holds(d.pointer_x, d.pointer_y) { p.box(r, h.wash, 10.0) }
+        let x = if all[i].keys.is_empty() { r.right() - 14.0 } else { key_caps(mut p, r.right() - 12.0, r.y + 20.0, all[i].keys, h, on) }
+        p.text(r.x + 14.0, r.y + 20.0, fit(all[i].label, .Sans, 14.0, x - r.x - 26.0), if on { 0xFFFFFF } else { h.ink }, .Sans, 14.0)
+        p.hit(r, .Found { at: i })
     }
-    let names: [str; 4] = ["Disassembly", "Memory", "Serial", "Command"]
-    let x = a.x + 10.0
+}
+
+/// Registers, memory, serial and assembly, one at a time.
+priv fn inspector(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let names: [str; 4] = ["Registers", "Memory", "Serial", "Assembly"]
+    let x = a.x + 12.0
     for i in 0..4u64 {
-        let w = width(names[i], .Bold, 12.5) + 18.0
-        let here = d.ide.drawer == i
-        p.text_mid(x + w / 2.0, a.y + 19.0, names[i], if here { TYPE } else { QUIET }, if here { .Bold } else { .Sans }, 12.5)
-        if here { p.box(area(x + 9.0, a.y, w - 18.0, 2.0), RED) }
-        p.hit(area(x, a.y, w, 34.0), .Tab { strip: 2, at: i })
+        let w = width(names[i], .Bold, 12.0) + 14.0
+        let here = d.shell.tab == i
+        p.text_mid(x + w / 2.0, a.y + 17.0, names[i], if here { h.ink } else { h.soft }, if here { .Bold } else { .Sans }, 12.0)
+        if here { p.box(area(x + 7.0, a.y + 29.0, w - 14.0, 2.0), h.red) }
+        else { p.hit(area(x, a.y, w, 34.0), .Do(.Info { tab: i }), "${names[i]} (Ctrl+${i + 1})") }
         x += w
     }
-    let old = p.clip_to(inside)
-    match d.ide.drawer {
-        0 => {
-            let rows = disasm_rows(d, (inside.h / 19.0).to_u64() + 1)
-            for i in 0..rows.len() {
-                let r = area(inside.x, inside.y + i.to_f64() * 19.0, inside.w, 19.0)
-                if rows[i].2 { p.box(r, 0xFFF3D6, 4.0) }
-                p.text(r.x + 6.0, r.y + 9.5, rows[i].0, if rows[i].1 { 0xA59D90 } else { TYPE }, .Mono, 12.5)
-                if !rows[i].1 { p.hit(r, .Code { at: rows[i].3 }) }
-            }
+    let page = area(a.x, a.y + 42.0, a.w, a.h - 54.0)
+    if d.shell.tab != 2 && !(d.ide.debugging && d.session.program.ok) {
+        p.text(page.x + 19.0, page.y + 12.0, "Run or step to look inside.", h.soft, .Sans, 12.5)
+        return
+    }
+    match d.shell.tab {
+        0 => registers_page(d, mut p, page, h)
+        1 => memory_page(d, mut p, page, h)
+        2 => serial_page(d, mut p, page, h)
+        _ => assembly_page(d, mut p, page, h)
+    }
+}
+
+priv fn memory_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let (space, from) = parse_address(d.ide.address)
+    let f = area(a.x + 18.0, a.y, a.w - 36.0, 28.0)
+    let on = d.focus is .Address
+    p.box(f, h.card, 8.0, 1.0, if on { h.red } else { h.rule })
+    p.text(f.x + 10.0, f.y + 14.0, d.ide.address, h.ink, .Mono, 12.5)
+    if on { p.box(area(f.x + 11.0 + width(d.ide.address, .Mono, 12.5), f.y + 6.0, 1.5, 16.0), h.red) }
+    p.hit(f, .Focus { at: .Address }, "Address, such as D:0x30, I:0x80, X:0 or C:0")
+    for r in 0..((a.h - 44.0) / 20.0).to_u64() {
+        let y = a.y + 50.0 + r.to_f64() * 20.0
+        let _ = d.session.peek(space, from + r * 8) catch { lab.Trouble { .. } => { break } }
+        p.text(a.x + 19.0, y, mcs51.hex(from + r * 8, 4), h.faint, .Mono, 12.0)
+        for k in 0..8u64 {
+            let v = d.session.peek(space, from + r * 8 + k) catch { lab.Trouble { .. } => { break } }
+            p.text(a.x + 60.0 + k.to_f64() * 24.5, y, mcs51.hex(v.to_u64(), 2), if v == 0 { h.off } else { h.ink }, .Mono, 12.0)
         }
-        1 => {
-            let (space, from) = parse_address(d.ide.address)
-            let f = area(inside.x + 2.0, inside.y + 1.0, 130.0, 22.0)
-            p.box(f, 0xFFFFFF, 5.0, 1.0, if d.focus is .Address { RED } else { RULE })
-            p.text(f.x + 8.0, f.y + 11.0, d.ide.address, TYPE, .Mono, 12.5)
-            if d.focus is .Address { p.box(area(f.x + 9.0 + width(d.ide.address, .Mono, 12.5), f.y + 4.0, 1.0, 14.0), RED) }
-            p.hit(f, .Focus { at: .Address }, "Address, such as D:0x30, I:0x80, X:0 or C:0")
-            for r in 0..((inside.h - 30.0) / 18.0).to_u64() {
-                let y = inside.y + 40.0 + r.to_f64() * 18.0
-                p.text(inside.x + 6.0, y, mcs51.hex(from + r * 16, 4), QUIET, .Mono, 12.5)
-                for k in 0..16u64 {
-                    let v = d.session.peek(space, from + r * 16 + k) catch { lab.Trouble { .. } => { break } }
-                    p.text(inside.x + 56.0 + k.to_f64() * 23.0, y, mcs51.hex(v.to_u64(), 2), if v == 0 { 0xC4BDB1 } else { TYPE }, .Mono, 12.5)
-                }
-            }
+    }
+}
+
+priv fn serial_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let f = area(a.x + 18.0, a.y, a.w - 36.0, a.h)
+    p.box(f, h.card, 10.0, 1.0, if d.focus is .Terminal { h.red } else { h.rule })
+    p.hit(f, .Focus { at: .Terminal }, "Click, then type to send")
+    let t = d.session.board.terminal_text()
+    if t.is_empty() {
+        p.text(f.x + 12.0, f.y + 18.0, if d.session.board.listens { "Nothing received yet" } else { "No terminal is wired to P3.1" }, h.soft, .Sans, 12.5)
+        return
+    }
+    let lines = [l.clone() for l in t.split("\n")]
+    let shown = std.num.min(lines.len(), ((f.h - 16.0) / 18.0).to_u64())
+    let old = p.clip_to(f.inset(8.0))
+    for i in 0..shown { p.text(f.x + 12.0, f.y + 18.0 + i.to_f64() * 18.0, lines[lines.len() - shown + i], h.ink, .Mono, 12.0) }
+    p.unclip(old)
+}
+
+priv fn assembly_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
+    let rows = disasm_rows(d, (a.h / 20.0).to_u64())
+    let old = p.clip_to(a)
+    for i in 0..rows.len() {
+        let r = area(a.x + 12.0, a.y + i.to_f64() * 20.0, a.w - 24.0, 20.0)
+        let t = rows[i].0
+        // Source lines are only a hint here; instructions drop the space letter and their bytes.
+        if rows[i].1 { p.text(r.x + 7.0, r.y + 10.0, fit(t.trim(), .Mono, 11.5, r.w - 10.0), h.faint, .Mono, 11.5); continue }
+        if rows[i].2 { p.box(r, h.rose, 6.0) }
+        if t.len() > 21 {
+            p.text(r.x + 7.0, r.y + 10.0, t[4..8], h.soft, .Mono, 12.0)
+            p.text(r.x + 48.0, r.y + 10.0, t[21..t.len()].trim(), h.ink, .Mono, 12.0)
         }
-        2 => {
-            let t = d.session.board.terminal_text()
-            draw_lines(mut p, inside, if t.is_empty() { [if d.session.board.listens { "Nothing received yet." } else { "No serial terminal is wired to P3.1 (TXD)." }] } else { [l.clone() for l in t.split("\n")] })
-            p.hit(inside, .Focus { at: .Terminal })
-        }
-        _ => {
-            draw_lines(mut p, area(inside.x, inside.y, inside.w, inside.h - 24.0), d.ide.log)
-            let y = inside.bottom() - 11.0
-            p.text(inside.x + 3.0, y, ">", RED, .MonoBold, 12.5)
-            p.text(inside.x + 18.0, y, d.ide.command, TYPE, .Mono, 12.5)
-            if d.focus is .Command { p.box(area(inside.x + 19.0 + width(d.ide.command, .Mono, 12.5), y - 7.0, 1.0, 14.0), RED) }
-            p.hit(inside, .Focus { at: .Command })
-        }
+        p.hit(r, .Code { at: rows[i].3 })
     }
     p.unclip(old)
 }
 
-priv fn inspector(d: Desk, mut p: Paper, a: Area) {
-    p.box(a, WASH)
-    p.box(area(a.x, a.y, 1.0, a.h), RULE)
+priv fn registers_page(d: Desk, mut p: Paper, a: Area, h: Hue) {
     let old = p.clip_to(a)
     let x = a.x + 20.0
-    let y = a.y + 24.0
+    let y = a.y + 12.0
     let now = lab.registers(d.session.board.cpu)
     let was = d.session.before
-    p.text(x, y, "Registers", TYPE, .Bold, 12.5)
-    y += 26.0
     for i in 0..8u64 {
         let cx = x + (i % 4).to_f64() * 58.0
         let cy = y + (i / 4).to_f64() * 38.0
-        p.text(cx, cy, "R$i", QUIET, .Sans, 11.0)
-        p.text(cx, cy + 16.0, mcs51.hex(now.r[i].to_u64(), 2), if now.r[i] != was.r[i] { RED } else { TYPE }, .Mono, 15.0)
+        p.text(cx, cy, "R$i", h.soft, .Sans, 11.0)
+        p.text(cx, cy + 16.0, mcs51.hex(now.r[i].to_u64(), 2), if now.r[i] != was.r[i] { h.rose_ink } else { h.ink }, .Mono, 15.0)
     }
     y += 78.0
     let main: [(str, u64, u64, bool); 5] = [("A", now.a, 2, now.a != was.a), ("B", now.b, 2, now.b != was.b), ("SP", now.sp, 2, now.sp != was.sp), ("DPTR", now.dptr, 4, now.dptr != was.dptr), ("PC", now.pc, 4, now.pc != was.pc)]
     let at: [f64; 5] = [0.0, 40.0, 80.0, 122.0, 178.0]
     for i in 0..5u64 {
-        p.text(x + at[i], y, main[i].0, QUIET, .Sans, 11.0)
-        p.text(x + at[i], y + 16.0, mcs51.hex(main[i].1, main[i].2), if main[i].3 { RED } else { TYPE }, .Mono, 15.0)
+        p.text(x + at[i], y, main[i].0, h.soft, .Sans, 11.0)
+        p.text(x + at[i], y + 16.0, mcs51.hex(main[i].1, main[i].2), if main[i].3 { h.rose_ink } else { h.ink }, .Mono, 15.0)
     }
     y += 44.0
     let flags: [(str, u8); 5] = [("CY", 7), ("AC", 6), ("F0", 5), ("OV", 2), ("P", 0)]
     for i in 0..5u64 {
         let on = (now.psw >> flags[i].1) & 1 == 1
         let c = area(x + i.to_f64() * 45.0, y - 10.0, 39.0, 20.0)
-        p.box(c, if on { ROSE } else { PAGE }, 5.0, 1.0, if on { 0xEDB6BF } else { RULE })
-        p.text_mid(c.x + c.w / 2.0, y, flags[i].0, if on { RED } else { 0xA8A195 }, .Sans, 11.0)
+        p.box(c, if on { h.rose } else { h.page }, 5.0, 1.0, if on { h.rose } else { h.rule })
+        p.text_mid(c.x + c.w / 2.0, y, flags[i].0, if on { h.rose_ink } else { h.faint }, .Sans, 11.0)
     }
     y += 42.0
-    p.text(x, y, "Ports", TYPE, .Bold, 12.5)
-    for k in 0..8u64 { p.text_mid(x + 46.0 + k.to_f64() * 22.0, y, "${7 - k}", 0xA8A195, .Sans, 10.5) }
+    p.text(x, y, "Ports", h.ink, .Bold, 12.5)
+    for k in 0..8u64 { p.text_mid(x + 46.0 + k.to_f64() * 22.0, y, "${7 - k}", h.faint, .Sans, 10.5) }
     y += 22.0
     for n in 0..4u64 {
         let pins = d.session.board.cpu.pins(n)
-        p.text(x, y, "P$n", QUIET, .Sans, 12.0)
+        p.text(x, y, "P$n", h.soft, .Sans, 12.0)
         for k in 0..8u64 {
             let on = (pins >> (7 - k).to_u8()) & 1 == 1
             let cx = x + 46.0 + k.to_f64() * 22.0
-            p.disc(cx, y, 6.0, if on { FRESH.high } else { PAGE }, 1.0, if on { FRESH.high } else { 0xCFC9BE })
+            p.disc(cx, y, 6.0, if on { h.red } else { h.page }, 1.0, if on { h.red } else { h.off })
             p.hit(area(cx - 11.0, y - 11.0, 22.0, 22.0), .Port { port: n, bit: 7 - k }, "P$n.${7 - k}: click to flip its latch")
         }
         y += 24.0
     }
     y += 20.0
-    p.text(x, y, "Call stack", TYPE, .Bold, 12.5)
+    p.text(x, y, "Call stack", h.ink, .Bold, 12.5)
     y += 24.0
     let rows: Vec<(str, u64)> = [(d.session.function_at(d.session.board.cpu.pc), d.session.board.cpu.pc)]
     for i in 0..d.session.calls.len() { let c = d.session.calls[d.session.calls.len() - 1 - i]; rows.push((d.session.function_at(c.from), c.from)) }
     for i in 0..rows.len() {
-        p.disc(x + 4.0, y, 3.0, if i == 0 { RED } else { 0xCFC9BE })
-        p.text(x + 16.0, y, fit(rows[i].0, .Sans, 12.5, 150.0), if i == 0 { TYPE } else { QUIET }, .Sans, 12.5)
-        p.text_end(a.right() - 20.0, y, mcs51.hex(rows[i].1, 4), QUIET, .Mono, 12.0)
+        p.disc(x + 4.0, y, 3.0, if i == 0 { h.rose_ink } else { h.off })
+        p.text(x + 16.0, y, fit(rows[i].0, .Sans, 12.5, 150.0), if i == 0 { h.ink } else { h.soft }, .Sans, 12.5)
+        p.text_end(a.right() - 20.0, y, mcs51.hex(rows[i].1, 4), h.soft, .Mono, 12.0)
         y += 22.0
     }
     p.unclip(old)
 }
 
-priv fn modern_sheet(d: Desk, mut p: Paper, a: Area) {
-    draw_sheet(d, mut p, a, FRESH)
-    p.over()
-    let tools: [(str, Cmd, str); 5] = [("select", .Select, "Select (Esc)"), ("add", .Parts, "Add parts (P)"), ("wire", .Wire, "Wire (W)"), ("rotate", .Rotate, "Rotate (+)"), ("delete", .Delete, "Delete (Del)")]
-    let dock = area(a.x + 14.0, a.y + 14.0, 40.0, 5.0 * 36.0 + 6.0)
-    p.box(area(dock.x, dock.y + 2.0, dock.w, dock.h), 0x3A3020, 10.0, 0.0, 0, 0.08)
-    p.over()
-    p.box(dock, 0xFFFFFF, 10.0, 1.0, RULE)
-    p.hit(dock, .Nothing)
-    for i in 0..5u64 { key_button(d, mut p, area(dock.x + 4.0, dock.y + 4.0 + i.to_f64() * 36.0, 32.0, 34.0), tools[i].0, tools[i].1, tools[i].2, TYPE) }
-    let zoom = area(a.right() - 120.0, a.bottom() - 48.0, 106.0, 34.0)
-    p.box(zoom, 0xFFFFFF, 9.0, 1.0, RULE)
-    p.hit(zoom, .Nothing)
-    let sizes: [(str, Cmd, str); 3] = [("zoom-out", .ZoomOut, "Zoom out"), ("zoom-in", .ZoomIn, "Zoom in"), ("fit", .Fit, "Zoom to fit")]
-    for i in 0..3u64 { key_button(d, mut p, area(zoom.x + 3.0 + i.to_f64() * 33.0, zoom.y + 2.0, 32.0, 30.0), sizes[i].0, sizes[i].1, sizes[i].2, TYPE) }
-    let n = d.session.board.problems().len()
-    if n > 0 {
-        let label = if n == 1 { "1 problem" } else { "$n problems" }
-        let c = area(a.x + 14.0, a.bottom() - 48.0, width(label, .Sans, 12.5) + 48.0, 34.0)
-        p.box(c, 0xFFFFFF, 9.0, 1.0, RULE)
-        p.icon("warn", c.x + 11.0, c.y + 9.0, 16.0, 0xC98A00)
-        p.text(c.x + 34.0, c.y + 17.0, label, TYPE, .Sans, 12.5)
-        p.hit(c, .Do(.Messages))
-        draw_messages(d, mut p, c.x, c.y - 8.0, MODERN_TONE)
-    }
-}
-
-/// The latest result or mistake, over the bottom of the window.
-pub fn draw_toast(d: Desk, mut p: Paper, room: Area) {
-    if d.note.is_empty() || !(d.dialog is .None) { return }
-    let s = fit(d.note, .Sans, 12.5, room.w - 120.0)
-    let w = width(s, .Sans, 12.5) + 36.0
-    p.over()
-    let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), room.bottom() - 50.0, w, 34.0)
-    p.box(a, 0x2B2722, 9.0)
-    p.text(a.x + 18.0, a.y + 17.0, s, 0xFFFFFF, .Sans, 12.5)
-}
-
 /// What the control under the pointer does.
 pub fn draw_tip(d: Desk, mut p: Paper) {
-    if d.tip.is_empty() || !(d.menu is .None) || !(d.drag is .None) { return }
+    if d.tip.is_empty() || d.shell.finding || !(d.menu is .None) || !(d.drag is .None) { return }
     let w = width(d.tip, .Sans, 11.5) + 16.0
     p.over()
     let y = if d.pointer_y + 46.0 > p.h { d.pointer_y - 30.0 } else { d.pointer_y + 20.0 }
     let a = area(std.num.min(d.pointer_x, p.w - w - 4.0), y, w, 22.0)
-    if d.look is .Modern { p.box(a, 0x2B2722, 5.0); p.text(a.x + 8.0, a.y + 11.0, d.tip, 0xFFFFFF, .Sans, 11.5) }
+    if d.look is .Modern { let h = d.hue(); p.box(a, h.ink, 6.0); p.text(a.x + 8.0, a.y + 11.0, d.tip, h.page, .Sans, 11.5) }
     else { p.box(a, 0xFFFFE1); p.frame(a, 0x606060); p.text(a.x + 8.0, a.y + 11.0, d.tip, INK, .Sans, 11.5) }
 }

@@ -21,13 +21,17 @@ pub enum Act {
     Pick { at: u64 }
     Lab { at: u64 }
     Start { at: u64 }
+    /// The same as Enter in the open question.
+    Accept
+    /// A row of the command search.
+    Found { at: u64 }
     /// A pane's scroll wheel area.
     Scroll { pane: u64 }
 }
 
 /// Where typing goes.
 @derive(Copy, Eq, Show)
-pub enum Focus { None, Editor, Command, Address, Terminal, Path }
+pub enum Focus { None, Editor, Command, Address, Terminal, Path, Find }
 
 @derive(Copy, Eq, Show)
 pub enum Cmd {
@@ -37,6 +41,8 @@ pub enum Cmd {
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs
     Port0, Port1, Port2, Port3
     Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
-    Legacy, Modern, SwapLook, GotIt, ShowIde, ShowSheet, ShowSplit
+    Legacy, Modern, SwapLook, GotIt, Dark,
+    Bigger, Smaller, PlainSize
+    Find, FindPart, FindLab, CodeSide, InfoSide, Info { tab: u64 }, RunOrPause, EditPart, ShowIde, ShowSheet, ShowSplit
     Picture, Film, Messages,  About, Close, Quit
 }

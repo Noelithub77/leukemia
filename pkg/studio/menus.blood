@@ -48,6 +48,7 @@ pub fn Desk.can(d: Desk, c: Cmd) -> bool {
         .Run | .Into | .Over | .Out | .ToCursor => !d.running && d.session.board.cpu.fault is .None && (d.session.program.ok || !d.session.board.plan.source.is_empty())
         .Stop => d.running
         .ShowNow | .PaneCommand | .PaneDisasm | .PaneSerial | .PaneRegs | .Port0 | .Port1 | .Port2 | .Port3 => debug
+        .EditPart => d.bench.selected is .Some(_)
         .ClearBreaks => d.session.breaks.len() > 0
         _ => true
     }
@@ -70,6 +71,8 @@ pub fn Desk.on(d: Desk, c: Cmd) -> bool {
         .Wire => d.bench.wiring
         .Select => !d.bench.wiring && !d.bench.picking
         .Messages => d.bench.messages
+        .CodeSide => d.shell.code
+        .InfoSide => d.shell.info
         .Film => d.recorder is .Some(_)
         _ => false
     }

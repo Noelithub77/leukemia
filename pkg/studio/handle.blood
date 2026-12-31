@@ -15,6 +15,18 @@ pub enum Event {
     Text { text: str }
 }
 
+/// Moves an event from window points to the drawing's own units, when the interface is zoomed.
+pub fn Event.shrink(e: Event, by: f64) -> Event {
+    match e {
+        .Down { x, y, clicks, shift } => .Down { x: x / by, y: y / by, clicks, shift }
+        .Move { x, y } => .Move { x: x / by, y: y / by }
+        .Up { x, y } => .Up { x: x / by, y: y / by }
+        .Wheel { x, y, by: d } => .Wheel { x: x / by, y: y / by, by: d }
+        .Key { key, shift, ctrl } => .Key { key, shift, ctrl }
+        .Text { text } => .Text { text: text.clone() }
+    }
+}
+
 /// Applies one event against the frame it was aimed at. Mistakes become the status line.
 pub fn Desk.handle(mut d: Desk, e: Event, p: Paper) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
     try {
@@ -66,6 +78,8 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
         .Device { at: k } => { d.bench.placing = if d.bench.placing == .Some(k) { .None } else { .Some(k) } }
         .Pick { at: k } => { d.bench.placing = .Some(k); d.bench.picking = false }
         .Lab { at: k } => { d.path = d.found[k].clone(); d.accept()? }
+        .Accept => d.accept()?
+        .Found { at: k } => { d.shell.pick = k; d.choose()? }
         .Start { at: k } => { d.start = k }
         .Pin { part, pin } => d.click_pin(board.PinRef { part, pin })?
         .Part { at: k } => {
@@ -74,10 +88,7 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
             d.bench.selected = .Some(k)
             d.bench.chosen_net = .None
             if clicks >= 2 {
-                let q = d.session.board.plan.parts[k]
-                d.path = if q.kind is .Mcu(_) { board.clock_text(d.session.board.plan.clock_hz) } else { q.value.clone() }
-                d.dialog = .Value { part: k }
-                d.focus = .Path
+                d.perform(.EditPart)?
             } else { d.drag = .Part { x, y } }
         }
         .Sheet => {
@@ -211,12 +222,17 @@ pub fn Desk.zoom_at(mut d: Desk, room: Area, x: f64, y: f64, by: f64) {
     d.bench.pan_y += y - b.y(gy)
 }
 
-priv fn Desk.typed(mut d: Desk, text: str) {
+priv fn Desk.typed(mut d: Desk, text: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
     match d.focus {
         .Editor => { d.ide.editor.insert(text); let rows = d.ide.rows; d.ide.editor.show(rows) }
         .Command => d.ide.command.push(text)
         .Address => d.ide.address.push(text)
         .Path => d.path.push(text)
+        .Find => { d.shell.query.push(text); d.shell.pick = 0 }
+        .None if d.look is .Modern => {
+            let c: Option<Cmd> = match std.text.ascii_lower_str(text) { "a" => .Some(.FindPart), "w" => .Some(.Wire), "r" => .Some(.Rotate), "e" => .Some(.EditPart), "f" => .Some(.Fit), _ => .None }
+            if c is .Some(x) && d.can(x) { d.perform(x) catch { lab.Trouble { message } => { d.note = message } } }
+        }
         .Terminal => if !d.session.board.type_text(text) { d.note = "No serial terminal is wired to P3.0" }
         .None => {
             match std.text.ascii_lower_str(text) {
@@ -259,6 +275,7 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
                 'z' => if shift { .Some(.Redo) } else { .Some(.Undo) }
                 'y' => .Some(.Redo), 'x' => .Some(.Cut), 'c' => .Some(.Copy), 'v' => .Some(.Paste), 'a' => .Some(.SelectAll)
                 'p' => .Some(.Picture), 'r' => .Some(.Film), 'm' => .Some(.SwapLook)
+                '=' | '+' => .Some(.Bigger), '-' => .Some(.Smaller), '0' => .Some(.PlainSize)
                 _ => .None
             }
         }
@@ -267,15 +284,17 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
 }
 
 priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
-    let chosen = shortcut(d.home, key, shift, ctrl)
+    let chosen = if d.look is .Modern { modern_shortcut(key, shift, ctrl) } else { shortcut(d.home, key, shift, ctrl) }
     if d.hello {
         if key is .Enter | .Escape { d.perform(.GotIt)? } else if chosen is .Some(.SwapLook) { d.perform(.SwapLook)? }
         return
     }
     if chosen is .Some(c) {
+        if d.shell.finding { d.perform(.Close)?; if c is .Find { return } }
         if d.can(c) { d.perform(c)? }
         return
     }
+    if d.shell.finding { d.find_key(key)?; return }
     if key is .Escape {
         if d.menu is .Some(_) { d.menu = .None }
         else if !(d.dialog is .None) || d.bench.picking || d.bench.messages { d.perform(.Close)? }
@@ -308,6 +327,7 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
             d.ide.editor = move e
         }
         .None => {
+            if key is .Space && d.look is .Modern { d.perform(.RunOrPause)? }
             if key is .Delete | .Backspace { if d.can(.Delete) { d.perform(.Delete)? } }
             let by = 24.0
             match key { .Left => { d.bench.pan_x += by }, .Right => { d.bench.pan_x -= by }, .Up => { d.bench.pan_y += by }, .Down => { d.bench.pan_y -= by }, _ => {} }
