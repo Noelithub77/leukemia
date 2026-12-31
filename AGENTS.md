@@ -20,7 +20,7 @@
 blood check                   # types and lint
 blood test studio             # one package; run packages in parallel
 scripts/build                 # both programs into build/
-blood build preview.main -o build/preview && build/preview labs/lcd-16x2 "run 1s"
+blood build preview.main -o build/preview && build/preview labs/lab2-lcd-16x2 "run 1s"
 ```
 
 Run `blood pkg lock` after changing a `package.blood`.

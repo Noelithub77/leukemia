@@ -1,4 +1,4 @@
-name: LED blink
+name: "Lab 1: LED blink"
 source: main.c
 clock: 12MHz
 

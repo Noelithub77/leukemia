@@ -89,15 +89,15 @@ pub fn Desk.call(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, st
     out
 }
 
-priv fn Desk.edit(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Fs } fails { lab.Trouble } {
+priv fn Desk.edit(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
     match c.method.name {
         "new" => {
-            create_lab(c.text("path"), c.text("name", "Untitled"))?
+            create_lab(c.text("path"), c.text("name", ""), c.text("from", ""))?
             d.reopen(std.path.join(c.text("path"), "lab.yaml"))?
             lab.object([("path", lab.text(d.session.path))])
         }
         "open" => {
-            d.reopen(lab_path(c.text("path")))?
+            d.reopen(find_lab(c.text("path"))?)?
             lab.object([("path", lab.text(d.session.path)), ("name", lab.text(d.session.board.plan.name)), ("source", lab.text(d.session.board.plan.source)), ("problems", d.session.problems_json())])
         }
         "save" => { d.session.save()?; lab.object([("path", lab.text(d.session.path))]) }

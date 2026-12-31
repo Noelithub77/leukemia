@@ -10,13 +10,98 @@ const STARTER: str = "#include <reg51.h>\n\nsbit LED = P1^0;\n\nvoid main(void)\
 
 const STARTER_LAB: str = "source: main.c\nclock: 12MHz\n\nparts:\n  - {id: U1, type: AT89C51, at: [22, 8]}\n  - {id: D1, type: LED-RED, at: [10, 24]}\n  - {id: R1, type: RES, at: [8, 15], rotate: 90, value: 330}\n\nnets:\n  VCC: [VCC, R1.1, U1.EA]\n  LED: [R1.2, D1.A]\n  P1.0: [D1.K, U1.P1.0]\n"
 
-pub fn create_lab(path: str, name: str) needs { std.sys.Fs } fails { lab.Trouble } {
+/// Creates a lab, blank or as a copy of `from`: a template such as `lab1`, or any lab folder.
+/// Without a name, a copy keeps its title and a blank lab takes the folder's.
+pub fn create_lab(path: str, name: str, from: str) needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
     let file = std.path.join(path, "lab.yaml")
     if lab.read_if_there(file)? is .Some(_) { fail lab.Trouble { message: "`$file` already exists" } }
+    let (text, dir) = if from.is_empty() { ("name: Untitled\n$STARTER_LAB", "") } else {
+        let source = named(templates_home(), from) ?? lab_path(from)
+        (lab.read_file(source)?, std.path.parent(source) ?? ".")
+    }
+    let plan = board.parse_schematic(text) catch { board.BadLab { message } => fail lab.Trouble { message } }
+    let program = if dir.is_empty() || plan.source.is_empty() { STARTER } else { lab.read_file(std.path.join(dir, plan.source))? }
+    if !name.is_empty() { plan.name = name.clone() } else if from.is_empty() { plan.name = (std.path.file_name(path) ?? "Untitled").clone() }
     std.sys.Fs.make_dir_all(path) catch { e => fail lab.io_trouble(path, e) }
-    let plan = board.parse_schematic("name: \"${name.replace("\\", "").replace("\"", "'")}\"\n$STARTER_LAB") catch { board.BadLab { message } => fail lab.Trouble { message } }
     lab.write_file(file, plan.to_yaml())?
-    lab.write_file(std.path.join(path, "main.c"), STARTER)?
+    if !plan.source.is_empty() { lab.write_file(std.path.join(path, plan.source), program)? }
+}
+
+/// Where new labs go: `labs` here when there is one, else the folder `scripts/install` set up.
+/// App launchers often start programs in the home folder.
+priv fn labs_home() -> str needs { std.sys.Env, std.sys.Fs } {
+    let there = installed("labs")
+    if is_folder("labs") || !is_folder(there) { "labs" } else { there }
+}
+
+/// Labs to copy from. Installed ones are kept apart from the labs people edit.
+priv fn templates_home() -> str needs { std.sys.Env, std.sys.Fs } {
+    if is_folder("labs/lab1-led-blink") { "labs" } else { installed("templates") }
+}
+
+priv fn installed(name: str) -> str needs { std.sys.Env } {
+    let data = std.sys.Env.var("XDG_DATA_HOME") ?? std.path.join(std.sys.Env.var("HOME") ?? "", ".local/share")
+    std.path.join(data, "leukemia/$name")
+}
+
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    let _ = std.sys.Fs.list(path) catch { std.sys.IoError { .. } => { return false } }
+    true
+}
+
+/// Folders in `dir` that hold a lab, in order.
+priv fn labs_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => { return out } }
+    for e in entries {
+        let text = lab.read_if_there(std.path.join(dir, "${e.name}/lab.yaml")) catch { lab.Trouble { .. } => Option<str>.None }
+        if text is .Some(_) { out.push(e.name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+/// Numbered labs first, then the other samples.
+priv fn templates() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let all = labs_in(templates_home())
+    let out = [n.clone() for n in all if n.starts_with("lab")]
+    for n in all { if !n.starts_with("lab") { out.push(n) } }
+    out
+}
+
+priv fn lab_title(dir: str, name: str) -> str needs { std.sys.Fs } {
+    let text = lab.read_if_there(std.path.join(dir, "$name/lab.yaml")) catch { lab.Trouble { .. } => Option<str>.None }
+    let plan = board.parse_schematic(text ?? "") catch { board.BadLab { .. } => { return name.clone() } }
+    plan.name.clone()
+}
+
+/// The lab in `dir` called `name`, or starting with it: `lab1` finds `lab1-led-blink`.
+priv fn named(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    for n in labs_in(dir) { if n == name || n.starts_with("$name-") { return .Some(std.path.join(dir, "$n/lab.yaml")) } }
+    .None
+}
+
+/// The file of the lab a person named, by path or by the start of its folder name.
+pub fn find_lab(path: str) -> str needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
+    let file = lab_path(path)
+    if lab.read_if_there(file)? is .Some(_) { return file }
+    if path.contains("/") { file } else { named(labs_home(), path) ?? file }
+}
+
+priv fn find_labs() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let home = labs_home()
+    let out = labs_in(".")
+    for n in labs_in(home) { out.push("$home/$n") }
+    out
+}
+
+/// A folder name that is still free, for the new lab dialog.
+priv fn free_folder() -> str needs { std.sys.Env, std.sys.Fs } {
+    let base = std.path.join(labs_home(), "my-lab")
+    let path = base.clone()
+    let n: u64 = 2
+    while is_folder(path) { path = "$base-$n"; n += 1 }
+    path
 }
 
 /// Switches this desk to another lab. A recording carries on across it.

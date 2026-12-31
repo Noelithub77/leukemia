@@ -85,4 +85,5 @@ pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
     draw_picker(d, mut p, all, tone)
     draw_dialog(d, mut p, all, tone)
     if look is .Modern { draw_toast(d, mut p, all) }
+    if !framed { draw_hello(d, mut p, all) }
 }

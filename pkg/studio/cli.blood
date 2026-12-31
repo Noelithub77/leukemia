@@ -9,17 +9,17 @@ priv fn usage(app: str) -> str {
     "$app $VERSION, an 8051 lab for people and agents
 
   $app [LAB]                     open the window
-  $app new DIR [NAME]            create a lab
+  $app new DIR [from=lab1]       create a lab, blank or from a template
   $app METHOD LAB [ARG...]       call one method, print JSON
   $app do LAB STEP...            call several in one session, such as
-                                 $app do labs/lcd-16x2 \"run 2s\" lcd \"screenshot lcd.png\"
+                                 $app do labs/lab2-lcd-16x2 \"run 2s\" lcd \"screenshot lcd.png\"
   $app do LAB -                  read steps from standard input, one a line
   $app api [LAB]                 JSON lines: {\"id\":1,\"method\":\"run\",\"args\":{\"for\":\"2s\"}}
   $app mcp [LAB]                 Model Context Protocol server on standard input and output
   $app guide                     every method and its arguments
   $app tools                     the same as JSON
 
-LAB is a lab.yaml file or its folder. Arguments are given in order or as name=value.
+LAB is a lab.yaml file, its folder, or the start of its name, such as lab1. Arguments are given in order or as name=value.
 Pictures and video always use the legacy look."
 }
 
@@ -116,9 +116,9 @@ priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env,
         "guide" => { say(guide()); return 0 }
         "tools" => { say(tools_json().encode()); return 0 }
         "new" => {
-            if args.len() < 2 { fail lab.Trouble { message: "`new` needs a folder" } }
-            create_lab(args[1], if args.len() > 2 { args[2].clone() } else { (std.path.file_name(args[1]) ?? "Untitled").clone() })?
-            say(lab.object([("path", lab.text(lab_path(args[1])))]).encode())
+            let c = call_from_words("new", [args[i].clone() for i in 1..args.len()])?
+            create_lab(c.text("path"), c.text("name", ""), c.text("from", ""))?
+            say(lab.object([("path", lab.text(lab_path(c.text("path"))))]).encode())
             return 0
         }
         "api" | "mcp" => {
@@ -131,7 +131,7 @@ priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env,
     }
     let known = verb == "do" || find_method(verb) is .Some(_)
     if !known {
-        if args.len() == 1 && (verb.ends_with(".yaml") || lab.read_if_there(lab_path(verb))? is .Some(_)) { return open_window(lab_path(verb), home)? }
+        if args.len() == 1 && (verb.ends_with(".yaml") || lab.read_if_there(find_lab(verb)?)? is .Some(_)) { return open_window(find_lab(verb)?, home)? }
         fail lab.Trouble { message: "`$verb` is not a method, a lab or a command; try `$app help`" }
     }
     if args.len() < 2 { fail lab.Trouble { message: "`$verb` needs a lab: $app $verb LAB ..." } }
@@ -139,13 +139,13 @@ priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env,
     if verb == "do" && rest.len() == 1 && rest[0] == "-" { rest = read_steps()? }
     // Parse a single call before opening anything, so a typo costs nothing.
     if verb == "do" {
-        let d = Desk.open(lab_path(args[1]), home)?
+        let d = Desk.open(find_lab(args[1])?, home)?
         let ok = d.steps(rest)
         d.close()
         return if ok { 0 } else { 1 }
     }
     let c = call_from_words(verb, rest)?
-    let d = Desk.open(lab_path(args[1]), home)?
+    let d = Desk.open(find_lab(args[1])?, home)?
     let answer = try { Result<std.json.Value, str>.Ok(d.call(c)?) } catch { lab.Trouble { message } => Result<std.json.Value, str>.Err(message) }
     d.close()
     match answer {
@@ -155,8 +155,8 @@ priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env,
 }
 
 /// With no lab named, a server starts on a blank sheet; `new` or `open` picks one.
-priv fn start_desk(args: Vec<str>, home: View) -> Desk needs { std.sys.Fs } fails { lab.Trouble } {
-    if args.len() > 1 { Desk.open(lab_path(args[1]), home)? } else { Desk.blank(home) }
+priv fn start_desk(args: Vec<str>, home: View) -> Desk needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
+    if args.len() > 1 { Desk.open(find_lab(args[1])?, home)? } else { Desk.blank(home) }
 }
 
 pub fn run_app(app: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {

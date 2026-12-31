@@ -1,6 +1,6 @@
 namespace mcs51
 
-/// The HEX that Keil C51 v9.61 built from `labs/led-blink/main.c`.
+/// The HEX that Keil C51 v9.61 built from `labs/lab1-led-blink/main.c`.
 priv const KEIL_BLINK: str = ":10080000758901E4FF758C3C758AB0C28DD28C303D\n:090810008DFDC28C0FBF0AED2220\n:0C081900D290120800C29012080080F477\n:03000000020825CE\n:0C082500787FE4F6D8FD75810702081901\n:00000001FF\n"
 
 priv fn boot(hex: str) -> Cpu fails { HexError } {

@@ -1,6 +1,6 @@
 namespace studio
 
-priv const LCD: str = "labs/lcd-16x2"
+priv const LCD: str = "labs/lab2-lcd-16x2"
 
 /// The answer, or the refusal as plain text. It never fails, so a test always closes its desk.
 priv fn ask(mut d: Desk, step: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
@@ -38,7 +38,7 @@ test "the 16x2 lab shows its exact text, and time adds up over separate runs" {
 
 test "a stopped lab names the line, and stepping over a call lands on the next one" {
     provide { std.sys.Host, ui.WindowHost } {
-        let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
         let stop = ask(mut d, "run until=26")
         let after = ask(mut d, "step over")
         let next = ask(mut d, "step over")

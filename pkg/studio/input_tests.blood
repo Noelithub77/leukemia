@@ -26,7 +26,7 @@ priv fn press(mut d: Desk, n: u8, ctrl: bool = false) needs { std.sys.Env, std.s
 test "both looks run, step and stop the lab from their own buttons" {
     provide { std.sys.Host, ui.WindowHost } {
         for look in [Look.Legacy, Look.Modern] {
-            let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
+            let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
             d.look = look
             let built = click(mut d, .Do(.Build))
             let kept = d.ide.debugging
@@ -62,12 +62,45 @@ test "one button switches the look both ways, in every view" {
     }
 }
 
+test "keys do nothing behind the first-run note until it is closed" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+        d.look = .Modern
+        d.hello = true
+        press(mut d, 5)
+        let ran = d.running
+        let chose = click(mut d, .Do(.Legacy))
+        let (closed, classic) = (!d.hello, d.look is .Legacy)
+        press(mut d, 5)
+        let runs = d.running
+        d.close()
+        assert !ran && chose && closed && classic && runs
+    }
+}
+
+test "a lab made from a template keeps its title and program, and never replaces a lab" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let tmp = std.r#test.TempDir.with_prefix("studio")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = std.path.join(tmp.path(), "mine")
+        create_lab(dir, "", "lab2")?
+        let d = Desk.open(lab_path(dir), .Ide)?
+        let title = d.session.board.plan.name.clone()
+        let text = d.ide.editor.text()
+        d.close()
+        let again = try { create_lab(dir, "", "lab1")?; "" } catch { lab.Trouble { message } => message }
+        assert title == "Lab 2: 16x2 LCD"
+        assert text.contains("print(")
+        assert again.contains("already exists")
+    }
+}
+
 test "running after an edit builds the edited program, not the old one" {
     provide { std.sys.Host, ui.WindowHost } {
         let tmp = std.r#test.TempDir.with_prefix("studio")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         for name in ["lab.yaml", "main.c"] {
-            lab.write_file(std.path.join(tmp.path(), name), lab.read_if_there(std.path.join("labs/led-blink", name))? ?? "")?
+            lab.write_file(std.path.join(tmp.path(), name), lab.read_if_there(std.path.join("labs/lab1-led-blink", name))? ?? "")?
         }
         let d = Desk.open(lab_path(tmp.path()), .Ide)?
         press(mut d, 5)
@@ -85,7 +118,7 @@ test "running after an edit builds the edited program, not the old one" {
 
 test "a click in the margin sets a breakpoint that stops a live run on that line" {
     provide { std.sys.Host, ui.WindowHost } {
-        let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
         let _ = click(mut d, .Do(.Build))
         press(mut d, 5, true)
         let p = d.picture(1280.0, 800.0)

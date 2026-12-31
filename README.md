@@ -31,7 +31,7 @@ Set `WGPU_NATIVE` when wgpu-native is in another folder. Then:
 
 ```sh
 scripts/build --release
-build/broteus labs/lcd-16x2
+build/broteus labs/lab2-lcd-16x2
 ```
 
 On Linux, `scripts/install` builds both, puts them on your path in `~/.local/bin`, and adds them to the app launcher. Launched that way, labs live in `~/.local/share/leukemia/labs`. Run it again to update; your labs are kept.
@@ -53,7 +53,7 @@ Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a ne
 | Ctrl+P, Ctrl+R | Save a picture, start or stop a video |
 | Ctrl+M | Switch between the legacy and modern look, also a button at the top right |
 
-The legacy look follows the layout students know from the lab. The modern look shows the same things with fewer controls. Pictures and videos always use the legacy look, so they match lab manuals.
+Both programs open in the modern look and remember your choice. The legacy look follows the layout students know from the lab. The modern look shows the same things with fewer controls. Pictures and videos always use the legacy look, so they match lab manuals.
 
 ## Use it from a script or an agent
 
@@ -61,10 +61,10 @@ Everything in the window is also a method. One table defines them all, so the co
 
 ```sh
 # Build, run two simulated seconds, read the display, save a picture
-build/broteus do labs/lcd-16x2 "run 2s" lcd "screenshot lcd.png"
+build/broteus do labs/lab2-lcd-16x2 "run 2s" lcd "screenshot lcd.png"
 
 # A 1080p, 30 fps H.264 video of the first five simulated seconds
-build/broteus record labs/lcd-16x2 lcd.mp4 5s fps=30 width=1920 height=1080
+build/broteus record labs/lab2-lcd-16x2 lcd.mp4 5s fps=30 width=1920 height=1080
 
 # Press keys and read what the program prints
 build/broteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal
@@ -85,7 +85,7 @@ Video frames come from simulated time, not from a screen recording. The same lab
 ## A lab is a folder
 
 ```yaml
-# labs/led-blink/lab.yaml, shortened
+# labs/lab1-led-blink/lab.yaml, shortened
 source: main.c
 clock: 12MHz
 parts:
@@ -96,12 +96,12 @@ nets:
   GND: [GND, D1.K]
 ```
 
-`build/broteus new labs/my-lab` creates one. Wires are routed automatically. `build/broteus catalog LAB` lists the parts.
+`build/broteus new labs/my-lab` creates a blank one. Add `from=lab1` or `from=lab2` to start from a ready lab. Wires are routed automatically. `build/broteus catalog LAB` lists the parts.
 
 | Lab | Shows |
 | --- | --- |
-| [`lcd-16x2`](labs/lcd-16x2) | 16x2 LCD, data on P2, control on P3.2 to P3.4 |
-| [`led-blink`](labs/led-blink) | Timer 0 delay on one LED |
+| [`lab1-led-blink`](labs/lab1-led-blink) | Lab 1: LED on P1.0, half a second on and off, timed by timer 0 |
+| [`lab2-lcd-16x2`](labs/lab2-lcd-16x2) | Lab 2: a string on a 16x2 LCD at 12 MHz, data on P2, control on P3.2 to P3.4 |
 | [`keypad-serial`](labs/keypad-serial) | Keypad, digit, 9600 baud terminal, external interrupt |
 
 ![The keypad lab](docs/keypad.png)

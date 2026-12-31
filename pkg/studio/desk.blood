@@ -25,6 +25,11 @@ pub struct Desk {
     /// Text typed in a dialog, and the labs it found.
     pub path: str = ""
     pub found: Vec<str>
+    pub titles: Vec<str>
+    /// What a new lab starts from: 0 is blank, then the templates in `found`.
+    pub start: u64 = 0
+    /// The one-time note about the two looks.
+    pub hello: bool = false
     pub focus: Focus = .Editor
     pub menu: Option<u64> = .None
     pub menu_view: View = .Ide
@@ -47,14 +52,14 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, camera: .None, recorder: .None, found: [] }
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, camera: .None, recorder: .None, found: [], titles: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, camera: .None, recorder: .None, found: [] }
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, camera: .None, recorder: .None, found: [], titles: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

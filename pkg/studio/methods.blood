@@ -12,7 +12,7 @@ priv fn does(name: str, about: str, move args: Vec<Arg>) -> Method { Method { na
 pub fn methods() -> Vec<Method> {
     let m: Vec<Method> = []
     // Labs and schematics
-    m.push(does("new", "Create a lab folder with a schematic and a starter program, and open it.", [need("path", "string", "folder to create"), may("name", "string", "title on the sheet")]))
+    m.push(does("new", "Create a lab folder with a schematic and a program, blank or from a template, and open it.", [need("path", "string", "folder to create"), may("name", "string", "title on the sheet"), may("from", "string", "lab to copy: lab1 (LED blink), lab2 (16x2 LCD), or a folder; blank when left out")]))
     m.push(does("open", "Open another lab.", [need("path", "string", "lab.yaml, or its folder")]))
     m.push(does("save", "Write the edited schematic back to lab.yaml.", []))
     m.push(does("schematic", "The schematic as YAML.", []))

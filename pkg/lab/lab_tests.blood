@@ -27,9 +27,9 @@ test "the 16x2 LCD lab shows exactly the expected text" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("lcd")?
         defer std.r#test.TempDir.close_quiet(move t)
-        let b = board_for("lcd-16x2")?
+        let b = board_for("lab2-lcd-16x2")?
         assert b.plan.clock_hz == 12000000 && b.plan.warnings.len() == 0
-        let p = build("labs/lcd-16x2/main.c", t.path(), .At89c51)?
+        let p = build("labs/lab2-lcd-16x2/main.c", t.path(), .At89c51)?
         assert p.diagnostics.len() == 0
         assert p.ok
         b.cpu.load(p.image.bytes)
@@ -51,7 +51,7 @@ test "breakpoint lines map to the original Keil source" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("blink")?
         defer std.r#test.TempDir.close_quiet(move t)
-        let p = build("labs/led-blink/main.c", t.path(), .At89c51)?
+        let p = build("labs/lab1-led-blink/main.c", t.path(), .At89c51)?
         assert p.ok
         let main = p.symbol("main") ?? 0
         assert main > 0
@@ -84,7 +84,7 @@ test "the core agrees with uCsim on time, place, stack and registers" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("ucsim")?
         defer std.r#test.TempDir.close_quiet(move t)
-        for dir in ["lcd-16x2", "led-blink"] {
+        for dir in ["lab2-lcd-16x2", "lab1-led-blink"] {
             let p = build("labs/$dir/main.c", t.path(), .At89c51)?
             // Much further on, `s51` quits before it prints.
             for steps in [777u64, 5000u64, 20000u64] {

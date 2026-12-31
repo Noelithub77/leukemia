@@ -20,6 +20,7 @@ pub enum Act {
     Device { at: u64 }
     Pick { at: u64 }
     Lab { at: u64 }
+    Start { at: u64 }
     /// A pane's scroll wheel area.
     Scroll { pane: u64 }
 }
@@ -36,6 +37,6 @@ pub enum Cmd {
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs
     Port0, Port1, Port2, Port3
     Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
-    Legacy, Modern, SwapLook, ShowIde, ShowSheet, ShowSplit
+    Legacy, Modern, SwapLook, GotIt, ShowIde, ShowSheet, ShowSplit
     Picture, Film, Messages,  About, Close, Quit
 }

@@ -26,6 +26,12 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
                 let _ = cam.draw(d.picture(1440.0, 900.0))
                 cam.save(std.text.ascii_lower_str("build/looks/${name_of(look)}-${name_of_view(view)}.png"))?
             }
+            if look is .Modern {
+                d.hello = true
+                let _ = cam.draw(d.picture(1440.0, 900.0))
+                cam.save("build/looks/hello.png")?
+                d.hello = false
+            }
             d.home = .Ide
             d.menu = .Some(0)
             let _ = cam.draw(d.picture(1440.0, 900.0))
@@ -36,6 +42,10 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             let _ = cam.draw(d.picture(1440.0, 900.0))
             cam.save("build/looks/${name_of(look)}-parts.png")?
             d.bench.picking = false
+            d.perform(.New)?
+            let _ = cam.draw(d.picture(1440.0, 900.0))
+            cam.save("build/looks/${name_of(look)}-new.png")?
+            d.perform(.Close)?
         }
         ""
     } catch { lab.Trouble { message } => message }

@@ -66,6 +66,7 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
         .Device { at: k } => { d.bench.placing = if d.bench.placing == .Some(k) { .None } else { .Some(k) } }
         .Pick { at: k } => { d.bench.placing = .Some(k); d.bench.picking = false }
         .Lab { at: k } => { d.path = d.found[k].clone(); d.accept()? }
+        .Start { at: k } => { d.start = k }
         .Pin { part, pin } => d.click_pin(board.PinRef { part, pin })?
         .Part { at: k } => {
             if d.bench.placing is .Some(_) { d.place(p, x, y)?; return }
@@ -266,7 +267,12 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
 }
 
 priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
-    if shortcut(d.home, key, shift, ctrl) is .Some(c) {
+    let chosen = shortcut(d.home, key, shift, ctrl)
+    if d.hello {
+        if key is .Enter | .Escape { d.perform(.GotIt)? } else if chosen is .Some(.SwapLook) { d.perform(.SwapLook)? }
+        return
+    }
+    if chosen is .Some(c) {
         if d.can(c) { d.perform(c)? }
         return
     }
@@ -316,6 +322,10 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
             if key is .Space { d.typed(" ") }
             if key is .Backspace {
                 match d.focus { .Command => shorten(mut d.ide.command), .Address => shorten(mut d.ide.address), _ => shorten(mut d.path) }
+            }
+            if d.dialog is .New {
+                if key is .Down { d.start = std.num.min(d.start + 1, d.found.len()) }
+                if key is .Up && d.start > 0 { d.start -= 1 }
             }
             if key is .Enter {
                 match d.focus { .Command => d.run_command()?, .Address => { d.focus = .None }, _ => d.accept()? }

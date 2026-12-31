@@ -1,4 +1,4 @@
-name: 16x2 LCD
+name: "Lab 2: 16x2 LCD"
 source: main.c
 clock: 12MHz
 
