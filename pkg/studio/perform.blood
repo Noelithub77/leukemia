@@ -1,0 +1,157 @@
+/// What each command does.
+namespace studio
+
+pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    match c {
+        .New => { d.dialog = .New; d.path = "labs/my-lab"; d.focus = .Path }
+        .Open => { d.dialog = .Open; d.path = ""; d.focus = .Path; d.found = find_labs() }
+        .Close => { d.dialog = .None; d.bench.picking = false; d.bench.messages = false; d.focus = if d.home is .Schematic { .None } else { .Editor } }
+        .Save => d.save()?
+        .About => { d.dialog = .About }
+        .Quit => { d.quit = true }
+        .Undo => d.ide.editor.undo(false)
+        .Redo => d.ide.editor.undo(true)
+        .Cut => { d.copied = .Some(d.ide.editor.selected()); d.ide.editor.insert("") }
+        .Copy => { d.copied = .Some(d.ide.editor.selected()) }
+        .Paste => { d.wants_paste = true }
+        .SelectAll => { d.ide.editor.go(Spot { line: 0, col: 0 }, false); let n = d.ide.editor.lines.len(); d.ide.editor.go(Spot { line: n, col: 100000 }, true) }
+        .Build | .Translate => {
+            if d.ide.editor.dirty { d.save()? }
+            d.running = false
+            d.build()?
+            let p = d.session.program
+            d.note = if p.ok { "Built ${p.file}: ${p.image.used} bytes" } else { "Build failed: ${p.count("error")} error(s)" }
+            if !p.ok { d.ide.debugging = false; if p.diagnostics.len() > 0 && p.diagnostics[0].line > 0 { let l = p.diagnostics[0].line - 1; d.ide.editor.go(Spot { line: l, col: 0 }, false); let rows = d.ide.rows; d.ide.editor.show(rows) } }
+        }
+        .Debug => { d.ide.debugging = !d.ide.debugging; d.running = false; d.ide.left = if d.ide.debugging { 1 } else { 0 }; d.follow() }
+        .Reset => { d.session.reset(); d.running = false; d.follow() }
+        .Run => { d.running = true; d.session.before = lab.registers(d.session.board.cpu) }
+        .Stop => { d.running = false; d.follow() }
+        .Into => { let _ = d.step("into")?; d.follow() }
+        .Over => { let _ = d.step("over")?; d.follow() }
+        .Out => { let _ = d.step("out")?; d.follow() }
+        .ToCursor => {
+            let b = d.session.locate("${d.ide.editor.at.line + 1}")?
+            let _ = d.advance(.Address { at: b.at, sp: 255 }, d.session.board.cycles_in(10.0))?
+            d.follow()
+        }
+        .ShowNow => d.follow()
+        .Break => { let b = d.session.locate("${d.ide.editor.at.line + 1}")?; let _ = d.session.toggle_break(b) }
+        .ClearBreaks => d.session.set_breaks([])
+        .PaneCommand => { d.ide.command_open = !d.ide.command_open }
+        .PaneDisasm => { d.ide.disasm_open = !d.ide.disasm_open }
+        .PaneSerial => { d.ide.dock = if d.ide.dock == 2 { 0 } else { 2 }; d.focus = .Terminal }
+        .PaneRegs => { d.ide.left = 1 - std.num.min(d.ide.left, 1) }
+        .Port0 => d.ide.show_port(0)
+        .Port1 => d.ide.show_port(1)
+        .Port2 => d.ide.show_port(2)
+        .Port3 => d.ide.show_port(3)
+        .Select => { d.bench.wiring = false; d.bench.wire_from = .None; d.bench.placing = .None; d.bench.selected = .None; d.bench.chosen_net = .None }
+        .Wire => { d.bench.wiring = !d.bench.wiring; d.bench.wire_from = .None }
+        .Parts => { d.bench.picking = !d.bench.picking }
+        .Messages => { d.bench.messages = !d.bench.messages }
+        .Rotate => {
+            if d.bench.selected is .Some(i) {
+                let plan = d.session.board.plan.clone()
+                plan.parts[i].turns = (plan.parts[i].turns + 1) % 4
+                d.apply(move plan)?
+            }
+        }
+        .Delete => {
+            let plan = d.session.board.plan.clone()
+            if d.bench.selected is .Some(i) { plan.remove_part(i) }
+            else if d.bench.chosen_net is .Some(n) { let _ = plan.nets.remove(n) ?? board.Net { name: "", pins: [] } }
+            d.apply(move plan)?
+            d.bench.selected = .None
+        }
+        .ZoomIn => { d.bench.zoom = std.num.min(d.bench.zoom * 1.25, 6.0) }
+        .ZoomOut => { d.bench.zoom = std.num.max(d.bench.zoom / 1.25, 0.3) }
+        .Fit => { d.bench.zoom = 1.0; d.bench.pan_x = 0.0; d.bench.pan_y = 0.0 }
+        .Legacy => { d.look = .Legacy }
+        .Modern => { d.look = .Modern }
+        .ShowIde => { d.home = .Ide; d.focus = .Editor }
+        .ShowSheet => { d.home = .Schematic; d.focus = .None }
+        .ShowSplit => { d.home = if d.home is .Split { .Ide } else { .Split } }
+        .Picture => {
+            let r = d.call(call_from_words("screenshot", [])?)?
+            d.note = "Saved ${path_in(r)}"
+        }
+        .Film => {
+            if d.recorder is .Some(_) { let r = d.call(call_from_words("record_stop", [])?)?; d.note = "Saved ${path_in(r)}" }
+            else { let r = d.call(call_from_words("record_start", ["pace=0"])?)?; d.note = "Recording ${path_in(r)}" }
+        }
+    }
+}
+
+priv fn path_in(v: std.json.Value) -> str { if v.get_view("path") is .Some(x) { x.as_str() ?? "" } else { "" } }
+
+priv fn Ide.show_port(mut e: Ide, n: u64) { e.port = if e.port == .Some(n) { .None } else { .Some(n) } }
+
+/// Saves the source and any schematic edits.
+pub fn Desk.save(mut d: Desk) needs { std.sys.Fs } fails { lab.Trouble } {
+    if d.ide.editor.dirty && !d.session.board.plan.source.is_empty() {
+        lab.write_file(d.session.source_path(), d.ide.editor.text())?
+        d.ide.editor.dirty = false
+    }
+    if d.session.unsaved { d.session.save()? }
+    d.note = "Saved"
+}
+
+/// Labs in this folder, in `labs/`, and beside the open one.
+priv fn find_labs() -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for dir in [".", "labs"] {
+        let names = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => { continue } }
+        for entry in names {
+            let n = entry.name.clone()
+            let path = if dir == "." { n.clone() } else { "$dir/$n" }
+            let text = lab.read_if_there(std.path.join(path, "lab.yaml")) catch { lab.Trouble { .. } => Option<str>.None }
+            if text is .Some(_) { out.push(path) }
+        }
+    }
+    out.sort()
+    out
+}
+
+/// Enter in a dialog.
+pub fn Desk.accept(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let path = d.path.trim().clone()
+    match d.dialog {
+        .New => { create_lab(path, std.path.file_name(path) ?? "Untitled")?; d.reopen(lab_path(path))? }
+        .Open => { if path.is_empty() { fail lab.Trouble { message: "Type a folder, or pick a lab below" } }; d.reopen(lab_path(path))? }
+        .Value { part } => {
+            let plan = d.session.board.plan.clone()
+            if plan.parts[part].kind is .Mcu(_) {
+                let .Some(hz) = board.parse_clock(path) else { fail lab.Trouble { message: "Write a clock such as 12MHz" } }
+                plan.clock_hz = hz
+            } else { plan.parts[part].value = path }
+            d.apply(move plan)?
+        }
+        _ => {}
+    }
+    d.perform(.Close)?
+}
+
+/// The command window takes the classic one-letter commands and every method.
+pub fn Desk.run_command(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let line = d.ide.command.trim().clone()
+    d.ide.command = ""
+    if line.is_empty() { return }
+    d.ide.log.push(">$line")
+    let words = split_words(line)?
+    let rest = [words[i].clone() for i in 1..words.len()]
+    let (name, args): (str, Vec<str>) = match std.text.ascii_lower_str(words[0]) {
+        "g" => if rest.len() > 0 { ("run", ["until=${rest[0]}"]) } else { d.perform(.Run)?; return }
+        "t" => ("step", ["into"])
+        "p" => ("step", ["over"])
+        "o" => ("step", ["out"])
+        "bs" => ("break", rest.clone())
+        "bk" => ("clear", if rest.len() > 0 && rest[0] == "*" { [] } else { rest.clone() })
+        "bl" => ("breaks", [])
+        "d" => ("memory", rest.clone())
+        other => (other, rest.clone())
+    }
+    let answer = try { d.call(call_from_words(name, args)?)?.encode() } catch { lab.Trouble { message } => "*** error: $message" }
+    d.ide.log.push(answer)
+    d.follow()
+}

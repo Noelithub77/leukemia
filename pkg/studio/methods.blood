@@ -64,12 +64,8 @@ pub fn methods() -> Vec<Method> {
 }
 
 pub fn find_method(name: str) -> Option<Method> {
-    for m in methods() { if m.name == name { return .Some(m.clone_method()) } }
+    for m in methods() { if m.name == name { return .Some(m.clone()) } }
     .None
-}
-
-priv fn Method.clone_method(m: Method) -> Method {
-    Method { name: m.name.clone(), about: m.about.clone(), args: [Arg { name: a.name.clone(), kind: a.kind.clone(), about: a.about.clone(), required: a.required } for a in m.args] }
 }
 
 /// The method's JSON Schema, for MCP and other callers that want one.

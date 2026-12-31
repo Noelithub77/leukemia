@@ -1,0 +1,333 @@
+/// Turns pointer and keyboard input into changes on the desk. It never touches the window itself,
+/// so tests drive the same code with a painted frame.
+namespace studio
+
+@derive(Copy, Eq, Show)
+pub enum Drag { None, Text, Part { x: f64, y: f64 }, Sheet { x: f64, y: f64 } }
+
+@derive(Eq)
+pub enum Event {
+    Down { x: f64, y: f64, clicks: u64, shift: bool }
+    Move { x: f64, y: f64 }
+    Up { x: f64, y: f64 }
+    Wheel { x: f64, y: f64, by: f64 }
+    Key { key: ui.KeyIn, shift: bool, ctrl: bool }
+    Text { text: str }
+}
+
+/// Applies one event against the frame it was aimed at. Mistakes become the status line.
+pub fn Desk.handle(mut d: Desk, e: Event, p: Paper) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
+    try {
+        match e {
+            .Down { x, y, clicks, shift } => { d.pointer_x = x; d.pointer_y = y; d.note = ""; d.down(p, x, y, clicks, shift)? }
+            .Move { x, y } => d.moved(p, x, y)
+            .Up { x, y } => d.up(p, x, y)?
+            .Wheel { x, y, by } => d.wheel(p, x, y, by)
+            .Key { key, shift, ctrl } => d.key(key, shift, ctrl)?
+            .Text { text } => d.typed(text)
+        }
+    } catch { lab.Trouble { message } => { d.note = message } }
+}
+
+priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let was = d.menu
+    d.menu = .None
+    let .Some(i) = p.find(x, y) else { d.focus = .None; return }
+    let at = p.hits[i].at
+    match p.hits[i].act {
+        .Nothing => {}
+        .Do(c) => d.perform(c)?
+        .Menu { view, at: m } => { if was != .Some(m) || d.menu_view != view { d.menu = .Some(m); d.menu_view = view } }
+        .Tab { strip, at: t } => match strip {
+            0 => { d.ide.left = t }
+            1 => { d.ide.dock = t; if t == 2 { d.focus = .Terminal } }
+            _ => { d.ide.drawer = t; d.focus = match t { 2 => .Terminal, 3 => .Command, _ => .None } }
+        }
+        .Editor => {
+            d.focus = .Editor
+            let s = d.ide.spot(at, x, y)
+            if clicks >= 2 { let (a, b) = d.ide.editor.word(s); d.ide.editor.go(a, false); d.ide.editor.go(b, true) } else { d.ide.editor.go(s, shift); d.drag = .Text }
+        }
+        .Margin => { let s = d.ide.spot(at, x, y); d.toggle_line(s.line + 1)? }
+        .Code { at: a } => { if clicks >= 2 { let _ = d.session.toggle_break(lab.Break { at: a, line: d.session.line_starting(a) }) } }
+        .Focus { at: f } => { d.focus = f }
+        .Port { port, bit } => {
+            let v = d.session.board.cpu.latch(port).to_u64()
+            d.session.poke("D", 0x80 + port * 16, v ^ (1u64 << bit.to_u8()))?
+        }
+        .Contact { at: k } => {
+            let c = d.session.board.contacts[k]
+            let part = c.part
+            let key = c.key.clone()
+            let shut = c.closed
+            if d.session.board.plan.parts[part].kind is .Switch { let _ = d.session.board.set_contact(part, key, !shut) }
+            else { let _ = d.session.board.set_contact(part, key, true); d.held = .Some(k) }
+        }
+        .Device { at: k } => { d.bench.placing = if d.bench.placing == .Some(k) { .None } else { .Some(k) } }
+        .Pick { at: k } => { d.bench.placing = .Some(k); d.bench.picking = false }
+        .Lab { at: k } => { d.path = d.found[k].clone(); d.accept()? }
+        .Pin { part, pin } => d.click_pin(board.PinRef { part, pin })?
+        .Part { at: k } => {
+            if d.bench.placing is .Some(_) { d.place(p, x, y)?; return }
+            d.focus = .None
+            d.bench.selected = .Some(k)
+            d.bench.chosen_net = .None
+            if clicks >= 2 {
+                let q = d.session.board.plan.parts[k]
+                d.path = if q.kind is .Mcu(_) { board.clock_text(d.session.board.plan.clock_hz) } else { q.value.clone() }
+                d.dialog = .Value { part: k }
+                d.focus = .Path
+            } else { d.drag = .Part { x, y } }
+        }
+        .Sheet => {
+            d.focus = .None
+            if d.bench.placing is .Some(_) { d.place(p, x, y)?; return }
+            d.bench.wire_from = .None
+            d.bench.selected = .None
+            let f = d.bench.frame(at)
+            d.bench.chosen_net = d.wire_near((x - f.ox) / f.unit, (y - f.oy) / f.unit)
+            if d.bench.chosen_net is .None { d.drag = .Sheet { x, y } }
+        }
+        .Scroll { .. } => {}
+    }
+}
+
+/// Text position under the pointer.
+priv fn Ide.spot(e: Ide, at: Area, x: f64, y: f64) -> Spot {
+    let classic = e.row_high == 16.0
+    let line = std.num.min(std.f64.floor(e.editor.top + std.num.max(y - at.y, 0.0) / e.row_high).to_u64(), e.editor.lines.len() - 1)
+    let col = std.num.max(x - at.x - (if classic { 18.0 } else { 14.0 }), 0.0) / (if classic { CODE } else { 13.0 }) / 0.6
+    Spot { line, col: byte_at(e.editor.lines[line], col) }
+}
+
+priv fn Desk.toggle_line(mut d: Desk, line: u64) fails { lab.Trouble } {
+    let b = d.session.locate("$line")?
+    let _ = d.session.toggle_break(b)
+}
+
+priv fn Desk.wire_near(d: Desk, x: f64, y: f64) -> Option<u64> {
+    for r in d.bench.layout.routes { for w in r.wires {
+        let inside = x >= std.num.min(w.x0, w.x1).to_f64() - 0.4 && x <= std.num.max(w.x0, w.x1).to_f64() + 0.4 && y >= std.num.min(w.y0, w.y1).to_f64() - 0.4 && y <= std.num.max(w.y0, w.y1).to_f64() + 0.4
+        if inside { return .Some(r.net) }
+    } }
+    .None
+}
+
+/// The sheet's own hit area in the last frame.
+priv fn sheet_room(p: Paper) -> Area {
+    for h in p.hits { if h.act is .Sheet { return h.at } }
+    area(0.0, 0.0, 1.0, 1.0)
+}
+
+priv fn Desk.place(mut d: Desk, p: Paper, x: f64, y: f64) fails { lab.Trouble } {
+    let .Some(k) = d.bench.placing else { return }
+    let kind = board.catalogue()[k].kind
+    let f = d.bench.frame(sheet_room(p))
+    let (w, h) = kind.size()
+    let plan = d.session.board.plan.clone()
+    let id = plan.free_id(kind)
+    let value = match kind { .Resistor => "330", .ResistorPack => "10k", .Capacitor => "30pF", .Crystal => "12MHz", _ => "" }
+    plan.parts.push(board.Part { id, kind, x: std.f64.floor((x - f.ox) / f.unit - w.to_f64() / 2.0 + 0.5).to_i64(), y: std.f64.floor((y - f.oy) / f.unit - h.to_f64() / 2.0 + 0.5).to_i64(), value: value.clone(), pins: kind.pins() })
+    d.apply(move plan)?
+    d.bench.placing = .None
+    d.bench.selected = .Some(d.session.board.plan.parts.len() - 1)
+}
+
+/// Rewires, and keeps the view where it was so the sheet does not jump.
+pub fn Desk.apply(mut d: Desk, move plan: board.Schematic) fails { lab.Trouble } {
+    d.session.rewire(move plan)?
+    d.bench.layout = board.layout(d.session.board.plan)
+    d.bench.wire_from = .None
+    d.bench.chosen_net = .None
+    d.running = false
+}
+
+priv fn Desk.click_pin(mut d: Desk, r: board.PinRef) fails { lab.Trouble } {
+    if d.bench.placing is .Some(_) { return }
+    let .Some(from) = d.bench.wire_from else { d.bench.wire_from = .Some(r); return }
+    d.bench.wire_from = .None
+    if from.part == r.part && from.pin == r.pin { return }
+    let plan = d.session.board.plan.clone()
+    plan.connect(from, r) catch { board.BadLab { message } => fail lab.Trouble { message } }
+    d.apply(move plan)?
+}
+
+priv fn Desk.moved(mut d: Desk, p: Paper, x: f64, y: f64) {
+    d.pointer_x = x
+    d.pointer_y = y
+    d.bench.mouse_x = x
+    d.bench.mouse_y = y
+    d.tip = if p.find(x, y) is .Some(i) { p.hits[i].tip.clone() } else { "" }
+    match d.drag {
+        .None => {}
+        .Text => for h in p.hits { if h.act is .Editor { let s = d.ide.spot(h.at, x, y); d.ide.editor.go(s, true) } }
+        .Part { x: x0, y: y0 } => {
+            let u = d.bench.frame(sheet_room(p)).unit
+            d.bench.drag_x = std.f64.floor((x - x0) / u + 0.5).to_i64()
+            d.bench.drag_y = std.f64.floor((y - y0) / u + 0.5).to_i64()
+        }
+        .Sheet { x: x0, y: y0 } => { d.bench.pan_x += x - x0; d.bench.pan_y += y - y0; d.drag = .Sheet { x, y } }
+    }
+}
+
+priv fn Desk.up(mut d: Desk, p: Paper, x: f64, y: f64) fails { lab.Trouble } {
+    d.moved(p, x, y)
+    let was = d.drag
+    d.drag = .None
+    if d.held is .Some(k) && k < d.session.board.contacts.len() {
+        let part = d.session.board.contacts[k].part
+        let key = d.session.board.contacts[k].key.clone()
+        let _ = d.session.board.set_contact(part, key, false)
+    }
+    d.held = .None
+    let (dx, dy) = (d.bench.drag_x, d.bench.drag_y)
+    d.bench.drag_x = 0
+    d.bench.drag_y = 0
+    if was is .Part { .. } && (dx != 0 || dy != 0) && d.bench.selected is .Some(i) {
+        let plan = d.session.board.plan.clone()
+        plan.parts[i].x += dx
+        plan.parts[i].y += dy
+        d.apply(move plan)?
+    }
+}
+
+priv fn Desk.wheel(mut d: Desk, p: Paper, x: f64, y: f64, by: f64) {
+    for h in p.hits {
+        if !h.at.holds(x, y) { continue }
+        if h.act is .Editor { let rows = d.ide.rows; d.ide.editor.scroll(by / 16.0, rows); return }
+        if h.act is .Sheet { d.zoom_at(h.at, x, y, if by < 0.0 { 1.15 } else { 1.0 / 1.15 }); return }
+    }
+}
+
+/// Zooms while keeping the point under the pointer still.
+pub fn Desk.zoom_at(mut d: Desk, room: Area, x: f64, y: f64, by: f64) {
+    let a = d.bench.frame(room)
+    let gx = (x - a.ox) / a.unit
+    let gy = (y - a.oy) / a.unit
+    d.bench.zoom = std.num.max(0.3, std.num.min(d.bench.zoom * by, 6.0))
+    let b = d.bench.frame(room)
+    d.bench.pan_x += x - b.x(gx)
+    d.bench.pan_y += y - b.y(gy)
+}
+
+priv fn Desk.typed(mut d: Desk, text: str) {
+    match d.focus {
+        .Editor => { d.ide.editor.insert(text); let rows = d.ide.rows; d.ide.editor.show(rows) }
+        .Command => d.ide.command.push(text)
+        .Address => d.ide.address.push(text)
+        .Path => d.path.push(text)
+        .Terminal => if !d.session.board.type_text(text) { d.note = "No serial terminal is wired to P3.0" }
+        .None => {
+            match std.text.ascii_lower_str(text) {
+                "p" => { d.bench.picking = !d.bench.picking }
+                "w" => { d.bench.wiring = !d.bench.wiring }
+                "+" => d.rotate(1)
+                "-" => d.rotate(3)
+                _ => {}
+            }
+        }
+    }
+}
+
+priv fn Desk.rotate(mut d: Desk, by: u64) {
+    let .Some(i) = d.bench.selected else { return }
+    let plan = d.session.board.plan.clone()
+    plan.parts[i].turns = (plan.parts[i].turns + by) % 4
+    d.apply(move plan) catch { lab.Trouble { message } => { d.note = message } }
+}
+
+/// Which command a key stands for in the current view.
+pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cmd> {
+    let sheet = view is .Schematic
+    match key {
+        .F { n } => match n {
+            5 => if ctrl { .Some(.Debug) } else { .Some(.Run) }
+            6 => if sheet { .Some(.ZoomIn) } else { .None }
+            7 => if sheet { .Some(.ZoomOut) } else if ctrl { .Some(.Translate) } else { .Some(.Build) }
+            8 => if sheet { .Some(.Fit) } else { .None }
+            9 => if ctrl && shift { .Some(.ClearBreaks) } else { .Some(.Break) }
+            10 => if ctrl { .Some(.ToCursor) } else { .Some(.Over) }
+            11 => if ctrl { .Some(.Out) } else { .Some(.Into) }
+            12 => if shift { .Some(.Reset) } else { .Some(.Run) }
+            _ => .None
+        }
+        .Char { ch } => {
+            if !ctrl { return .None }
+            match (ch | 32).to_u8() {
+                'n' => .Some(.New), 'o' => .Some(.Open), 's' => .Some(.Save), 'b' => .Some(.Build)
+                'z' => if shift { .Some(.Redo) } else { .Some(.Undo) }
+                'y' => .Some(.Redo), 'x' => .Some(.Cut), 'c' => .Some(.Copy), 'v' => .Some(.Paste), 'a' => .Some(.SelectAll)
+                'p' => .Some(.Picture), 'r' => .Some(.Film), 'm' => .Some(.Modern), 'l' => .Some(.Legacy)
+                _ => .None
+            }
+        }
+        _ => .None
+    }
+}
+
+priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    if shortcut(d.home, key, shift, ctrl) is .Some(c) {
+        if d.can(c) { d.perform(c)? }
+        return
+    }
+    if key is .Escape {
+        if d.menu is .Some(_) { d.menu = .None }
+        else if !(d.dialog is .None) || d.bench.picking || d.bench.messages { d.perform(.Close)? }
+        else if d.running { d.perform(.Stop)? }
+        else { d.perform(.Select)? }
+        return
+    }
+    let rows = d.ide.rows
+    match d.focus {
+        .Editor => {
+            let e = std.mem.replace(mut d.ide.editor, Editor.new(""))
+            let end = e.lines[e.at.line].len()
+            match key {
+                .Left => e.move_by(-1, shift)
+                .Right => e.move_by(1, shift)
+                .Up => e.move_lines(-1, shift)
+                .Down => e.move_lines(1, shift)
+                .PageUp => e.move_lines(0 - rows.to_i64() + 2, shift)
+                .PageDown => e.move_lines(rows.to_i64() - 2, shift)
+                .Home => e.go(if ctrl { Spot { line: 0, col: 0 } } else { Spot { line: e.at.line, col: 0 } }, shift)
+                .End => e.go(if ctrl { Spot { line: e.lines.len(), col: 0 } } else { Spot { line: e.at.line, col: end } }, shift)
+                .Enter => e.new_line()
+                .Backspace => e.erase(true)
+                .Delete => e.erase(false)
+                .Tab => { let s = e.step(); e.insert(s) }
+                .Space => e.insert(" ")
+                _ => {}
+            }
+            e.show(rows)
+            d.ide.editor = move e
+        }
+        .None => {
+            if key is .Delete | .Backspace { if d.can(.Delete) { d.perform(.Delete)? } }
+            let by = 24.0
+            match key { .Left => { d.bench.pan_x += by }, .Right => { d.bench.pan_x -= by }, .Up => { d.bench.pan_y += by }, .Down => { d.bench.pan_y -= by }, _ => {} }
+        }
+        .Terminal => match key {
+            .Enter => d.typed("\r")
+            .Space => d.typed(" ")
+            .Backspace => d.typed("\u{8}")
+            _ => {}
+        }
+        _ => {
+            if key is .Space { d.typed(" ") }
+            if key is .Backspace {
+                match d.focus { .Command => shorten(mut d.ide.command), .Address => shorten(mut d.ide.address), _ => shorten(mut d.path) }
+            }
+            if key is .Enter {
+                match d.focus { .Command => d.run_command()?, .Address => { d.focus = .None }, _ => d.accept()? }
+            }
+        }
+    }
+}
+
+priv fn shorten(mut s: str) {
+    let n = s.len()
+    if n == 0 { return }
+    n -= 1
+    while n > 0 && s.byte(n) >= 0x80 && s.byte(n) < 0xC0 { n -= 1 }
+    s = s[0..n].clone()
+}

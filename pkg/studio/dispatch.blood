@@ -15,6 +15,7 @@ priv fn Desk.part(d: Desk, id: str) -> u64 fails { lab.Trouble } {
 priv fn Desk.rewired(mut d: Desk, move plan: board.Schematic) -> std.json.Value fails { lab.Trouble } {
     d.session.rewire(move plan)?
     d.bench.selected = .None
+    d.bench.layout = board.layout(d.session.board.plan)
     lab.object([("parts", lab.num(d.session.board.plan.parts.len())), ("nets", lab.num(d.session.board.plan.nets.len())), ("unsaved", lab.yes(true)), ("problems", d.session.problems_json())])
 }
 
@@ -77,6 +78,7 @@ pub fn Desk.call(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, st
         "read_source" | "write_source" | "build" | "load" => d.source(c)?
         _ => d.drive(c)?
     }
+    match c.method.name { "run" | "step" | "reset" | "tap" => d.follow(), _ => {} }
     // Changes that take no simulated time still deserve a moment on film.
     match c.method.name {
         "reset" | "step" | "break" | "clear" | "poke" | "press" | "release" | "build" | "load" | "add" | "move" | "remove" | "connect" | "disconnect" | "set" => {
@@ -171,7 +173,7 @@ priv fn Desk.source(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env,
         "write_source" => {
             if d.session.board.plan.source.is_empty() { fail lab.Trouble { message: "this lab names no program; `set source main.c` first" } }
             lab.write_file(d.session.source_path(), c.text("text"))?
-            d.ide.set_source(c.text("text"))
+            d.ide.editor = Editor.new(c.text("text"))
             lab.object([("path", lab.text(d.session.source_path())), ("next", lab.text("build"))])
         }
         "build" => { d.build()?; d.session.program.report() }

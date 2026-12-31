@@ -1,8 +1,101 @@
-/// The live window.
+/// The live window: turns system events into desk events and keeps the simulation at real speed.
 namespace studio
 
+pub struct Live { pub paper: Paper, pub inbox: Vec<Event> }
+
+priv fn from_input(e: ui.InputEvent) -> Option<Event> {
+    let x = e.x.to_f64()
+    let y = e.y.to_f64()
+    let ctrl = e.mods.ctrl || e.mods.cmd
+    match e.kind {
+        .Down { button, clicks } => if button is .Left { .Some(.Down { x, y, clicks: clicks.to_u64(), shift: e.mods.shift }) } else { .None }
+        .Move => .Some(.Move { x, y })
+        .Up { .. } => .Some(.Up { x, y })
+        .Wheel { dy, .. } => .Some(.Wheel { x, y, by: dy.to_f64() })
+        .Key { key, .. } => .Some(.Key { key, shift: e.mods.shift, ctrl })
+        .Text { text } => .Some(.Text { text: text.clone() })
+        _ => .None
+    }
+}
+
+pub fn draw_live(l: Live, mut v: ui.View<Event>) {
+    v.stack("root", ui.Box.fill()) { v => stage(l.paper, mut v, 1.0) }
+    v.on_input { move e => match from_input(e) { .Some(x) => ui.Reply<Event>.Send(x), .None => ui.Reply<Event>.Pass } }
+}
+
+pub fn on_live(mut l: Live, move e: Event, move cmds: ui.Cmds<Event>) -> ui.Cmds<Event> { l.inbox.push(e); cmds }
+
+/// Paints what the window shows now, and learns how many rows the editor has.
+pub fn Desk.picture(mut d: Desk, w: f64, h: f64) -> Paper {
+    d.ide.row_high = if d.look is .Modern { 21.0 } else { 16.0 }
+    let p = Paper.new(w, h, 1.0)
+    paint(d, mut p, d.home, d.look, false)
+    draw_tip(d, mut p)
+    for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high } }
+    p
+}
+
 pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let title = if home is .Schematic { "bproteus" } else { "bkeil" }
+    let sh = ui.Window.open(1280.0, 800.0, title, ui.tokens.Theme.Light, ui.SurfaceMode.Standard { min_w_pt: 760.0, min_h_pt: 480.0 })
+    if !sh.is_open() { fail lab.Trouble { message: "could not open a window; `$title help` lists the commands that work without one" } }
+    load_fonts(mut sh)
     let d = if path.is_empty() { Desk.blank(home) } else { Desk.open(path, home)? }
+    if path.is_empty() { d.perform(.Open) catch { lab.Trouble { message } => { d.note = message } } }
+    if home is .Schematic { d.focus = if path.is_empty() { .Path } else { .None } }
+    let scene = ui.Scene.open<Event>(64, 1280.0, 800.0)
+    let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let text = ui.OutlineText { advance: 8.5 }
+    let live = Live { paper: d.picture(1280.0, 800.0), inbox: [] }
+    let w = 1280.0
+    let h = 800.0
+    let then = std.perf.now_ns()
+    let open = true
+    let focused = false
+    while open && !d.quit {
+        open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 64)
+            sh.poll_inputs_with(if d.running { 4 } else { 40 }, mut into, mut scene, mut live, text, draw_live, on_live)
+        }
+        let events = std.mem.take(mut live.inbox)
+        let changed = events.len() > 0
+        for e in events { d.handle(e, live.paper) }
+        if d.copied is .Some(s) { let _ = sh.clipboard_write(s); d.copied = .None }
+        if d.wants_paste { d.wants_paste = false; if sh.clipboard_read() is .Some(s) { d.ide.editor.insert(s) }; changed = true }
+        let now = std.perf.now_ns()
+        // Real time, but never more than a tenth of a second at once, so a stall cannot snowball.
+        let passed = std.num.min(now - then, 100000000)
+        then = now
+        if d.running { d.run_live(passed); changed = true }
+        if scene.rect_of(ui.key("root")) is .Some(r) {
+            if r.w.to_f64() != w || r.h.to_f64() != h { w = r.w.to_f64(); h = r.h.to_f64(); changed = true }
+        }
+        if changed {
+            let next = d.picture(w, h)
+            if !next.same(live.paper) { scene.invalidate() }
+            live.paper = move next
+        }
+        let kind = scene.step_with(live, mut sh, text, draw_live)
+        if !(kind is ui.engine.FrameKind.Idle) {
+            let _ = sh.present(mut scene, kind, d.running)
+            // Keys go to the window from the start, not only after a first click.
+            if !focused { focused = true; scene.input_with(mut live, .Focus { id: ui.key("root") }, draw_live, on_live) }
+        }
+    }
     d.close()
+    sh.close()
     0
+}
+
+/// Lets `nanos` of simulated time pass, stopping at breakpoints and faults.
+pub fn Desk.run_live(mut d: Desk, nanos: u64) needs { std.sys.Process, ui.WindowHost } {
+    let cycles = d.session.board.cycles_in(nanos.to_f64() / 1000000000.0)
+    try {
+        let stop = d.advance(.Time, std.num.max(cycles, 1))?
+        if !(stop is .Time) {
+            d.running = false
+            d.follow()
+            d.note = if stop is .Breakpoint { "Stopped at a breakpoint" } else { "The processor stopped; see the problems list" }
+        }
+    } catch { lab.Trouble { message } => { d.running = false; d.note = message } }
 }

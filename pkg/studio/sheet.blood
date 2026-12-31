@@ -1,0 +1,413 @@
+/// The schematic itself: sheet, wires and parts, with the levels they have right now.
+namespace studio
+
+@derive(Copy)
+pub struct Ink {
+    pub paper: u32, pub grid: u32, pub edge: u32
+    pub outline: u32, pub fill: u32, pub wire: u32
+    pub text: u32, pub faint: u32
+    pub high: u32, pub low: u32, pub idle: u32
+    pub glass: u32, pub dark: u32, pub chosen: u32
+}
+
+pub const CLASSIC: Ink = Ink {
+    paper: 0xDEDCCB, grid: 0xC6C5B6, edge: 0x2020A0
+    outline: 0x800000, fill: 0xC8C5A5, wire: 0x005000
+    text: 0x000000, faint: 0x303030
+    high: 0xFF3B3B, low: 0x3B46FF, idle: 0xA0A0A0
+    glass: 0x9DB000, dark: 0x1E2800, chosen: 0xFF0000
+}
+
+/// Where the sheet sits on screen: `x * unit + ox`.
+@derive(Copy)
+pub struct Frame { pub ox: f64, pub oy: f64, pub unit: f64 }
+
+pub fn Frame.x(f: Frame, x: f64) -> f64 { f.ox + x * f.unit }
+pub fn Frame.y(f: Frame, y: f64) -> f64 { f.oy + y * f.unit }
+
+/// Fits the layout into `room`, then applies the view's own zoom and scroll.
+pub fn Bench.frame(b: Bench, room: Area) -> Frame {
+    let w = b.layout.w.to_f64()
+    let h = b.layout.h.to_f64()
+    let unit = std.num.min(std.num.min(room.w / w, room.h / h), 16.0) * b.zoom
+    Frame {
+        ox: room.x + (room.w - w * unit) / 2.0 - b.layout.x.to_f64() * unit + b.pan_x
+        oy: room.y + (room.h - h * unit) / 2.0 - b.layout.y.to_f64() * unit + b.pan_y
+        unit
+    }
+}
+
+/// Draws a part in its own coordinates, turned as placed.
+priv struct Pen { part: u64, turns: u64, x: f64, y: f64, w: f64, h: f64, f: Frame, ink: Ink }
+
+priv fn Pen.at(q: Pen, x: f64, y: f64) -> (f64, f64) {
+    let dx = x - q.w / 2.0
+    let dy = y - q.h / 2.0
+    let (rx, ry) = match q.turns { 1 => (0.0 - dy, dx), 2 => (0.0 - dx, 0.0 - dy), 3 => (dy, 0.0 - dx), _ => (dx, dy) }
+    (q.f.x(q.x + q.w / 2.0 + rx), q.f.y(q.y + q.h / 2.0 + ry))
+}
+
+priv fn Pen.line(q: Pen, mut p: Paper, x0: f64, y0: f64, x1: f64, y1: f64, color: u32, thick: f64 = 0.13) {
+    let a = q.at(x0, y0)
+    let b = q.at(x1, y1)
+    p.line(a.0, a.1, b.0, b.1, color, std.num.max(thick * q.f.unit, 1.0))
+}
+
+priv fn Pen.area(q: Pen, x: f64, y: f64, w: f64, h: f64) -> Area {
+    let a = q.at(x, y)
+    let b = q.at(x + w, y + h)
+    area(std.num.min(a.0, b.0), std.num.min(a.1, b.1), (a.0 - b.0).abs(), (a.1 - b.1).abs())
+}
+
+priv fn Pen.box(q: Pen, mut p: Paper, x: f64, y: f64, w: f64, h: f64, fill: u32, edge: u32) {
+    let a = q.area(x, y, w, h)
+    p.box(a, fill)
+    p.frame(a, edge, std.num.max(0.13 * q.f.unit, 1.0))
+}
+
+pub fn mix(a: u32, b: u32, t: f64) -> u32 {
+    let out: u32 = 0
+    for s in [16u32, 8, 0] {
+        let x = ((a >> s) & 255).to_f64()
+        let y = ((b >> s) & 255).to_f64()
+        out = (out << 8) | (x + (y - x) * t + 0.5).to_u32()
+    }
+    out
+}
+
+priv fn hue(h: board.Hue) -> u32 { match h { .Red => 0xFF2020, .Green => 0x20E040, .Yellow => 0xFFD820, .Blue => 0x3070FF } }
+
+pub fn draw_sheet(d: Desk, mut p: Paper, room: Area, ink: Ink) {
+    let old = p.clip_to(room)
+    let f = d.bench.frame(room)
+    let s = d.session.board.plan
+    let l = d.bench.layout
+    p.box(room, ink.paper)
+    // One line per grid step, or every fifth when they would crowd.
+    let every = if f.unit >= 7.0 { 1.0 } else { 5.0 }
+    let gx = std.f64.floor((room.x - f.ox) / f.unit / every) * every
+    while f.x(gx) < room.right() { p.box(area(f.x(gx), room.y, 1.0 / p.zoom, room.h), ink.grid); gx += every }
+    let gy = std.f64.floor((room.y - f.oy) / f.unit / every) * every
+    while f.y(gy) < room.bottom() { p.box(area(room.x, f.y(gy), room.w, 1.0 / p.zoom), ink.grid); gy += every }
+    let border = area(f.x(l.x.to_f64() + 1.0), f.y(l.y.to_f64() + 1.0), (l.w.to_f64() - 3.0) * f.unit, (l.h.to_f64() - 2.0) * f.unit)
+    p.frame(border, ink.edge, 1.0)
+    p.text(border.x + f.unit, border.y + f.unit * 1.6, s.name, ink.edge, .Bold, f.unit * 1.5)
+    p.hit(room, .Sheet)
+
+    p.over()
+    for r in l.routes {
+        let lit = d.bench.chosen_net == .Some(r.net)
+        let color = if lit { ink.chosen } else { ink.wire }
+        for w in r.wires { p.line(f.x(w.x0.to_f64()), f.y(w.y0.to_f64()), f.x(w.x1.to_f64()), f.y(w.y1.to_f64()), color, std.num.max(0.12 * f.unit, 1.0)) }
+        for t in r.dots { p.disc(f.x(t.0.to_f64()), f.y(t.1.to_f64()), 0.24 * f.unit, color) }
+        for t in r.tags { draw_tag(mut p, s, t, r.net, f, ink) }
+    }
+    for i in 0..s.parts.len() { draw_part(d, mut p, i, f, ink) }
+    p.over()
+    if d.bench.selected is .Some(i) && (d.bench.drag_x != 0 || d.bench.drag_y != 0) {
+        let (x0, y0, x1, y1) = s.parts[i].bounds()
+        p.frame(area(f.x((x0 + d.bench.drag_x).to_f64()), f.y((y0 + d.bench.drag_y).to_f64()), (x1 - x0).to_f64() * f.unit, (y1 - y0).to_f64() * f.unit), ink.chosen, 1.5)
+    }
+    if d.bench.placing is .Some(k) && room.holds(d.pointer_x, d.pointer_y) {
+        let (w, h) = board.catalogue()[k].kind.size()
+        let gx0 = std.f64.floor((d.pointer_x - f.ox) / f.unit - w.to_f64() / 2.0 + 0.5)
+        let gy0 = std.f64.floor((d.pointer_y - f.oy) / f.unit - h.to_f64() / 2.0 + 0.5)
+        p.frame(area(f.x(gx0), f.y(gy0), w.to_f64() * f.unit, h.to_f64() * f.unit), ink.chosen, 1.5)
+    }
+    if d.bench.wire_from is .Some(r) {
+        let (x, y) = s.parts[r.part].pin_at(r.pin)
+        p.line(f.x(x.to_f64()), f.y(y.to_f64()), d.bench.mouse_x, d.bench.mouse_y, ink.chosen, 1.0)
+    }
+    p.unclip(old)
+}
+
+/// The rail symbol or net name at a pin that has no wire.
+priv fn draw_tag(mut p: Paper, s: board.Schematic, r: board.PinRef, net: u64, f: Frame, ink: Ink) {
+    let part = s.parts[r.part]
+    if part.kind is .Power | .Ground { return }
+    let (px, py) = part.pin_at(r.pin)
+    let x = f.x(px.to_f64())
+    let y = f.y(py.to_f64())
+    let u = f.unit
+    let side = part.pins[r.pin].side.turned(part.turns)
+    let (dx, dy): (f64, f64) = match side { .Left => (-1.0, 0.0), .Right => (1.0, 0.0), .Top => (0.0, -1.0), .Bottom => (0.0, 1.0) }
+    let thick = std.num.max(0.12 * u, 1.0)
+    match s.nets[net].rail {
+        .Vcc => {
+            // An open arrow, pointing away from the part.
+            let tx = x + dx * 1.7 * u
+            let ty = y + dy * 1.7 * u
+            p.line(x, y, tx - dx * 0.8 * u, ty - dy * 0.8 * u, ink.wire, thick)
+            let ax = tx - dx * 0.8 * u
+            let ay = ty - dy * 0.8 * u
+            p.line(tx, ty, ax + dy * 0.45 * u, ay + dx * 0.45 * u, ink.wire, thick)
+            p.line(tx, ty, ax - dy * 0.45 * u, ay - dx * 0.45 * u, ink.wire, thick)
+            p.line(ax + dy * 0.45 * u, ay + dx * 0.45 * u, ax - dy * 0.45 * u, ay - dx * 0.45 * u, ink.wire, thick)
+        }
+        .Gnd => {
+            let gx = x + dx * u
+            let gy = y + (if dy < 0.0 { -1.0 } else { 0.0 }) * u
+            p.line(x, y, gx, gy, ink.wire, thick)
+            p.line(gx, gy, gx, gy + u, ink.wire, thick)
+            for k in 0..3u64 {
+                let half = (0.45 - k.to_f64() * 0.16) * u
+                p.line(gx - half, gy + u * (1.0 + k.to_f64() * 0.25), gx + half, gy + u * (1.0 + k.to_f64() * 0.25), ink.wire, thick)
+            }
+        }
+        .None => {
+            let name = s.nets[net].name
+            p.line(x, y, x + dx * 0.6 * u, y + dy * 0.6 * u, ink.wire, thick)
+            match side {
+                .Right => p.text(x + 0.8 * u, y, name, ink.wire, .Sans, 0.85 * u)
+                .Left => p.text_end(x - 0.8 * u, y, name, ink.wire, .Sans, 0.85 * u)
+                .Top => p.text_mid(x, y - 1.1 * u, name, ink.wire, .Sans, 0.85 * u)
+                .Bottom => p.text_mid(x, y + 1.1 * u, name, ink.wire, .Sans, 0.85 * u)
+            }
+        }
+    }
+}
+
+priv fn boxed(k: board.Kind) -> bool { k is .Mcu(_) | .Lcd | .ResistorPack | .Keypad { .. } | .SevenSegment { .. } | .Terminal }
+
+priv fn draw_part(d: Desk, mut p: Paper, i: u64, f: Frame, ink: Ink) {
+    let b = d.session.board
+    let part = b.plan.parts[i]
+    let (w, h) = part.kind.size()
+    let q = Pen { part: i, turns: part.turns, x: part.x.to_f64(), y: part.y.to_f64(), w: w.to_f64(), h: h.to_f64(), f, ink }
+    let u = f.unit
+    let body = q.area(0.0, 0.0, q.w, q.h)
+    let chosen = d.bench.selected == .Some(i)
+    let pen = if chosen { Ink { outline: ink.chosen, ..ink } } else { ink }
+    q.ink = pen
+    p.hit(area(body.x - 2.0, body.y - 2.0, body.w + 4.0, body.h + 4.0), .Part { at: i })
+    if boxed(part.kind) { q.box(mut p, 0.0, 0.0, q.w, q.h, ink.fill, pen.outline) }
+    match part.kind {
+        .Lcd => { if find_lcd(b, i) is .Some(k) { draw_lcd(mut p, q, b, k) } }
+        .Led(h) => draw_led(mut p, q, b, i, hue(h))
+        .Resistor => {
+            let zig: [(f64, f64); 8] = [(0.0, 1.0), (0.35, 0.3), (1.0, 1.7), (1.65, 0.3), (2.3, 1.7), (2.95, 0.3), (3.6, 1.7), (4.0, 1.0)]
+            for k in 1..8u64 { q.line(mut p, zig[k - 1].0, zig[k - 1].1, zig[k].0, zig[k].1, pen.outline) }
+        }
+        .Capacitor => {
+            q.line(mut p, 0.0, 1.0, 1.7, 1.0, pen.outline)
+            q.line(mut p, 2.3, 1.0, 4.0, 1.0, pen.outline)
+            q.line(mut p, 1.7, 0.0, 1.7, 2.0, pen.outline, 0.2)
+            q.line(mut p, 2.3, 0.0, 2.3, 2.0, pen.outline, 0.2)
+        }
+        .Crystal => {
+            q.line(mut p, 0.0, 1.0, 1.0, 1.0, pen.outline)
+            q.line(mut p, 3.0, 1.0, 4.0, 1.0, pen.outline)
+            q.line(mut p, 1.0, 0.1, 1.0, 1.9, pen.outline)
+            q.line(mut p, 3.0, 0.1, 3.0, 1.9, pen.outline)
+            q.box(mut p, 1.5, 0.0, 1.0, 2.0, ink.fill, pen.outline)
+        }
+        .Button | .Switch => draw_contact(mut p, q, b, i, part.kind is .Button)
+        .Keypad { cols } => draw_keypad(mut p, q, b, i, cols)
+        .SevenSegment { digits, .. } => draw_digits(mut p, q, b, i, digits)
+        .Terminal => draw_terminal(mut p, q, b)
+        .Power => { q.line(mut p, 1.0, 2.0, 1.0, 0.8, ink.wire); q.line(mut p, 1.0, 0.0, 0.5, 0.8, ink.wire); q.line(mut p, 1.0, 0.0, 1.5, 0.8, ink.wire); q.line(mut p, 0.5, 0.8, 1.5, 0.8, ink.wire) }
+        .Ground => { q.line(mut p, 1.0, 0.0, 1.0, 1.0, ink.wire); q.line(mut p, 0.2, 1.0, 1.8, 1.0, ink.wire); q.line(mut p, 0.5, 1.35, 1.5, 1.35, ink.wire); q.line(mut p, 0.8, 1.7, 1.2, 1.7, ink.wire) }
+        _ => {}
+    }
+    draw_pins(d, mut p, q, i)
+    draw_names(mut p, q, part, body, u)
+}
+
+priv fn draw_names(mut p: Paper, q: Pen, part: board.Part, body: Area, u: f64) {
+    let ink = q.ink
+    let tall = part.turns % 2 == 1
+    let value = if part.value.is_empty() && (part.kind is .Mcu(_) | .Lcd | .Terminal) { board.type_name(part.kind) } else { part.value.clone() }
+    if part.kind is .Power | .Ground { return }
+    if boxed(part.kind) {
+        p.text(body.x - 0.2 * u, body.y - (if part.kind is .Lcd { 1.6 } else { 0.8 }) * u, part.id, ink.text, .Sans, 1.15 * u)
+        if part.kind is .Mcu(_) { p.text(body.x - 0.2 * u, body.bottom() + 0.7 * u, value, ink.faint, .Sans, 0.8 * u) }
+        else { p.text(body.x - 0.2 * u + (if part.kind is .Lcd { 0.0 } else { width(part.id, .Sans, 1.15 * u) + 0.5 * u }), body.y - (if part.kind is .Lcd { 0.6 } else { 0.8 }) * u, value, ink.faint, .Sans, 0.8 * u) }
+    } else if tall || part.kind is .Led(_) {
+        p.text(body.right() + 0.5 * u, body.y + body.h / 2.0 - 0.6 * u, part.id, ink.text, .Sans, 1.1 * u)
+        p.text(body.right() + 0.5 * u, body.y + body.h / 2.0 + 0.5 * u, value, ink.faint, .Sans, 0.8 * u)
+    } else {
+        p.text_mid(body.x + body.w / 2.0, body.y - 0.7 * u, part.id, ink.text, .Sans, 1.1 * u)
+        p.text_mid(body.x + body.w / 2.0, body.bottom() + 0.6 * u, value, ink.faint, .Sans, 0.8 * u)
+    }
+}
+
+priv fn draw_pins(d: Desk, mut p: Paper, q: Pen, i: u64) {
+    let b = d.session.board
+    let part = b.plan.parts[i]
+    let u = q.f.unit
+    let ink = q.ink
+    let shown = boxed(part.kind)
+    for k in 0..part.pins.len() {
+        let pin = part.pins[k]
+        let (ix, iy) = part.pin_at(k)
+        let x = q.f.x(ix.to_f64())
+        let y = q.f.y(iy.to_f64())
+        let side = pin.side.turned(part.turns)
+        let (dx, dy): (f64, f64) = match side { .Left => (1.0, 0.0), .Right => (-1.0, 0.0), .Top => (0.0, 1.0), .Bottom => (0.0, -1.0) }
+        let deep = match pin.side { .Left => 0.0 - pin.x.to_f64(), .Right => pin.x.to_f64() - q.w, .Top => 0.0 - pin.y.to_f64(), .Bottom => pin.y.to_f64() - q.h }
+        if !(part.kind is .Power | .Ground) { p.line(x, y, x + dx * deep * u, y + dy * deep * u, ink.outline, std.num.max(0.12 * u, 1.0)) }
+        if shown {
+            let name = pin.name.clone()
+            let tx = x + dx * (deep + 0.35) * u
+            let ty = y + dy * (deep + 0.35) * u
+            let low = name == "PSEN" || name == "EA"
+            match side {
+                .Left => { p.text(tx, ty, name, ink.faint, .Sans, 0.8 * u); if low { p.line(tx, ty - 0.45 * u, tx + width(name, .Sans, 0.8 * u), ty - 0.45 * u, ink.faint, 1.0 / p.zoom) } }
+                .Right => p.text_end(tx, ty, name, ink.faint, .Sans, 0.8 * u)
+                .Bottom => if !(part.kind is .Keypad { .. }) { p.text_up(tx, ty, name, ink.faint, 0.8 * u) }
+                .Top => p.text_up(tx, ty + width(name, .Sans, 0.7 * u), name, ink.faint, 0.8 * u)
+            }
+            if deep >= 2.0 && !pin.number.is_empty() {
+                if side is .Left | .Right { p.text_mid(x + dx * 1.35 * u, y - 0.42 * u, pin.number, ink.faint, .Sans, 0.68 * u) }
+                else { p.text_up(x - 0.42 * u, y + dy * 0.85 * u, pin.number, ink.faint, 0.68 * u) }
+            }
+        }
+        // The level square: red high, blue low, grey for nothing driving it.
+        if b.plan.net_of(i, pin.name) is .Some(n) && d.live() {
+            let l = b.level(n)
+            let half = 0.24 * u
+            let sx = x + dx * 0.4 * u
+            let sy = y + dy * 0.4 * u
+            p.box(area(sx - half, sy - half, 2.0 * half, 2.0 * half), if l.strength == 0 { ink.idle } else if l.high { ink.high } else { ink.low })
+        }
+        p.hit(area(x - 0.5 * u, y - 0.5 * u, u, u), .Pin { part: i, pin: k }, "${part.id}.${pin.name}")
+    }
+}
+
+priv fn find_lcd(b: board.Board, part: u64) -> Option<u64> {
+    for k in 0..b.lcds.len() { if b.lcds[k].part == part { return .Some(k) } }
+    .None
+}
+
+/// Dots of one whole number of pixels all look alike; below one pixel, leave them to blending.
+priv fn whole_pixels(v: f64, zoom: f64) -> f64 { if v * zoom < 1.0 { v } else { std.f64.floor(v * zoom) / zoom } }
+
+priv fn draw_lcd(mut p: Paper, q: Pen, b: board.Board, k: u64) {
+    let l = b.lcds[k].lcd
+    let ink = q.ink
+    let g = q.area(1.0, 0.8, 18.0, 4.6)
+    p.box(g, ink.glass)
+    p.frame(g, ink.dark, 1.0)
+    // 16 cells of 5 by 8 dots with a dot's gap; two rows with a wider gap between.
+    let dw = whole_pixels(g.w / 100.0, p.zoom)
+    let dh = whole_pixels(g.h / 19.0, p.zoom)
+    let left = g.x + (g.w - 95.0 * dw) / 2.0
+    let top = g.y + (g.h - 17.0 * dh) / 2.0
+    let blink = ((b.seconds() / 0.4096).to_u64()) % 2 == 0
+    for row in 0..2u64 { for col in 0..16u64 {
+        let cx = left + col.to_f64() * 6.0 * dw
+        let cy = top + row.to_f64() * 9.0 * dh
+        // Unlit dots are just visible, as on the real glass.
+        p.box(area(cx, cy, 5.0 * dw, 8.0 * dh), mix(ink.glass, ink.dark, 0.07))
+        if !l.display_on { continue }
+        let code = l.cell(row, col)
+        let here = l.cursor() is .Some(c) && c.0 == row && c.1 == col
+        for y in 0..8u64 { for x in 0..5u64 {
+            let on = dot(l, code, y, x) || (here && l.cursor_on && y == 7) || (here && l.blink_on && blink)
+            if on { p.box(area(cx + x.to_f64() * dw, cy + y.to_f64() * dh, dw * 0.92, dh * 0.92), ink.dark) }
+        } }
+    } }
+}
+
+priv fn first_lamp(b: board.Board, part: u64) -> u64 {
+    for k in 0..b.lamps.len() { if b.lamps[k].part == part { return k } }
+    b.lamps.len()
+}
+
+priv fn draw_led(mut p: Paper, q: Pen, b: board.Board, i: u64, color: u32) {
+    let ink = q.ink
+    let k = first_lamp(b, i)
+    let glow = if k < b.lamps.len() { b.lamps[k].glow().to_f64() / 100.0 } else { 0.0 }
+    let u = q.f.unit
+    let mid = q.at(1.0, 1.0)
+    if glow > 0.0 { p.disc(mid.0, mid.1, 2.0 * u, color, 0.0, 0, 0.18 * glow); p.disc(mid.0, mid.1, 1.45 * u, color, 0.0, 0, 0.28 * glow) }
+    let face = mix(mix(color, 0x000000, 0.68), color, glow)
+    let a = q.at(0.1, 0.2)
+    let c = q.at(1.9, 0.2)
+    let t = q.at(1.0, 1.7)
+    p.tri(a.0, a.1, c.0, c.1, t.0, t.1, face)
+    q.line(mut p, 0.1, 0.2, 1.9, 0.2, ink.outline)
+    q.line(mut p, 0.1, 0.2, 1.0, 1.7, ink.outline)
+    q.line(mut p, 1.9, 0.2, 1.0, 1.7, ink.outline)
+    q.line(mut p, 0.1, 1.75, 1.9, 1.75, ink.outline, 0.2)
+    q.line(mut p, 1.0, 0.0, 1.0, 0.2, ink.outline)
+    q.line(mut p, 1.0, 1.75, 1.0, 2.0, ink.outline)
+    for o in [0.0f64, 0.7] {
+        q.line(mut p, -0.1, 0.9 + o, -0.9, 1.4 + o, ink.outline, 0.09)
+        q.line(mut p, -0.9, 1.4 + o, -0.5, 1.4 + o, ink.outline, 0.09)
+        q.line(mut p, -0.9, 1.4 + o, -0.75, 1.05 + o, ink.outline, 0.09)
+    }
+}
+
+priv fn contact_of(b: board.Board, part: u64) -> Option<u64> {
+    for k in 0..b.contacts.len() { if b.contacts[k].part == part { return .Some(k) } }
+    .None
+}
+
+priv fn draw_contact(mut p: Paper, q: Pen, b: board.Board, i: u64, button: bool) {
+    let ink = q.ink
+    let .Some(k) = contact_of(b, i) else { return }
+    let shut = b.contacts[k].closed
+    let u = q.f.unit
+    q.line(mut p, 0.0, 1.0, 0.75, 1.0, ink.outline)
+    q.line(mut p, 3.25, 1.0, 4.0, 1.0, ink.outline)
+    for x in [1.0f64, 3.0] { let c = q.at(x, 1.0); p.disc(c.0, c.1, 0.28 * u, ink.paper, std.num.max(0.12 * u, 1.0), ink.outline) }
+    if button {
+        let y = if shut { 0.75 } else { 0.35 }
+        q.line(mut p, 0.8, y, 3.2, y, ink.outline, 0.18)
+        q.line(mut p, 2.0, y, 2.0, y - 0.6, ink.outline, 0.18)
+    } else if shut { q.line(mut p, 1.2, 0.9, 2.8, 0.9, ink.outline, 0.18) } else { q.line(mut p, 1.2, 0.85, 2.9, -0.1, ink.outline, 0.18) }
+    let grip = q.at(2.0, if button { if shut { -0.1 } else { -0.5 } } else { 1.7 })
+    p.disc(grip.0, grip.1, 0.42 * u, if shut { 0x20B040 } else { 0xD02020 })
+    p.hit(q.area(0.8, -1.0, 2.4, 3.0), .Contact { at: k })
+}
+
+priv fn draw_keypad(mut p: Paper, q: Pen, b: board.Board, i: u64, cols: u64) {
+    let .Some(first) = contact_of(b, i) else { return }
+    let u = q.f.unit
+    for r in 0..4u64 { for c in 0..cols {
+        let k = first + r * cols + c
+        let shut = b.contacts[k].closed
+        let a = q.area(0.8 + c.to_f64() * 3.0, 0.8 + r.to_f64() * 3.0, 2.4, 2.4)
+        p.box(a, if shut { 0x404040 } else { 0x707070 })
+        p.box(area(a.x, a.y, a.w, a.h * 0.9), if shut { 0x505050 } else { 0xF4F4F0 })
+        p.frame(a, q.ink.outline, 1.0)
+        p.text_mid(a.x + a.w / 2.0, a.y + a.h / 2.0, b.contacts[k].key, if shut { 0xFFFFFF } else { 0x101010 }, .Bold, 1.4 * u)
+        p.hit(a, .Contact { at: k })
+    } }
+}
+
+priv fn draw_digits(mut p: Paper, q: Pen, b: board.Board, i: u64, digits: u64) {
+    let first = first_lamp(b, i)
+    let screen = q.area(0.4, 0.4, q.w - 0.8, q.h - 0.8)
+    p.box(screen, 0x100808)
+    // Segment ends inside a digit 2.6 wide and 5.6 high: A to G, then the point.
+    let ends: [(f64, f64, f64, f64); 7] = [(0.3, 0.0, 2.3, 0.0), (2.6, 0.3, 2.6, 2.5), (2.6, 3.1, 2.6, 5.3), (0.3, 5.6, 2.3, 5.6), (0.0, 3.1, 0.0, 5.3), (0.0, 0.3, 0.0, 2.5), (0.3, 2.8, 2.3, 2.8)]
+    for g in 0..digits {
+        let x = 1.4 + g.to_f64() * 5.0
+        for s in 0..8u64 {
+            if first + g * 8 + s >= b.lamps.len() { return }
+            let glow = std.num.min(b.lamps[first + g * 8 + s].glow().to_f64() / 100.0 * (if digits > 1 { digits.to_f64() } else { 1.0 }), 1.0)
+            let color = mix(0x301010, 0xFF3020, glow)
+            if s < 7 { q.line(mut p, x + ends[s].0, 1.2 + ends[s].1, x + ends[s].2, 1.2 + ends[s].3, color, 0.5) }
+            else { let c = q.at(x + 3.3, 6.8); p.disc(c.0, c.1, 0.32 * q.f.unit, color) }
+        }
+    }
+}
+
+priv fn draw_terminal(mut p: Paper, q: Pen, b: board.Board) {
+    let a = q.area(1.9, 0.5, q.w - 2.4, q.h - 1.0)
+    let u = q.f.unit
+    p.box(a, 0x000000)
+    let size = 0.85 * u
+    let room = ((a.w - 0.6 * u) / (size * 0.6)).to_u64()
+    let shown: Vec<str> = []
+    for line in b.terminal_text().split("\n") {
+        let from: u64 = 0
+        while line.len() - from > room && room > 0 { shown.push(line[from..from + room].clone()); from += room }
+        shown.push(line[from..line.len()].clone())
+    }
+    let rows = ((a.h - 0.4 * u) / (size * 1.2)).to_u64()
+    let skip = if shown.len() > rows { shown.len() - rows } else { 0 }
+    for i in skip..shown.len() { p.text(a.x + 0.3 * u, a.y + 0.2 * u + ((i - skip).to_f64() + 0.5) * size * 1.2, shown[i], 0x30FF50, .Mono, size) }
+}

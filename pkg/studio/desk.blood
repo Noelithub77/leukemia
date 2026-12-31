@@ -21,20 +21,40 @@ pub struct Desk {
     pub running: bool = false
     /// Machine cycle the current live run stops at.
     pub note: str = ""
+    pub dialog: Dialog = .None
+    /// Text typed in a dialog, and the labs it found.
+    pub path: str = ""
+    pub found: Vec<str>
+    pub focus: Focus = .Editor
+    pub menu: Option<u64> = .None
+    pub menu_view: View = .Ide
+    pub pointer_x: f64 = -1.0
+    pub pointer_y: f64 = -1.0
     pub camera: Option<Camera>
     pub recorder: Option<Recorder>
     pub shots: u64 = 0
+    /// The button or key the pointer holds down.
+    pub held: Option<u64> = .None
+    pub drag: Drag = .None
+    /// Text going to and wanted from the system clipboard.
+    pub copied: Option<str> = .None
+    pub wants_paste: bool = false
+    pub quit: bool = false
+    pub tip: str = ""
 }
 
 pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab.Trouble } {
     let session = lab.Session.open(path)?
     let source = session.source_text()?
-    Desk { session: move session, home, ide: Ide.new(source), bench: Bench.new(), camera: .None, recorder: .None }
+    let bench = Bench.new(session.board.plan)
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, camera: .None, recorder: .None, found: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
-    Desk { session: lab.Session.blank(), home, ide: Ide.new(""), bench: Bench.new(), camera: .None, recorder: .None }
+    let session = lab.Session.blank()
+    let bench = Bench.new(session.board.plan)
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, camera: .None, recorder: .None, found: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.
@@ -51,9 +71,21 @@ pub fn Desk.build(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process 
     d.after_build()
 }
 
+/// Whether the board has power: once a program is in, pins have levels worth showing.
+pub fn Desk.live(d: Desk) -> bool { d.session.program.ok && d.session.board.cpu.instructions > 0 }
+
+/// Moves the source view to the line about to run.
+pub fn Desk.follow(mut d: Desk) {
+    if d.session.line() is .Some(n) {
+        d.ide.editor.go(Spot { line: n - 1, col: 0 }, false)
+        let rows = d.ide.rows
+        d.ide.editor.show(rows)
+    }
+}
+
 pub fn Desk.after_build(mut d: Desk) {
     d.ide.report(d.session)
-    if d.session.program.ok { d.ide.debugging = true }
+    if d.session.program.ok { d.ide.debugging = true; d.ide.left = 1; d.follow() } else { d.ide.debugging = false }
 }
 
 /// Builds on first use, so every method works on a freshly opened lab.

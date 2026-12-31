@@ -1,0 +1,152 @@
+/// Pieces both legacy windows share: title, menus, toolbars, panes, tabs and scroll bars.
+namespace studio
+
+pub const FACE: u32 = 0xF0F0F0
+pub const LINE: u32 = 0xA0A0A0
+pub const SOFT: u32 = 0xD5D5D5
+pub const INK: u32 = 0x000000
+pub const PICK: u32 = 0x3399FF
+pub const UI: f64 = 11.0
+pub const CODE: f64 = 13.333
+
+pub fn title_bar(mut p: Paper, a: Area, text: str) {
+    p.box(a, PICK)
+    p.box(area(a.x + 4.0, a.y + 3.0, 12.0, 12.0), 0xFFFFFF)
+    p.box(area(a.x + 6.0, a.y + 5.0, 8.0, 8.0), 0x202020)
+    for i in 0..3u64 { p.box(area(a.x + 4.5, a.y + 5.5 + i.to_f64() * 3.0, 1.5, 1.2), 0x202020); p.box(area(a.x + 14.0, a.y + 5.5 + i.to_f64() * 3.0, 1.5, 1.2), 0x202020) }
+    p.text(a.x + 20.0, a.y + a.h / 2.0, fit(text, .Sans, 11.5, a.w - 80.0), 0xFFFFFF, .Sans, 11.5)
+    for i in 0..3u64 {
+        let b = area(a.right() - 48.0 + i.to_f64() * 16.0, a.y + 2.0, 14.0, 14.0)
+        p.box(b, FACE)
+        p.frame(b, 0x808080)
+        match i {
+            0 => p.box(area(b.x + 3.0, b.y + 9.0, 6.0, 2.0), INK)
+            1 => { p.frame(area(b.x + 3.0, b.y + 3.0, 8.0, 8.0), INK); p.box(area(b.x + 3.0, b.y + 3.0, 8.0, 2.0), INK) }
+            _ => { p.line(b.x + 4.0, b.y + 4.0, b.x + 10.0, b.y + 10.0, INK, 1.5); p.line(b.x + 10.0, b.y + 4.0, b.x + 4.0, b.y + 10.0, INK, 1.5) }
+        }
+    }
+}
+
+/// The menu row. The open menu itself is drawn last, by `menu_popup`.
+pub fn menu_row(d: Desk, mut p: Paper, a: Area, view: View) {
+    p.box(a, 0xFFFFFF)
+    let x = a.x + 2.0
+    let all = menus(view)
+    for i in 0..all.len() {
+        let w = width(all[i].title, .Sans, UI) + 12.0
+        let cell = area(x, a.y, w, a.h)
+        let open = d.menu == .Some(i) && d.menu_view == view
+        if open { p.box(cell, PICK) }
+        p.text(x + 6.0, a.y + a.h / 2.0, all[i].title, if open { 0xFFFFFF } else { INK }, .Sans, UI)
+        p.box(area(x + 6.0, a.y + a.h / 2.0 + 6.0, width(all[i].title[0..1], .Sans, UI), 1.0), if open { 0xFFFFFF } else { INK })
+        p.hit(cell, .Menu { view, at: i })
+        x += w
+    }
+}
+
+pub fn menu_popup(d: Desk, mut p: Paper, a: Area, view: View) {
+    let .Some(open) = d.menu else { return }
+    if d.menu_view != view { return }
+    let all = menus(view)
+    if open >= all.len() { return }
+    let x = a.x + 2.0
+    for i in 0..open { x += width(all[i].title, .Sans, UI) + 12.0 }
+    let w = 210.0
+    let h: f64 = 4.0
+    for it in all[open].entries { h += if it.cmd is .None { 7.0 } else { 20.0 } }
+    p.over()
+    p.box(area(x + 3.0, a.bottom() + 3.0, w, h), 0x000000, 0.0, 0.0, 0, 0.25)
+    p.over()
+    let r = area(x, a.bottom(), w, h)
+    p.box(r, 0xFFFFFF)
+    p.frame(r, LINE)
+    p.hit(r, .Nothing)
+    let y = r.y + 2.0
+    for it in all[open].entries {
+        let .Some(c) = it.cmd else { p.box(area(r.x + 26.0, y + 3.0, w - 30.0, 1.0), SOFT); y += 7.0; continue }
+        let live = d.can(c)
+        let row = area(r.x + 1.0, y, w - 2.0, 20.0)
+        if live && row.holds(d.pointer_x, d.pointer_y) { p.box(row, 0xCCE8FF) }
+        if d.on(c) { p.path([(r.x + 8.0, y + 10.0), (r.x + 11.0, y + 14.0), (r.x + 17.0, y + 6.0)], INK, 1.6) }
+        p.text(r.x + 28.0, y + 10.0, it.label, if live { INK } else { LINE }, .Sans, UI)
+        p.text_end(r.right() - 10.0, y + 10.0, it.keys, if live { 0x404040 } else { LINE }, .Sans, UI)
+        if live { p.hit(row, .Do(c)) }
+        y += 20.0
+    }
+}
+
+/// One toolbar row of pictures. `None` leaves a separator.
+pub fn tool_row(d: Desk, mut p: Paper, a: Area, tools: [(str, Option<Cmd>, str)]) {
+    p.box(a, FACE)
+    p.box(area(a.x, a.bottom() - 1.0, a.w, 1.0), SOFT)
+    for i in 0..3u64 { p.box(area(a.x + 3.0, a.y + 7.0 + i.to_f64() * 5.0, 2.0, 2.0), LINE) }
+    let x = a.x + 10.0
+    for t in tools {
+        let .Some(c) = t.1 else { p.box(area(x + 3.0, a.y + 5.0, 1.0, a.h - 10.0), SOFT); x += 8.0; continue }
+        let live = d.can(c)
+        let cell = area(x, a.y + 2.0, 24.0, a.h - 5.0)
+        if d.on(c) { p.box(cell, 0xE0F0FF); p.frame(cell, PICK) }
+        else if live && cell.holds(d.pointer_x, d.pointer_y) { p.box(cell, 0xE5F1FB); p.frame(cell, 0x90C0F0) }
+        if t.0 == "reset" && d.ide.debugging { p.text_mid(x + 12.0, a.y + 9.0, "RST", if live { INK } else { LINE }, .Bold, 8.0); p.tri(x + 8.0, a.y + 16.0, x + 16.0, a.y + 13.0, x + 16.0, a.y + 20.0, if live { 0xD02020 } else { LINE }) }
+        else { p.picture(t.0, x + 4.0, a.y + (a.h - 17.0) / 2.0, live) }
+        if live { p.hit(cell, .Do(c), t.2) } else { p.hit(cell, .Nothing, t.2) }
+        x += 25.0
+    }
+}
+
+pub fn pane_title(mut p: Paper, a: Area, text: str, close: Option<Cmd>) {
+    p.box(a, FACE)
+    p.text(a.x + 3.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
+    if close is .Some(c) {
+        let b = area(a.right() - 15.0, a.y + 2.0, 12.0, 12.0)
+        p.frame(b, SOFT)
+        p.line(b.x + 3.0, b.y + 3.0, b.x + 9.0, b.y + 9.0, 0x707070, 1.2)
+        p.line(b.x + 9.0, b.y + 3.0, b.x + 3.0, b.y + 9.0, 0x707070, 1.2)
+        p.hit(b, .Do(c), "Close")
+    }
+}
+
+/// A white pane with the thin sunken border.
+pub fn pane(mut p: Paper, a: Area) -> Area {
+    p.box(a, 0xFFFFFF)
+    p.frame(a, LINE)
+    a.inset(1.0)
+}
+
+pub fn scroll_bar(mut p: Paper, a: Area, first: f64, shown: f64, total: f64) {
+    p.box(a, 0xF4F4F4)
+    for y in [a.y, a.bottom() - 15.0] { p.box(area(a.x, y, a.w, 15.0), FACE); p.frame(area(a.x, y, a.w, 15.0), SOFT) }
+    let m = a.x + a.w / 2.0
+    p.path([(m - 3.0, a.y + 9.0), (m, a.y + 6.0), (m + 3.0, a.y + 9.0)], 0x505050, 1.3)
+    p.path([(m - 3.0, a.bottom() - 9.0), (m, a.bottom() - 6.0), (m + 3.0, a.bottom() - 9.0)], 0x505050, 1.3)
+    let track = a.h - 30.0
+    if total <= shown || track < 20.0 { return }
+    let h = std.num.max(track * shown / total, 18.0)
+    let y = a.y + 15.0 + (track - h) * std.num.min(first / (total - shown), 1.0)
+    p.box(area(a.x + 1.0, y, a.w - 2.0, h), 0xFFFFFF, 2.0, 1.0, LINE)
+}
+
+/// Tabs along the bottom edge of a dock.
+pub fn low_tabs(mut p: Paper, a: Area, strip: u64, names: [(str, str)], now: u64) {
+    p.box(a, FACE)
+    p.box(area(a.x, a.y, a.w, 1.0), 0x606060)
+    let x = a.x + 1.0
+    for i in 0..names.len() {
+        let w = width(names[i].1, .Sans, UI) + 28.0
+        let here = i == now
+        if here {
+            p.box(area(x, a.y, w, a.h - 1.0), 0xFFFFFF)
+            p.box(area(x + w - 1.0, a.y, 1.0, a.h - 1.0), 0x606060)
+            p.box(area(x, a.bottom() - 1.0, w, 1.0), 0x606060)
+        }
+        p.picture(names[i].0, x + 4.0, a.y + 3.0, here, 14.0)
+        p.text(x + 21.0, a.y + a.h / 2.0, names[i].1, if here { INK } else { 0x707070 }, .Sans, UI)
+        p.hit(area(x, a.y, w, a.h), .Tab { strip, at: i })
+        x += w + 1.0
+    }
+}
+
+pub fn status_cell(mut p: Paper, x: f64, a: Area, text: str) {
+    p.box(area(x, a.y + 2.0, 1.0, a.h - 4.0), SOFT)
+    p.text(x + 5.0, a.y + a.h / 2.0, text, INK, .Sans, UI)
+}

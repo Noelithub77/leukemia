@@ -5,9 +5,9 @@ clock: 12MHz
 parts:
   - {id: U1, type: AT89C51, at: [22, 18]}
   - {id: X1, type: CRYSTAL, at: [11, 20], rotate: 90, value: 12MHz}
-  - {id: C1, type: CAP, at: [3, 18], value: 30pF}
-  - {id: C2, type: CAP, at: [3, 21], value: 30pF}
-  - {id: C3, type: CAP, at: [11, 25], value: 10uF}
+  - {id: C1, type: CAP, at: [3, 16], value: 30pF}
+  - {id: C2, type: CAP, at: [3, 22], value: 30pF}
+  - {id: C3, type: CAP, at: [9, 25], value: 10uF}
   - {id: R1, type: RES, at: [15, 29], rotate: 90, value: 10k}
   - {id: LCD1, type: LM016L, at: [45, 6]}
 

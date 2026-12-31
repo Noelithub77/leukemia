@@ -23,43 +23,46 @@ priv fn snap(v: f64) -> f64 { std.f64.floor(v + 0.5) }
 
 pub fn stage<Msg>(p: Paper, mut v: ui.View<Msg>, scale: f64) {
     let z = p.zoom
+    let size = ui.Box { w: .Fixed { pt: (p.w * z / scale).to_f32() }, h: .Fixed { pt: (p.h * z / scale).to_f32() }, snap: true }
+    v.stack("paper", size) { v => for i in 0..p.sheets.len() { draw_layer(p, mut v, i, size, scale) } }
+}
+
+priv fn draw_layer<Msg>(p: Paper, mut v: ui.View<Msg>, i: u64, size: ui.Box, scale: f64) {
+    let z = p.zoom
     // `scale` is pixels per point: snapping happens in pixels, drawing in points.
-    for i in 0..p.sheets.len() {
-        let size = ui.Box { w: .Fixed { pt: (p.w * z / scale).to_f32() }, h: .Fixed { pt: (p.h * z / scale).to_f32() }, snap: true }
-        v.stack("sheet$i", size) { v =>
-            for m in p.sheets[i].marks {
-                let x0 = m.at.x * z
-                let y0 = m.at.y * z
-                let x1 = m.at.right() * z
-                let y1 = m.at.bottom() * z
-                if m.radius == 0.0 {
-                    let w = x1 - x0
-                    let h = y1 - y0
-                    x0 = snap(x0); y0 = snap(y0)
-                    x1 = std.num.max(snap(x1), x0 + std.num.min(1.0, w + 0.5)); y1 = std.num.max(snap(y1), y0 + std.num.min(1.0, h + 0.5))
-                }
-                let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect { x: (x0 / scale).to_f32(), y: (y0 / scale).to_f32(), w: ((x1 - x0) / scale).to_f32(), h: ((y1 - y0) / scale).to_f32() }
-                    fill: ui.Color.from_rgb(m.fill, m.alpha.to_f32()), radius: (m.radius * z / scale).to_f32()
-                    border_w: (m.edge * z / scale).to_f32(), border_color: ui.Color.from_rgb(m.edge_color, 1.0)
-                })
+    v.stack("sheet$i", size) { v =>
+        for m in p.sheets[i].marks {
+            let x0 = m.at.x * z
+            let y0 = m.at.y * z
+            let x1 = m.at.right() * z
+            let y1 = m.at.bottom() * z
+            if m.radius == 0.0 {
+                let w = x1 - x0
+                let h = y1 - y0
+                x0 = snap(x0); y0 = snap(y0)
+                x1 = std.num.max(snap(x1), x0 + std.num.min(1.0, w + 0.5)); y1 = std.num.max(snap(y1), y0 + std.num.min(1.0, h + 0.5))
             }
-            let k = z / scale
-            for t in p.sheets[i].tris {
-                // Edges two triangles share must not be softened, or a seam shows.
-                let sharp = match t.shared { 3 => 32u32, 1 => 8u32, _ => 0u32 }
-                v.tri(ui.engine.tri_solid((t.ax * k).to_f32(), (t.ay * k).to_f32(), (t.bx * k).to_f32(), (t.by * k).to_f32(), (t.cx * k).to_f32(), (t.cy * k).to_f32(), ui.Color.from_rgb(t.fill, 1.0), 1.0, ui.engine.NO_CLIP, sharp))
-            }
-            for w in p.sheets[i].words {
-                let size_px = w.size * z
-                let high = snap(size_px * 1.15)
-                let room = width(w.text, w.face, size_px) + size_px * 2.0
-                let _ = v.paint_text(w.text, ui.PaintText {
-                    at: ui.Rect { x: (snap(w.x * z) / scale).to_f32(), y: (snap(w.y * z - high / 2.0 - size_px * 0.06) / scale).to_f32(), w: (room / scale).to_f32(), h: ((high + 4.0) / scale).to_f32() }
-                    color: ui.Color.from_rgb(w.color, 1.0)
-                    font: ui.Font { face: w.face.slot(), explicit_face: true, size_pt: (size_px / scale).to_f32() }
-                })
-            }
+            let _ = v.paint_rect(ui.PaintRect {
+                at: ui.Rect { x: (x0 / scale).to_f32(), y: (y0 / scale).to_f32(), w: ((x1 - x0) / scale).to_f32(), h: ((y1 - y0) / scale).to_f32() }
+                fill: ui.Color.from_rgb(m.fill, m.alpha.to_f32()), radius: (m.radius * z / scale).to_f32()
+                border_w: (m.edge * z / scale).to_f32(), border_color: ui.Color.from_rgb(m.edge_color, 1.0)
+            })
+        }
+        let k = z / scale
+        for t in p.sheets[i].tris {
+            // Edges two triangles share must not be softened, or a seam shows.
+            let sharp = match t.shared { 3 => 32u32, 1 => 8u32, _ => 0u32 }
+            v.tri(ui.engine.tri_solid((t.ax * k).to_f32(), (t.ay * k).to_f32(), (t.bx * k).to_f32(), (t.by * k).to_f32(), (t.cx * k).to_f32(), (t.cy * k).to_f32(), ui.Color.from_rgb(t.fill, 1.0), 1.0, ui.engine.NO_CLIP, sharp))
+        }
+        for w in p.sheets[i].words {
+            let size_px = w.size * z
+            let high = snap(size_px * 1.15)
+            let room = width(w.text, w.face, size_px) + size_px * 2.0
+            let _ = v.paint_text(w.text, ui.PaintText {
+                at: ui.Rect { x: (snap(w.x * z) / scale).to_f32(), y: (snap(w.y * z - high / 2.0 - size_px * 0.15) / scale).to_f32(), w: (room / scale).to_f32(), h: ((high + 4.0) / scale).to_f32() }
+                color: ui.Color.from_rgb(w.color, 1.0)
+                font: ui.Font { face: w.face.slot(), explicit_face: true, size_pt: (size_px / scale).to_f32() }
+            })
         }
     }
 }

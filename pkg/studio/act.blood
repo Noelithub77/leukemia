@@ -4,4 +4,38 @@ namespace studio
 @derive(Copy, Eq, Show)
 pub enum Act {
     Nothing
+    Do(Cmd)
+    Menu { view: View, at: u64 }
+    Tab { strip: u64, at: u64 }
+    /// Clicks in text: the caret, and the breakpoint margin.
+    Editor
+    Margin
+    Code { at: u64 }
+    Focus { at: Focus }
+    Port { port: u64, bit: u64 }
+    Sheet
+    Part { at: u64 }
+    Pin { part: u64, pin: u64 }
+    Contact { at: u64 }
+    Device { at: u64 }
+    Pick { at: u64 }
+    Lab { at: u64 }
+    /// A pane's scroll wheel area.
+    Scroll { pane: u64 }
+}
+
+/// Where typing goes.
+@derive(Copy, Eq, Show)
+pub enum Focus { None, Editor, Command, Address, Terminal, Path }
+
+@derive(Copy, Eq, Show)
+pub enum Cmd {
+    New, Open, Save, Undo, Redo, Cut, Copy, Paste, Delete, SelectAll
+    Build, Translate, Debug, Reset, Run, Stop, Into, Over, Out, ToCursor, ShowNow
+    Break, ClearBreaks
+    PaneCommand, PaneDisasm, PaneSerial, PaneRegs
+    Port0, Port1, Port2, Port3
+    Select, Wire, Parts, Rotate, ZoomIn, ZoomOut, Fit
+    Legacy, Modern, ShowIde, ShowSheet, ShowSplit
+    Picture, Film, Messages,  About, Close, Quit
 }

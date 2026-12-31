@@ -1,0 +1,76 @@
+/// Commands with their names, shortcuts and menus. Both looks show the same ones.
+namespace studio
+
+pub struct Entry { pub label: str, pub keys: str, pub cmd: Option<Cmd> }
+pub struct Menu { pub title: str, pub entries: Vec<Entry> }
+
+priv fn e(label: str, keys: str, cmd: Cmd) -> Entry { Entry { label: label.clone(), keys: keys.clone(), cmd: .Some(cmd) } }
+priv fn gap() -> Entry { Entry { label: "", keys: "", cmd: .None } }
+priv fn menu(title: str, move entries: Vec<Entry>) -> Menu { Menu { title: title.clone(), entries } }
+
+pub fn menus(view: View) -> Vec<Menu> {
+    let file = menu("File", [e("New Lab...", "Ctrl+N", .New), e("Open Lab...", "Ctrl+O", .Open), e("Save", "Ctrl+S", .Save), gap(), e("Save Picture", "Ctrl+P", .Picture), e("Record Video", "Ctrl+R", .Film), gap(), e("Exit", "", .Quit)])
+    let views = [e("Legacy Look", "", .Legacy), e("Modern Look", "", .Modern)]
+    let help = menu("Help", [e("About leukemia", "", .About)])
+    if view is .Schematic {
+        return [
+            file
+            menu("Edit", [e("Select", "Esc", .Select), e("Wire", "W", .Wire), e("Pick Parts...", "P", .Parts), gap(), e("Rotate", "Num+", .Rotate), e("Delete", "Del", .Delete)])
+            menu("View", [e("Zoom In", "F6", .ZoomIn), e("Zoom Out", "F7", .ZoomOut), e("Zoom to Fit", "F8", .Fit), gap(), views[0].clone(), views[1].clone(), gap(), e("Source and Debugger", "", .ShowIde), e("Both Side by Side", "", .ShowSplit)])
+            menu("Debug", [e("Build", "Ctrl+B", .Build), gap(), e("Run", "F12", .Run), e("Pause", "Pause", .Stop), e("Step", "F11", .Into), e("Reset", "Shift+F12", .Reset)])
+            help
+        ]
+    }
+    [
+        file
+        menu("Edit", [e("Undo", "Ctrl+Z", .Undo), e("Redo", "Ctrl+Y", .Redo), gap(), e("Cut", "Ctrl+X", .Cut), e("Copy", "Ctrl+C", .Copy), e("Paste", "Ctrl+V", .Paste), e("Select All", "Ctrl+A", .SelectAll)])
+        menu("View", [e("Command Window", "", .PaneCommand), e("Disassembly Window", "", .PaneDisasm), e("Registers Window", "", .PaneRegs), e("Serial Window", "", .PaneSerial), gap(), views[0].clone(), views[1].clone(), gap(), e("Schematic", "", .ShowSheet), e("Both Side by Side", "", .ShowSplit)])
+        menu("Project", [e("Translate", "Ctrl+F7", .Translate), e("Build Target", "F7", .Build)])
+        menu("Debug", [e("Start/Stop Debug Session", "Ctrl+F5", .Debug), gap(), e("Reset CPU", "", .Reset), e("Run", "F5", .Run), e("Stop", "Esc", .Stop), gap(), e("Step", "F11", .Into), e("Step Over", "F10", .Over), e("Step Out", "Ctrl+F11", .Out), e("Run to Cursor Line", "Ctrl+F10", .ToCursor), e("Show Next Statement", "", .ShowNow), gap(), e("Insert/Remove Breakpoint", "F9", .Break), e("Kill All Breakpoints", "Ctrl+Shift+F9", .ClearBreaks)])
+        menu("Peripherals", [e("I/O Port 0", "", .Port0), e("I/O Port 1", "", .Port1), e("I/O Port 2", "", .Port2), e("I/O Port 3", "", .Port3)])
+        help
+    ]
+}
+
+/// Whether a command makes sense right now.
+pub fn Desk.can(d: Desk, c: Cmd) -> bool {
+    let debug = d.ide.debugging && d.session.program.ok
+    match c {
+        .Save => d.ide.editor.dirty || d.session.unsaved
+        .Undo => d.ide.editor.can_undo(false)
+        .Redo => d.ide.editor.can_undo(true)
+        .Cut | .Copy => d.ide.editor.at != d.ide.editor.mark
+        .Rotate => d.bench.selected is .Some(_)
+        .Delete => d.bench.selected is .Some(_) || d.bench.chosen_net is .Some(_)
+        .Build | .Translate => !d.session.board.plan.source.is_empty() && !d.running
+        .Debug => d.session.program.ok
+        .Reset => debug
+        .Run | .Into | .Over | .Out | .ToCursor => debug && !d.running && d.session.board.cpu.fault is .None
+        .Stop => d.running
+        .ShowNow | .PaneCommand | .PaneDisasm | .PaneSerial | .PaneRegs | .Port0 | .Port1 | .Port2 | .Port3 => debug
+        .ClearBreaks => d.session.breaks.len() > 0
+        _ => true
+    }
+}
+
+/// Whether a command is a switch that is on now.
+pub fn Desk.on(d: Desk, c: Cmd) -> bool {
+    match c {
+        .Debug => d.ide.debugging
+        .PaneCommand => d.ide.command_open
+        .PaneDisasm => d.ide.disasm_open
+        .PaneSerial => d.ide.dock == 2
+        .PaneRegs => d.ide.left == 1
+        .Port0 => d.ide.port == .Some(0)
+        .Port1 => d.ide.port == .Some(1)
+        .Port2 => d.ide.port == .Some(2)
+        .Port3 => d.ide.port == .Some(3)
+        .Legacy => d.look is .Legacy
+        .Modern => d.look is .Modern
+        .Wire => d.bench.wiring
+        .Select => !d.bench.wiring && !d.bench.picking
+        .Messages => d.bench.messages
+        .Film => d.recorder is .Some(_)
+        _ => false
+    }
+}

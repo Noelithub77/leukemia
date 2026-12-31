@@ -1,0 +1,249 @@
+/// Lays wires out on the sheet's grid: right angles only, around part bodies, few bends and
+/// crossings. Power and ground pins get a symbol instead of a wire.
+namespace board
+
+@derive(Copy, Eq, Show)
+pub struct Wire { pub x0: i64, pub y0: i64, pub x1: i64, pub y1: i64 }
+
+pub struct Route {
+    pub net: u64
+    pub wires: Vec<Wire>
+    /// Where three or more wires of the net meet.
+    pub dots: Vec<(i64, i64)>
+    /// Pins drawn with the net's name because it has no wire to them.
+    pub tags: Vec<PinRef>
+}
+
+pub struct Layout {
+    pub routes: Vec<Route>
+    /// The area everything covers, in grid units.
+    pub x: i64
+    pub y: i64
+    pub w: i64
+    pub h: i64
+}
+
+const MARGIN: i64 = 5
+const BEND: u64 = 5
+const CROSS: u64 = 7
+const NEAR: u64 = 2
+const DX: [i64; 4] = [1, 0, -1, 0]
+const DY: [i64; 4] = [0, 1, 0, -1]
+const FREE: u64 = 0xFFFF
+const SOLID: u64 = 0xFFFE
+
+/// What holds each cell's horizontal and vertical track: a net, a body, or nothing.
+priv struct Tracks { x: i64, y: i64, w: u64, h: u64, across: Vec<u64>, down: Vec<u64>, near: Vec<bool> }
+
+priv fn Tracks.cell(t: Tracks, x: i64, y: i64) -> Option<u64> {
+    if x < t.x || y < t.y || x >= t.x + t.w.to_i64() || y >= t.y + t.h.to_i64() { return .None }
+    .Some((y - t.y).to_u64() * t.w + (x - t.x).to_u64())
+}
+
+pub fn Part.pin_at(p: Part, pin: u64) -> (i64, i64) {
+    let (x, y) = p.place(p.pins[pin].x.to_f64(), p.pins[pin].y.to_f64())
+    (round(x), round(y))
+}
+
+priv fn round(v: f64) -> i64 { std.f64.floor(v + 0.5).to_i64() }
+
+/// The part's body on the sheet: left, top, right and bottom edges.
+pub fn Part.bounds(p: Part) -> (i64, i64, i64, i64) {
+    let (w, h) = p.kind.size()
+    let a = p.place(0.0, 0.0)
+    let b = p.place(w.to_f64(), h.to_f64())
+    (round(std.num.min(a.0, b.0)), round(std.num.min(a.1, b.1)), round(std.num.max(a.0, b.0)), round(std.num.max(a.1, b.1)))
+}
+
+priv fn tracks_for(s: Schematic) -> Tracks {
+    let x0 = 0
+    let y0 = 0
+    let x1 = 1
+    let y1 = 1
+    let first = true
+    for p in s.parts {
+        let (l, t, r, b) = p.bounds()
+        if first { x0 = l; y0 = t; x1 = r; y1 = b; first = false }
+        x0 = std.num.min(x0, l); y0 = std.num.min(y0, t); x1 = std.num.max(x1, r); y1 = std.num.max(y1, b)
+        for i in 0..p.pins.len() {
+            let (px, py) = p.pin_at(i)
+            x0 = std.num.min(x0, px); y0 = std.num.min(y0, py); x1 = std.num.max(x1, px); y1 = std.num.max(y1, py)
+        }
+    }
+    let w = (x1 - x0 + 2 * MARGIN + 1).to_u64()
+    let h = (y1 - y0 + 2 * MARGIN + 1).to_u64()
+    let t = Tracks { x: x0 - MARGIN, y: y0 - MARGIN, w, h, across: Vec.filled(w * h, FREE), down: Vec.filled(w * h, FREE), near: Vec.filled(w * h, false) }
+    for p in s.parts {
+        let (l, top, r, b) = p.bounds()
+        for y in top - 1..b + 2 { for x in l - 1..r + 2 {
+            let .Some(c) = t.cell(x, y) else { continue }
+            if x >= l && x <= r && y >= top && y <= b { t.across[c] = SOLID; t.down[c] = SOLID } else { t.near[c] = true }
+        } }
+        // A pin's stem belongs to the part; its tip is claimed by the net in `claim_pins`.
+        for i in 0..p.pins.len() {
+            let (px, py) = p.pin_at(i)
+            let side = p.pins[i].side.turned(p.turns)
+            let (sx, sy): (i64, i64) = match side { .Left => (1, 0), .Right => (-1, 0), .Top => (0, 1), .Bottom => (0, -1) }
+            for k in 0..3i64 {
+                let x = px + sx * k
+                let y = py + sy * k
+                if x >= l && x <= r && y >= top && y <= b { break }
+                if t.cell(x, y) is .Some(c) { t.across[c] = SOLID; t.down[c] = SOLID }
+            }
+        }
+    }
+    t
+}
+
+/// Shortest way from a pin to any cell of `goal`, as grid points. Empty when there is none.
+priv fn Tracks.path(t: Tracks, net: u64, from: (i64, i64), goal: Vec<bool>) -> Vec<(i64, i64)> {
+    let .Some(start) = t.cell(from.0, from.1) else { return [] }
+    let states = t.w * t.h * 4
+    let best: Vec<u64> = Vec.filled(states, 0xFFFFFFFF)
+    let back: Vec<u64> = Vec.filled(states, 0xFFFFFFFF)
+    let wave: Vec<Vec<u64>> = []
+    for d in 0..4u64 { best[start * 4 + d] = 0 }
+    wave.push([start * 4, start * 4 + 1, start * 4 + 2, start * 4 + 3])
+    let cost: u64 = 0
+    while cost < wave.len() {
+        let front = std.mem.take(mut wave[cost])
+        for at in front {
+            if best[at] != cost { continue }
+            let cell = at / 4
+            let dir = at % 4
+            if goal[cell] && cell != start {
+                let out: Vec<(i64, i64)> = []
+                let k = at
+                loop {
+                    let c = k / 4
+                    let point = (t.x + (c % t.w).to_i64(), t.y + (c / t.w).to_i64())
+                    if out.len() == 0 || out[out.len() - 1].0 != point.0 || out[out.len() - 1].1 != point.1 { out.push(point) }
+                    if back[k] == 0xFFFFFFFF { break }
+                    k = back[k]
+                }
+                return out
+            }
+            // Go straight on.
+            let x = t.x + (cell % t.w).to_i64() + DX[dir]
+            let y = t.y + (cell / t.w).to_i64() + DY[dir]
+            if t.cell(x, y) is .Some(next) {
+                let mine = if dir % 2 == 0 { t.across[next] } else { t.down[next] }
+                let other = if dir % 2 == 0 { t.down[next] } else { t.across[next] }
+                if goal[next] || (mine == FREE && other != SOLID) {
+                    let price = cost + 1 + (if other != FREE && other != net { CROSS } else { 0 }) + (if t.near[next] { NEAR } else { 0 })
+                    relax(mut best, mut back, mut wave, next * 4 + dir, at, price)
+                }
+            }
+            // Turn, but never on another net's wire, where it would look like a joint.
+            if cell == start || (t.across[cell] == FREE && t.down[cell] == FREE) {
+                for turn in [1u64, 3] { relax(mut best, mut back, mut wave, cell * 4 + (dir + turn) % 4, at, cost + (if cell == start { 0 } else { BEND })) }
+            }
+        }
+        cost += 1
+    }
+    []
+}
+
+priv fn relax(mut best: Vec<u64>, mut back: Vec<u64>, mut wave: Vec<Vec<u64>>, to: u64, from: u64, cost: u64) {
+    if cost >= best[to] { return }
+    best[to] = cost
+    back[to] = from
+    while wave.len() <= cost { wave.push([]) }
+    wave[cost].push(to)
+}
+
+priv fn distance(a: (i64, i64), b: (i64, i64)) -> i64 { (a.0 - b.0).abs() + (a.1 - b.1).abs() }
+
+pub fn layout(s: Schematic) -> Layout {
+    let t = tracks_for(s)
+    let routes: Vec<Route> = []
+    // Short nets first: they have the least room to go around others.
+    let order: Vec<(i64, u64)> = []
+    for n in 0..s.nets.len() {
+        let len: i64 = 0
+        for i in 1..s.nets[n].pins.len() { len += distance(spot(s, s.nets[n].pins[0]), spot(s, s.nets[n].pins[i])) }
+        order.push((len, n))
+    }
+    for i in 1..order.len() {
+        let k = i
+        while k > 0 && order[k - 1].0 > order[k].0 { let a = order[k]; order[k] = order[k - 1]; order[k - 1] = a; k -= 1 }
+    }
+    for o in order { routes.push(route_net(s, mut t, o.1)) }
+    Layout { routes: move routes, x: t.x, y: t.y, w: t.w.to_i64(), h: t.h.to_i64() }
+}
+
+priv fn spot(s: Schematic, r: PinRef) -> (i64, i64) { s.parts[r.part].pin_at(r.pin) }
+
+priv fn route_net(s: Schematic, mut t: Tracks, n: u64) -> Route {
+    let out = Route { net: n, wires: [], dots: [], tags: [] }
+    let net = s.nets[n]
+    if net.label || !(net.rail is .None) {
+        for r in net.pins { out.tags.push(r) }
+        return out
+    }
+    let goal: Vec<bool> = Vec.filled(t.w * t.h, false)
+    let left: Vec<PinRef> = [r for r in net.pins]
+    let tree: Vec<(i64, i64)> = []
+    if left.len() > 0 {
+        let first = spot(s, left[0])
+        tree.push(first)
+        if t.cell(first.0, first.1) is .Some(c) { goal[c] = true }
+        let _ = left.remove(0) ?? PinRef { part: 0, pin: 0 }
+    }
+    while left.len() > 0 {
+        // Nearest pin next, which keeps the tree short.
+        let pick: u64 = 0
+        let gap: i64 = 0x7FFFFFFF
+        for i in 0..left.len() { for p in tree { let d = distance(spot(s, left[i]), p); if d < gap { gap = d; pick = i } } }
+        let r = left[pick]
+        let _ = left.remove(pick) ?? r
+        let from = spot(s, r)
+        let path = t.path(n, from, goal)
+        if path.len() == 0 { out.tags.push(r); continue }
+        for i in 0..path.len() {
+            tree.push(path[i])
+            if t.cell(path[i].0, path[i].1) is .Some(c) { goal[c] = true }
+        }
+        out.claim(mut t, n, path)
+    }
+    // A pin with no wire at all leaves its partner needing the name too.
+    if out.tags.len() > 0 && net.pins.len() > 0 { out.tags.push(net.pins[0]) }
+    for p in tree { if out.branches(p) >= 3 && !out.has_dot(p) { out.dots.push(p) } }
+    out
+}
+
+/// Turns a path into straight wires and takes its tracks.
+priv fn Route.claim(mut r: Route, mut t: Tracks, n: u64, path: Vec<(i64, i64)>) {
+    let from = path[0]
+    for i in 1..path.len() {
+        let a = path[i - 1]
+        let b = path[i]
+        for p in [a, b] {
+            if t.cell(p.0, p.1) is .Some(c) {
+                if a.1 == b.1 { if t.across[c] == FREE { t.across[c] = n } } else if t.down[c] == FREE { t.down[c] = n }
+            }
+        }
+        let last = i + 1 == path.len()
+        if last || (path[i + 1].0 != b.0 && a.0 == b.0) || (path[i + 1].1 != b.1 && a.1 == b.1) {
+            r.wires.push(Wire { x0: from.0, y0: from.1, x1: b.0, y1: b.1 })
+            from = b
+        }
+    }
+}
+
+priv fn Route.has_dot(r: Route, p: (i64, i64)) -> bool {
+    for d in r.dots { if d.0 == p.0 && d.1 == p.1 { return true } }
+    false
+}
+
+/// How many wires leave a point: an end counts once, a wire passing through counts twice.
+priv fn Route.branches(r: Route, p: (i64, i64)) -> u64 {
+    let n: u64 = 0
+    for w in r.wires {
+        let inside = p.0 >= std.num.min(w.x0, w.x1) && p.0 <= std.num.max(w.x0, w.x1) && p.1 >= std.num.min(w.y0, w.y1) && p.1 <= std.num.max(w.y0, w.y1)
+        if !inside { continue }
+        let end = (p.0 == w.x0 && p.1 == w.y0) || (p.0 == w.x1 && p.1 == w.y1)
+        n += if end { 1 } else { 2 }
+    }
+    n
+}

@@ -1,0 +1,102 @@
+/// Windows over a window: open, new, pick a part, messages and about. Both looks share them.
+namespace studio
+
+@derive(Copy, Eq, Show)
+pub enum Dialog { None, Open, New, About, Value { part: u64 } }
+
+@derive(Copy)
+pub struct Tone {
+    pub face: u32, pub head: u32, pub head_ink: u32, pub ink: u32, pub faint: u32
+    pub field: u32, pub line: u32, pub pick: u32, pub pick_ink: u32, pub round: f64
+}
+
+pub const CLASSIC_TONE: Tone = Tone { face: 0xF0F0F0, head: 0x3399FF, head_ink: 0xFFFFFF, ink: 0x000000, faint: 0x606060, field: 0xFFFFFF, line: 0xA0A0A0, pick: 0x3399FF, pick_ink: 0xFFFFFF, round: 0.0 }
+
+priv fn sheet_at(mut p: Paper, room: Area, w: f64, h: f64, title: str, t: Tone, shut: Cmd) -> Area {
+    p.over()
+    p.box(room, 0x000000, 0.0, 0.0, 0, 0.18)
+    p.hit(room, .Do(shut))
+    let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + (room.h - h) / 2.0), w, h)
+    p.over()
+    p.box(a, t.face, t.round, 1.0, t.line)
+    p.box(area(a.x + 1.0, a.y + 1.0, a.w - 2.0, 24.0), t.head, t.round)
+    p.text(a.x + 10.0, a.y + 13.0, title, t.head_ink, if t.round > 0.0 { .Bold } else { .Sans }, 12.0)
+    let c = area(a.right() - 23.0, a.y + 4.0, 18.0, 18.0)
+    p.hit(a, .Nothing)
+    p.line(c.x + 5.0, c.y + 5.0, c.x + 12.0, c.y + 12.0, t.head_ink, 1.5)
+    p.line(c.x + 12.0, c.y + 5.0, c.x + 5.0, c.y + 12.0, t.head_ink, 1.5)
+    p.hit(c, .Do(shut), "Close")
+    a
+}
+
+priv fn heading(d: Desk) -> str {
+    match d.dialog { .Open => "Open lab", .Value { part } => "Edit ${d.session.board.plan.parts[part].id}", _ => "New lab" }
+}
+
+priv fn asks(d: Desk) -> str {
+    match d.dialog {
+        .Open => "Lab file or folder"
+        .Value { part } => if d.session.board.plan.parts[part].kind is .Mcu(_) { "Clock" } else { "Value" }
+        _ => "Folder to create"
+    }
+}
+
+pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
+    match d.dialog {
+        .None => {}
+        .About => {
+            let a = sheet_at(mut p, room, 380.0, 170.0, "About leukemia", t, .Close)
+            p.text(a.x + 20.0, a.y + 56.0, "bkeil and bproteus $VERSION", t.ink, .Bold, 15.0)
+            let lines: [str; 4] = ["8051 lab tools that run natively, built with Blood.", "Compiler: SDCC. Icons: own drawings and Lucide (ISC).", "An independent project, not affiliated with Arm Keil,", "Labcenter Electronics or their products."]
+            for i in 0..4u64 { p.text(a.x + 20.0, a.y + 86.0 + i.to_f64() * 18.0, lines[i], t.faint, .Sans, 12.0) }
+        }
+        _ => {
+            let new = !(d.dialog is .Open)
+            let a = sheet_at(mut p, room, 520.0, if new { 120.0 } else { 330.0 }, heading(d), t, .Close)
+            p.text(a.x + 16.0, a.y + 44.0, asks(d), t.faint, .Sans, 12.0)
+            let f = area(a.x + 16.0, a.y + 54.0, a.w - 32.0, 24.0)
+            p.box(f, t.field, t.round / 2.0, 1.0, t.pick)
+            p.text(f.x + 6.0, f.y + 12.0, d.path, t.ink, .Mono, 12.0)
+            p.box(area(f.x + 7.0 + width(d.path, .Mono, 12.0), f.y + 5.0, 1.0, 14.0), t.ink)
+            p.text(a.x + 16.0, a.y + 92.0, if d.note.is_empty() { "Press Enter to continue" } else { d.note.clone() }, if d.note.is_empty() { t.faint } else { 0xC02020 }, .Sans, 11.0)
+            if new { return }
+            for i in 0..std.num.min(d.found.len(), 8) {
+                let r = area(a.x + 16.0, a.y + 108.0 + i.to_f64() * 26.0, a.w - 32.0, 26.0)
+                let here = r.holds(d.pointer_x, d.pointer_y)
+                if here { p.box(r, t.pick, t.round / 2.0) }
+                p.text(r.x + 8.0, r.y + 13.0, d.found[i], if here { t.pick_ink } else { t.ink }, .Sans, 12.0)
+                p.hit(r, .Lab { at: i })
+            }
+        }
+    }
+}
+
+pub fn draw_picker(d: Desk, mut p: Paper, room: Area, t: Tone) {
+    if !d.bench.picking { return }
+    let kinds = board.catalogue()
+    let rows = kinds.len()
+    let high = 20.0
+    let a = sheet_at(mut p, room, 480.0, 40.0 + rows.to_f64() * high, "Pick parts", t, .Parts)
+    for i in 0..rows {
+        let r = area(a.x + 8.0, a.y + 32.0 + i.to_f64() * high, a.w - 16.0, high)
+        let here = r.holds(d.pointer_x, d.pointer_y)
+        if here { p.box(r, t.pick, t.round / 2.0) }
+        p.text(r.x + 8.0, r.y + high / 2.0, kinds[i].name, if here { t.pick_ink } else { t.ink }, .Bold, 11.5)
+        p.text(r.x + 140.0, r.y + high / 2.0, kinds[i].about, if here { t.pick_ink } else { t.faint }, .Sans, 11.5)
+        p.hit(r, .Pick { at: i })
+    }
+}
+
+/// What the board has complained about, above the button that opens it.
+pub fn draw_messages(d: Desk, mut p: Paper, x: f64, bottom: f64, t: Tone) {
+    if !d.bench.messages { return }
+    let all = d.session.board.problems()
+    if all.len() == 0 { all.push("No problems found.") }
+    let w: f64 = 200.0
+    for m in all { w = std.num.max(w, width(m, .Sans, 12.0) + 24.0) }
+    p.over()
+    let a = area(x, bottom - all.len().to_f64() * 22.0 - 10.0, w, all.len().to_f64() * 22.0 + 10.0)
+    p.box(a, t.field, t.round, 1.0, t.line)
+    for i in 0..all.len() { p.text(a.x + 12.0, a.y + 16.0 + i.to_f64() * 22.0, all[i], t.ink, .Sans, 12.0) }
+    p.hit(a, .Nothing)
+}

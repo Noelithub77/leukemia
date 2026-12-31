@@ -143,10 +143,11 @@ pub fn Paper.disc(mut p: Paper, x: f64, y: f64, r: f64, fill: u32, edge: f64 = 0
     p.box(area(x - r, y - r, 2.0 * r, 2.0 * r), fill, r, edge, edge_color, alpha)
 }
 
-/// Text with its left edge at `x`, centred on the line `y`.
+/// Text with its left edge at `x`, centred on the line `y`. Text cannot be cut across, so a line
+/// that does not fit its pane whole is left out.
 pub fn Paper.text(mut p: Paper, x: f64, y: f64, s: str, color: u32, face: Face = .Sans, size: f64 = 11.0) {
     let c = p.clip
-    if s.is_empty() || y + size * 0.6 <= c.y || y - size * 0.6 >= c.bottom() || x >= c.right() { return }
+    if s.is_empty() || y - size * 0.4 < c.y || y + size * 0.4 > c.bottom() || x >= c.right() { return }
     let shown = fit_clip(s, face, size, c.x - x, c.right() - x)
     if shown.1.is_empty() { return }
     let top = p.sheets.len() - 1

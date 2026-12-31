@@ -1,29 +1,87 @@
-/// What each window remembers about its own layout.
+/// What each window remembers about its own layout, and which view paints it.
 namespace studio
 
 pub struct Ide {
+    pub editor: Editor
     pub debugging: bool = false
-    pub follow: bool = true
-    pub lines: Vec<str>
+    /// Left dock: 0 project, 1 registers.
+    pub left: u64 = 0
+    /// Bottom right dock: 0 call stack, 1 memory, 2 serial.
+    pub dock: u64 = 0
+    /// Modern drawer: 0 disassembly, 1 memory, 2 serial, 3 command.
+    pub drawer: u64 = 0
+    pub command_open: bool = true
+    pub disasm_open: bool = true
+    pub port: Option<u64> = .None
+    pub address: str = "D:0x00"
+    pub command: str = ""
     pub output: Vec<str>
     pub log: Vec<str>
+    /// Rows the editor showed last, to keep the caret in view.
+    pub rows: f64 = 20.0
+    pub row_high: f64 = 16.0
 }
 
-pub fn Ide.new(source: str) -> Ide { Ide { lines: [l.clone() for l in source.split("\n")], output: [], log: [] } }
+pub fn Ide.new(source: str) -> Ide { Ide { editor: Editor.new(source), output: [], log: [] } }
 
-pub fn Ide.set_source(mut e: Ide, source: str) { e.lines = [l.clone() for l in source.split("\n")] }
-
+/// Build output in the wording the classic tool uses.
 pub fn Ide.report(mut e: Ide, s: lab.Session) {
-    e.output = ["Build target 'Target 1'", "compiling ${s.program.file}..."]
+    let p = s.program
+    let out: Vec<str> = ["Build target 'Target 1'", "compiling ${p.file}..."]
+    for x in p.diagnostics { out.push("${x.file}(${x.line}): ${x.severity}${if x.code.is_empty() { "" } else { " ${x.code}" }}: ${x.message}") }
+    if p.ok {
+        out.push("linking...")
+        out.push("Program Size: code=${p.image.used}")
+        out.push("creating hex file from \"${std.path.file_name(p.hex_path) ?? ""}\"...")
+        e.log.push("Load \"${p.hex_path}\"")
+    } else { out.push("Target not created.") }
+    out.push("\"${p.file}\" - ${p.count("error")} Error(s), ${p.count("warning")} Warning(s).")
+    e.output = move out
 }
 
-@derive(Copy)
-pub struct Bench { pub selected: Option<u64> = .None }
-pub fn Bench.new() -> Bench { Bench {} }
+pub struct Bench {
+    pub layout: board.Layout
+    pub selected: Option<u64> = .None
+    pub chosen_net: Option<u64> = .None
+    pub wiring: bool = false
+    pub wire_from: Option<board.PinRef> = .None
+    /// Part type picked in the device list, waiting to be placed.
+    pub placing: Option<u64> = .None
+    pub picking: bool = false
+    pub messages: bool = false
+    /// A part being dragged, by whole grid steps.
+    pub drag_x: i64 = 0
+    pub drag_y: i64 = 0
+    pub mouse_x: f64 = 0.0
+    pub mouse_y: f64 = 0.0
+    pub zoom: f64 = 1.0
+    pub pan_x: f64 = 0.0
+    pub pan_y: f64 = 0.0
+}
+pub fn Bench.new(s: board.Schematic) -> Bench { Bench { layout: board.layout(s) } }
 
-pub fn paint(d: Desk, mut p: Paper, view: View, look: Look) {
+/// Draws one view. `framed` adds the title bar a real window would get from the system.
+pub fn paint(d: Desk, mut p: Paper, view: View, look: Look, framed: bool) {
     let all = p.visible()
-    p.box(all, 0xF0F0F0)
-    p.text(20.0, 30.0, "${d.session.board.plan.name} $view $look", 0x000000, .Mono, 16.0)
-    p.line(20.0, 60.0, 300.0, 200.0, 0x800000, 2.0)
+    let tone = if look is .Modern { MODERN_TONE } else { CLASSIC_TONE }
+    if look is .Modern { modern(d, mut p, all, view) } else {
+        match view {
+            .Ide => legacy_ide(d, mut p, all, framed)
+            .Schematic => legacy_bench(d, mut p, all, framed)
+            .Split => {
+                let half = std.f64.floor(all.w / 2.0)
+                let left = area(all.x, all.y, half - 1.0, all.h)
+                let old = p.clip_to(left)
+                legacy_ide(d, mut p, left, framed)
+                p.unclip(old)
+                let right = area(all.x + half + 1.0, all.y, all.w - half - 1.0, all.h)
+                let _ = p.clip_to(right)
+                legacy_bench(d, mut p, right, framed)
+                p.unclip(old)
+            }
+        }
+    }
+    draw_picker(d, mut p, all, tone)
+    draw_dialog(d, mut p, all, tone)
+    if look is .Modern { draw_toast(d, mut p, all) }
 }

@@ -140,3 +140,23 @@ test "wiring mistakes are refused with the pin that caused them" {
     let short = try { let _ = lab("", "  A: [VCC, GND]")?; "" } catch { BadLab { message } => message }
     assert short == "net `A` shorts VCC to GND"
 }
+
+test "every wired net of the LCD lab gets a wire that reaches each pin and crosses no part" {
+    let text = "source: a.c\nclock: 12MHz\nparts:\n  - {id: U1, type: AT89C51, at: [22, 18]}\n  - {id: LCD1, type: LM016L, at: [45, 6]}\n  - {id: R1, type: RES, at: [15, 29], rotate: 90, value: 10k}\nnets:\n  GND: [GND, R1.2]\n  RST: [U1.RST, R1.1]\n  D0: [U1.P2.0, LCD1.D0]\n  D1: [U1.P2.1, LCD1.D1]\n  D7: [U1.P2.7, LCD1.D7]\n  E: [U1.P3.4, LCD1.E]\n"
+    let s = parse_schematic(text)?
+    let l = layout(s)
+    for r in l.routes {
+        if !(s.nets[r.net].rail is .None) { assert r.wires.len() == 0; continue }
+        assert r.tags.len() == 0
+        for pin in s.nets[r.net].pins {
+            let at = s.parts[pin.part].pin_at(pin.pin)
+            let touched = false
+            for w in r.wires { if (w.x0 == at.0 && w.y0 == at.1) || (w.x1 == at.0 && w.y1 == at.1) { touched = true } }
+            assert touched
+        }
+        for w in r.wires { for p in s.parts {
+            let (left, top, right, bottom) = p.bounds()
+            assert std.num.max(w.x0, w.x1) < left || std.num.min(w.x0, w.x1) > right || std.num.max(w.y0, w.y1) < top || std.num.min(w.y0, w.y1) > bottom
+        } }
+    }
+}

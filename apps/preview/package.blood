@@ -1,0 +1,10 @@
+/// `preview`: a developer tool that draws both looks to PNG files, off screen, for review.
+Package {
+    name: "preview"
+    caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
+    deps: [
+        Dep { name: "studio", allow_ffi: true, caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio] }
+        Dep { name: "lab", caps: [.Fs, .Process, .Env, .Random, .Clock] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

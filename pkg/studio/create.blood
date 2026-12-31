@@ -25,6 +25,6 @@ pub fn Desk.reopen(mut d: Desk, path: str) needs { std.sys.Fs } fails { lab.Trou
     let source = session.source_text()?
     d.session = move session
     d.ide = Ide.new(source)
-    d.bench = Bench.new()
+    d.bench = Bench.new(d.session.board.plan)
     d.running = false
 }

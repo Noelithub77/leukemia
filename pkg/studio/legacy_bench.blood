@@ -1,0 +1,150 @@
+/// The legacy bproteus window: tool strip, overview and device list at the left, the sheet, and
+/// the animation bar along the bottom.
+namespace studio
+
+priv const PALE: u32 = 0xD6E4F2
+
+priv const SHEET_TOOLS: [(str, Option<Cmd>, str); 14] = [
+    ("new", .Some(.New), "New lab (Ctrl+N)"), ("open", .Some(.Open), "Open lab (Ctrl+O)"), ("save", .Some(.Save), "Save (Ctrl+S)"), ("", .None, "")
+    ("zoom-in", .Some(.ZoomIn), "Zoom In (F6)"), ("zoom-out", .Some(.ZoomOut), "Zoom Out (F7)"), ("fit", .Some(.Fit), "Zoom to Fit (F8)"), ("", .None, "")
+    ("build", .Some(.Build), "Build (Ctrl+B)"), ("reset", .Some(.Reset), "Reset (Shift+F12)"), ("", .None, "")
+    ("camera", .Some(.Picture), "Save Picture (Ctrl+P)"), ("video", .Some(.Film), "Record Video (Ctrl+R)"), ("code", .Some(.ShowIde), "Source and Debugger")
+]
+
+/// Part types in use or just picked, for the device list.
+pub fn Desk.devices(d: Desk) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let all = board.catalogue()
+    for i in 0..all.len() {
+        let used = d.bench.placing == .Some(i)
+        for p in d.session.board.plan.parts { if p.kind == all[i].kind { used = true } }
+        if used { out.push(i) }
+    }
+    out
+}
+
+pub fn legacy_bench(d: Desk, mut p: Paper, room: Area, framed: bool) {
+    p.box(room, PALE)
+    let y = room.y
+    if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.board.plan.name} - bproteus - Schematic Capture"); y += 18.0 }
+    let menu_at = area(room.x, y, room.w, 20.0)
+    menu_row(d, mut p, menu_at, .Schematic)
+    y += 20.0
+    tool_row(d, mut p, area(room.x, y, room.w, 28.0), SHEET_TOOLS)
+    p.box(area(room.x, y + 27.0, room.w, 1.0), 0x9CB6D1)
+    y += 28.0
+    // Document tabs
+    p.box(area(room.x, y, room.w, 24.0), 0xBFD3E8)
+    let names: [(str, str, Cmd); 2] = [("sheet", "Schematic Capture", .Fit), ("code", "Source Code", .ShowIde)]
+    let x = room.x + 6.0
+    for i in 0..2u64 {
+        let w = width(names[i].1, .Bold, UI) + 36.0
+        p.box(area(x, y + 3.0, w, 21.0), if i == 0 { 0xF4F8FC } else { PALE }, 3.0)
+        p.box(area(x, y + 14.0, w, 10.0), if i == 0 { 0xF4F8FC } else { PALE })
+        p.picture(names[i].0, x + 8.0, y + 6.0, true, 14.0)
+        p.text(x + 27.0, y + 14.0, names[i].1, if i == 0 { 0x20508A } else { INK }, if i == 0 { .Bold } else { .Sans }, UI)
+        p.hit(area(x, y, w, 24.0), .Do(names[i].2))
+        x += w + 3.0
+    }
+    y += 24.0
+    let bar = area(room.x, room.bottom() - 28.0, room.w, 28.0)
+    // Mode strip
+    let modes: [(str, Cmd, str); 5] = [("select", .Select, "Select (Esc)"), ("part", .Parts, "Pick Parts (P)"), ("wire", .Wire, "Wire (W)"), ("rotate", .Rotate, "Rotate"), ("delete", .Delete, "Delete (Del)")]
+    for i in 0..5u64 {
+        let c = area(room.x + 1.0, y + 4.0 + i.to_f64() * 23.0, 22.0, 22.0)
+        let live = d.can(modes[i].1)
+        if d.on(modes[i].1) { p.box(c, 0xFFFFFF); p.frame(c, PICK) }
+        p.picture(modes[i].0, c.x + 3.0, c.y + 3.0, live)
+        if live { p.hit(c, .Do(modes[i].1), modes[i].2) }
+    }
+    let side = area(room.x + 25.0, y + 2.0, 124.0, bar.y - y - 4.0)
+    let sheet = area(side.right() + 4.0, y + 2.0, room.right() - side.right() - 5.0, bar.y - y - 4.0)
+    draw_overview(d, mut p, area(side.x, side.y, side.w, 92.0), sheet)
+    draw_devices(d, mut p, area(side.x, side.y + 95.0, side.w, side.h - 95.0))
+    draw_sheet(d, mut p, sheet, CLASSIC)
+    p.over()
+    p.frame(sheet, 0x8098B0)
+    draw_player(d, mut p, bar)
+    draw_messages(d, mut p, room.x + 150.0, bar.y, CLASSIC_TONE)
+    menu_popup(d, mut p, menu_at, .Schematic)
+}
+
+/// The whole sheet in small, with a green frame around the part in view.
+priv fn draw_overview(d: Desk, mut p: Paper, a: Area, sheet: Area) {
+    p.box(a, 0xDEDCCB)
+    p.frame(a, 0x8098B0)
+    let l = d.bench.layout
+    let k = std.num.min((a.w - 8.0) / l.w.to_f64(), (a.h - 8.0) / l.h.to_f64())
+    let f = Frame { ox: a.x + (a.w - l.w.to_f64() * k) / 2.0 - l.x.to_f64() * k, oy: a.y + (a.h - l.h.to_f64() * k) / 2.0 - l.y.to_f64() * k, unit: k }
+    p.frame(area(f.x(l.x.to_f64() + 1.0), f.y(l.y.to_f64() + 1.0), (l.w.to_f64() - 3.0) * k, (l.h.to_f64() - 2.0) * k), 0x2020A0)
+    for r in l.routes { for w in r.wires { p.line(f.x(w.x0.to_f64()), f.y(w.y0.to_f64()), f.x(w.x1.to_f64()), f.y(w.y1.to_f64()), 0x406040, 0.6) } }
+    for part in d.session.board.plan.parts {
+        let (x0, y0, x1, y1) = part.bounds()
+        p.frame(area(f.x(x0.to_f64()), f.y(y0.to_f64()), (x1 - x0).to_f64() * k, (y1 - y0).to_f64() * k), 0x303030)
+    }
+    let v = d.bench.frame(sheet)
+    let seen = area(f.x((sheet.x - v.ox) / v.unit), f.y((sheet.y - v.oy) / v.unit), sheet.w / v.unit * k, sheet.h / v.unit * k).overlap(a.inset(1.0))
+    p.frame(seen, 0x20B020)
+}
+
+priv fn draw_devices(d: Desk, mut p: Paper, a: Area) {
+    p.box(area(a.x, a.y, a.w, 22.0), PALE)
+    p.frame(area(a.x, a.y, a.w, 22.0), 0x8098B0)
+    p.box(area(a.x + 3.0, a.y + 3.0, 16.0, 16.0), 0x2060C0, 2.0)
+    p.text_mid(a.x + 11.0, a.y + 11.0, "P", 0xFFFFFF, .Bold, 12.0)
+    p.hit(area(a.x + 3.0, a.y + 3.0, 16.0, 16.0), .Do(.Parts), "Pick parts (P)")
+    p.text(a.x + 62.0, a.y + 11.0, "Devices", 0x607890, .Sans, UI)
+    let b = area(a.x, a.y + 22.0, a.w, a.h - 22.0)
+    p.box(b, 0xFFFFFF)
+    p.frame(b, 0x8098B0)
+    let kinds = board.catalogue()
+    let shown = d.devices()
+    let picked: Option<board.Kind> = if d.bench.selected is .Some(i) { .Some(d.session.board.plan.parts[i].kind) } else { .None }
+    for i in 0..shown.len() {
+        let r = area(b.x + 1.0, b.y + 1.0 + i.to_f64() * 14.0, b.w - 2.0, 14.0)
+        if r.bottom() > b.bottom() { break }
+        let on = d.bench.placing == .Some(shown[i]) || (d.bench.placing is .None && picked == .Some(kinds[shown[i]].kind))
+        if on { p.box(r, PICK) }
+        p.text(r.x + 3.0, r.y + 7.0, kinds[shown[i]].name, if on { 0xFFFFFF } else { INK }, .Sans, UI)
+        p.hit(r, .Device { at: shown[i] }, "Click, then click the sheet to place one")
+    }
+}
+
+priv fn two(n: u64) -> str { "${if n < 10 { "0" } else { "" }}$n" }
+
+/// `00:00:12.800000`, as the animation bar shows time.
+pub fn clock_time(b: board.Board) -> str {
+    let s = (b.micros() / 1000000.0).to_u64()
+    let t = seconds_text(b, 6)
+    "${two(s / 3600)}:${two(s / 60 % 60)}:${two(s % 60)}${t[t.len() - 7..t.len()]}"
+}
+
+priv fn draw_player(d: Desk, mut p: Paper, a: Area) {
+    p.box(a, PALE)
+    p.box(area(a.x, a.y, a.w, 1.0), 0x9CB6D1)
+    let buttons: [(Cmd, str); 4] = [(.Run, "Play (F12)"), (.Into, "Step (F11)"), (.Stop, "Pause"), (.Reset, "Stop and reset (Shift+F12)")]
+    let m = a.y + a.h / 2.0
+    for i in 0..4u64 {
+        let c = area(a.x + 6.0 + i.to_f64() * 31.0, a.y + 4.0, 29.0, 20.0)
+        let live = d.can(buttons[i].0)
+        let ink: u32 = if !live { 0x9AAAB8 } else if i == 0 && d.running { 0x20C040 } else { 0x204870 }
+        p.box(c, 0xF4F8FC, 2.0, 1.0, 0x9CB6D1)
+        let x = c.x + 14.5
+        match i {
+            0 => p.tri(x - 4.0, m - 6.0, x - 4.0, m + 6.0, x + 6.0, m, if d.running { 0x20C040 } else { ink })
+            1 => { p.tri(x - 6.0, m - 5.0, x - 6.0, m + 5.0, x + 2.0, m, ink); p.box(area(x + 3.0, m - 5.0, 2.5, 10.0), ink) }
+            2 => { p.box(area(x - 5.0, m - 5.0, 3.5, 10.0), ink); p.box(area(x + 1.5, m - 5.0, 3.5, 10.0), ink) }
+            _ => p.box(area(x - 5.0, m - 5.0, 10.0, 10.0), ink)
+        }
+        if live { p.hit(c, .Do(buttons[i].0), buttons[i].1) }
+    }
+    let n = d.session.board.problems().len()
+    let mx = a.x + 140.0
+    p.disc(mx + 7.0, m, 6.5, if n == 0 { 0x30A030 } else { 0xE0A000 })
+    p.text_mid(mx + 7.0, m, if n == 0 { "i" } else { "!" }, 0xFFFFFF, .Bold, 10.0)
+    p.text(mx + 19.0, m, "$n Message(s)", INK, .Sans, UI)
+    p.hit(area(mx, a.y, 110.0, a.h), .Do(.Messages))
+    p.box(area(a.x + 256.0, a.y + 4.0, 1.0, a.h - 8.0), 0x9CB6D1)
+    let state = if !d.note.is_empty() { d.note.clone() } else if !d.session.program.ok { "No program. Press Ctrl+B to build." } else if d.session.board.cpu.cycles == 0 { "Ready" } else { "ANIMATING: ${clock_time(d.session.board)}" }
+    p.text(a.x + 264.0, m, fit(state, .Sans, UI, std.num.max(a.w - 270.0, 40.0)), if d.session.board.cpu.cycles == 0 { INK } else { 0x006000 }, .Sans, UI)
+}

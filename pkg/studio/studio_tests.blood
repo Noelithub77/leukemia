@@ -101,7 +101,15 @@ test "a recording is H.264 yuv420p with one frame per step of simulated time, an
         let d = Desk.open(lab_path(LCD), .Schematic)?
         let first = ask(mut d, "record \"$one\" 500ms fps=20 width=640 height=360")
         let _ = ask(mut d, "record \"$two\" 500ms fps=20 width=640 height=360")
+        // The LCD fills in between these two, so the pictures must differ.
+        let early = std.path.join(tmp.path(), "early.png")
+        let late = std.path.join(tmp.path(), "late.png")
+        let _ = ask(mut d, "reset")
+        let _ = ask(mut d, "screenshot \"$early\" width=640 height=360")
+        let _ = ask(mut d, "run 100ms")
+        let _ = ask(mut d, "screenshot \"$late\" width=640 height=360")
         d.close()
+        assert std.sys.Fs.read(early)? != std.sys.Fs.read(late)?
         assert at(first, "frames") == "10"
         let cmd = std.sys.command("ffprobe")
         for a in ["-v", "error", "-count_frames", "-show_entries", "stream=codec_name,width,height,pix_fmt,nb_read_frames", "-of", "csv=p=0"] { std.sys.arg(mut cmd, a) }

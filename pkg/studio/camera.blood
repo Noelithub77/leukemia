@@ -28,6 +28,8 @@ pub fn Camera.draw(mut c: Camera, move p: Paper) -> bool needs { ui.WindowHost }
     c.clock += 16000000
     let text = ui.OutlineText { advance: 8.5 }
     c.scene.input_with(mut c.last, .Tick { now_ns: c.clock }, draw_paper, ignore)
+    // The scene cannot see that the paper changed; without this it keeps the first frame.
+    c.scene.invalidate()
     let kind = c.scene.step_with(c.last, mut c.window, text, draw_paper)
     let _ = c.window.present_offscreen(mut c.scene, kind, false)
     true
@@ -47,7 +49,18 @@ pub fn Desk.shoot(mut d: Desk, view: View, w: u64, h: u64) -> bool needs { ui.Wi
     }
     let z = layout_zoom(w, h)
     let p = Paper.new(w.to_f64() / z, h.to_f64() / z, z)
-    paint(d, mut p, view, .Legacy)
+    // The pointer and an open menu belong to the live window, not to the picture.
+    let (x, y, menu) = (d.pointer_x, d.pointer_y, d.menu)
+    d.pointer_x = -1.0
+    d.pointer_y = -1.0
+    d.menu = .None
+    let high = d.ide.row_high
+    d.ide.row_high = 16.0
+    paint(d, mut p, view, .Legacy, true)
+    d.pointer_x = x
+    d.pointer_y = y
+    d.menu = menu
+    d.ide.row_high = high
     let fresh = cam.draw(move p)
     d.camera = .Some(move cam)
     fresh
