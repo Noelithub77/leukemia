@@ -37,7 +37,7 @@ pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
 }
 
 pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
-    let title = if home is .Schematic { "bproteus" } else { "bkeil" }
+    let title = if home is .Schematic { "broteus" } else { "beil" }
     let sh = ui.Window.open(1280.0, 800.0, title, ui.tokens.Theme.Light, ui.SurfaceMode.Standard { min_w_pt: 760.0, min_h_pt: 480.0 })
     if !sh.is_open() { fail lab.Trouble { message: "could not open a window; `$title help` lists the commands that work without one" } }
     load_fonts(mut sh)

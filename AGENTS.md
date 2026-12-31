@@ -1,6 +1,6 @@
 # Leukemia
 
-`bkeil` (8051 IDE and debugger) and `bproteus` (schematic simulator), written in Blood. Both are thin mains over the same `studio` package. `README.md` has setup and use.
+`beil` (8051 IDE and debugger) and `broteus` (schematic simulator), written in Blood. Both are thin mains over the same `studio` package. `README.md` has setup and use.
 
 ## Layout
 

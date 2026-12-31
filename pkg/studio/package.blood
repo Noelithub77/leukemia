@@ -1,4 +1,4 @@
-/// `studio`: the bkeil and bproteus windows, their pictures and video, and the one method table
+/// `studio`: the beil and broteus windows, their pictures and video, and the one method table
 /// behind the command line, the JSON line API and MCP.
 Package {
     name: "studio"

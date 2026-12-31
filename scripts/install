@@ -32,6 +32,6 @@ Categories=Development;Electronics;
 Keywords=8051;
 END
 }
-entry bkeil "8051 C and assembly workbench with a debugger"
-entry bproteus "8051 schematic simulator"
-echo "Installed bkeil and bproteus. Labs are in $home/labs"
+entry beil "8051 C and assembly workbench with a debugger"
+entry broteus "8051 schematic simulator"
+echo "Installed beil and broteus. Labs are in $home/labs"

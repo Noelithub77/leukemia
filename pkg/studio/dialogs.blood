@@ -46,7 +46,7 @@ pub fn draw_dialog(d: Desk, mut p: Paper, room: Area, t: Tone) {
         .None => {}
         .About => {
             let a = sheet_at(mut p, room, 380.0, 170.0, "About leukemia", t, .Close)
-            p.text(a.x + 20.0, a.y + 56.0, "bkeil and bproteus $VERSION", t.ink, .Bold, 15.0)
+            p.text(a.x + 20.0, a.y + 56.0, "beil and broteus $VERSION", t.ink, .Bold, 15.0)
             let lines: [str; 4] = ["8051 lab tools that run natively, built with Blood.", "Compiler: SDCC. Icons: own drawings and Lucide (ISC).", "An independent project, not affiliated with Arm Keil,", "Labcenter Electronics or their products."]
             for i in 0..4u64 { p.text(a.x + 20.0, a.y + 86.0 + i.to_f64() * 18.0, lines[i], t.faint, .Sans, 12.0) }
         }

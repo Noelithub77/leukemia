@@ -6,5 +6,5 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 # The library travels beside the programs, so build/ can be moved or packed as it is.
 [ -f build/toolchain/wgpu-lib ] && cp -u "$(cat build/toolchain/wgpu-lib)/libwgpu_native.so" build/
-blood build bkeil.main -o build/bkeil "$@"
-blood build bproteus.main -o build/bproteus "$@"
+blood build beil.main -o build/beil "$@"
+blood build broteus.main -o build/broteus "$@"

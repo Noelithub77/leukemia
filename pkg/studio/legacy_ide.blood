@@ -1,4 +1,4 @@
-/// The legacy bkeil window: menus and two toolbars, project and registers at the left,
+/// The legacy beil window: menus and two toolbars, project and registers at the left,
 /// disassembly over the source, and command, call stack and memory along the bottom.
 namespace studio
 
@@ -38,7 +38,7 @@ pub fn legacy_ide(d: Desk, mut p: Paper, room: Area, framed: bool) {
     let debug = d.ide.debugging && d.session.program.ok
     p.box(room, FACE)
     let y = room.y
-    if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.path} - bkeil"); y += 18.0 }
+    if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.path} - beil"); y += 18.0 }
     let menu_at = area(room.x, y, room.w, 20.0)
     menu_row(d, mut p, menu_at, .Ide)
     y += 20.0

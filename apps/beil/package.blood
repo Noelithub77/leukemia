@@ -1,6 +1,6 @@
-/// `bkeil`: the 8051 IDE and debugger. A thin start for `studio`, which does the work.
+/// `beil`: the 8051 IDE and debugger. A thin start for `studio`, which does the work.
 Package {
-    name: "bkeil"
+    name: "beil"
     caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
     deps: [
         Dep { name: "studio", allow_ffi: true, caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio] }

@@ -4,14 +4,14 @@
 
 Two native 8051 lab tools, for people and for agents.
 
-- **`bkeil`** is a C and assembly workbench with a debugger.
-- **`bproteus`** is a schematic editor that runs the board: LCD, LEDs, digits, keypads, buttons and a serial terminal.
+- **`beil`** is a C and assembly workbench with a debugger.
+- **`broteus`** is a schematic editor that runs the board: LCD, LEDs, digits, keypads, buttons and a serial terminal.
 
 They open the same lab folder, share one simulator, and need no Wine or Windows.
 
-![bproteus running the LCD lab](docs/bproteus.png)
+![broteus running the LCD lab](docs/broteus.png)
 
-![bkeil stopped at a breakpoint](docs/bkeil.png)
+![beil stopped at a breakpoint](docs/beil.png)
 
 ## Why the name
 
@@ -31,7 +31,7 @@ Set `WGPU_NATIVE` when wgpu-native is in another folder. Then:
 
 ```sh
 scripts/build --release
-build/bproteus labs/lcd-16x2
+build/broteus labs/lcd-16x2
 ```
 
 On Linux, `scripts/install` builds both, puts them on your path in `~/.local/bin`, and adds them to the app launcher. Launched that way, labs live in `~/.local/share/leukemia/labs`. Run it again to update; your labs are kept.
@@ -40,11 +40,11 @@ Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a ne
 
 ## Use the window
 
-`build/bkeil LAB` or `build/bproteus LAB` opens a lab. Either program can switch to the other view, or show both.
+`build/beil LAB` or `build/broteus LAB` opens a lab. Either program can switch to the other view, or show both.
 
 | Key | Does |
 | --- | --- |
-| Ctrl+B | Build (also F7 in `bkeil`) |
+| Ctrl+B | Build (also F7 in `beil`) |
 | F5 or F12 | Run, building first if needed |
 | Esc | Stop |
 | F11, F10, Ctrl+F11 | Step into, over, out |
@@ -61,23 +61,23 @@ Everything in the window is also a method. One table defines them all, so the co
 
 ```sh
 # Build, run two simulated seconds, read the display, save a picture
-build/bproteus do labs/lcd-16x2 "run 2s" lcd "screenshot lcd.png"
+build/broteus do labs/lcd-16x2 "run 2s" lcd "screenshot lcd.png"
 
 # A 1080p, 30 fps H.264 video of the first five simulated seconds
-build/bproteus record labs/lcd-16x2 lcd.mp4 5s fps=30 width=1920 height=1080
+build/broteus record labs/lcd-16x2 lcd.mp4 5s fps=30 width=1920 height=1080
 
 # Press keys and read what the program prints
-build/bproteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal
+build/broteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal
 
-build/bkeil guide      # every method and its arguments
-build/bkeil api LAB    # JSON lines on standard input and output
-build/bkeil mcp LAB    # Model Context Protocol server
+build/beil guide      # every method and its arguments
+build/beil api LAB    # JSON lines on standard input and output
+build/beil mcp LAB    # Model Context Protocol server
 ```
 
 To add the server to an MCP client:
 
 ```json
-{ "mcpServers": { "8051-lab": { "command": "/path/to/build/bkeil", "args": ["mcp", "/path/to/lab"] } } }
+{ "mcpServers": { "8051-lab": { "command": "/path/to/build/beil", "args": ["mcp", "/path/to/lab"] } } }
 ```
 
 Video frames come from simulated time, not from a screen recording. The same lab gives the same file every time, however busy the computer is. For a longer film, `record_start`, any other steps, `hold` and `record_stop` record exactly what those steps do.
@@ -96,7 +96,7 @@ nets:
   GND: [GND, D1.K]
 ```
 
-`build/bproteus new labs/my-lab` creates one. Wires are routed automatically. `build/bproteus catalog LAB` lists the parts.
+`build/broteus new labs/my-lab` creates one. Wires are routed automatically. `build/broteus catalog LAB` lists the parts.
 
 | Lab | Shows |
 | --- | --- |

@@ -1,0 +1,4 @@
+/// The 8051 IDE and debugger.
+namespace beil
+
+pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost } { studio.run_app("beil", .Ide) } }

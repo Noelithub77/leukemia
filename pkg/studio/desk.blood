@@ -9,7 +9,7 @@ pub enum Look { Legacy, Modern }
 pub enum View { Ide, Schematic, Split }
 
 pub fn View.parse(s: str) -> Option<View> {
-    match s { "ide" | "bkeil" => .Some(.Ide), "schematic" | "bproteus" => .Some(.Schematic), "split" => .Some(.Split), _ => .None }
+    match s { "ide" | "beil" => .Some(.Ide), "schematic" | "broteus" => .Some(.Schematic), "split" => .Some(.Split), _ => .None }
 }
 
 pub struct Desk {
