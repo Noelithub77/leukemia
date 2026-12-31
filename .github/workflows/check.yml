@@ -44,13 +44,15 @@ jobs:
           mkdir -p ~/blood && tar -xzf ~/blood.tar.gz -C ~/blood
           dirname "$(find ~/blood -type f -name blood -perm -u+x | head -1)" >> "$GITHUB_PATH"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sdcc ffmpeg fonts-liberation mesa-vulkan-drivers libwayland-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxcb1-dev libxcb-randr0-dev libxcb-xkb-dev libxkbcommon-x11-dev libxcb-cursor-dev libxcb-sync-dev libxcb-present-dev
+          # Blood's shaders need a newer Clang than the usual one.
+          sudo apt-get install -y -qq clang-19 lld-19 llvm-19 sdcc ffmpeg fonts-liberation mesa-vulkan-drivers libwayland-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxcb1-dev libxcb-randr0-dev libxcb-xkb-dev libxkbcommon-x11-dev libxcb-cursor-dev libxcb-sync-dev libxcb-present-dev
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
           scripts/ci/linux-setup
       - run: blood pkg lock && blood pkg fetch
       - run: . scripts/env && blood check
       - run: scripts/build --release
       - name: Test
-        run: . scripts/env && for p in mcs51 board lab studio; do blood test $p; done
+        run: scripts/test
       - run: scripts/pack && scripts/ci/try build/pack/leukemia/bin
       - run: tar -C build/pack -czf build/leukemia-linux-x86_64.tar.gz leukemia
       - name: Install it like a person would
@@ -102,7 +104,7 @@ jobs:
           scripts/ci/try ~/.local/bin
       - name: Test
         if: always() && matrix.system == 'macos-15'
-        run: for p in mcs51 board lab studio; do blood test $p; done
+        run: scripts/test
       - name: Use it on a desktop
         if: always()
         timeout-minutes: 4
@@ -142,7 +144,11 @@ jobs:
           Remove-Item blood.zip
           (Get-ChildItem "$env:RUNNER_TEMP\blood" -Recurse -Filter blood.exe | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
           'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
-          choco install sdcc ffmpeg innosetup -y --no-progress
+          Invoke-WebRequest 'https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.5.0/sdcc-4.5.0-x64-setup.exe' -OutFile sdcc.exe -UserAgent curl
+          if ((Get-FileHash sdcc.exe).Hash -ne 'F459EFFE986F4C09F0EFA64877A753D44D3B78355C36B5055854A032F543AEC5') { throw 'wrong checksum for SDCC' }
+          Start-Process .\sdcc.exe /S -Wait
+          Remove-Item sdcc.exe
+          choco install ffmpeg -y --no-progress
           'C:\Program Files\SDCC\bin' >> $env:GITHUB_PATH
       - run: blood pkg fetch
       - run: scripts/build --release && scripts/pack
@@ -168,7 +174,7 @@ jobs:
       - name: Test
         if: always()
         shell: bash
-        run: for p in mcs51 board lab studio; do blood test $p; done
+        run: scripts/test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows

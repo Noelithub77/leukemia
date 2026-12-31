@@ -56,7 +56,6 @@ Name: "{autodesktop}\broteus"; Filename: "{app}\bin\broteusw.exe"; WorkingDir: "
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\bin"; Check: NeedsPath
 
 [Run]
-Filename: "winget"; Parameters: "install --id SDCC.SDCC -e --silent --accept-package-agreements --accept-source-agreements"; StatusMsg: "Installing the SDCC compiler..."; Tasks: sdcc; Flags: runhidden skipifdoesntexist
 Filename: "winget"; Parameters: "install --id Gyan.FFmpeg -e --silent --accept-package-agreements --accept-source-agreements"; StatusMsg: "Installing ffmpeg..."; Tasks: ffmpeg; Flags: runhidden skipifdoesntexist
 Filename: "{app}\bin\broteusw.exe"; Description: "Open broteus"; WorkingDir: "{localappdata}\leukemia"; Components: broteus; Flags: postinstall nowait skipifsilent
 
@@ -76,4 +75,19 @@ var Old: string;
 begin
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', Old) then Old := '';
   Result := Pos(';' + Uppercase(ExpandConstant('{app}\bin')) + ';', ';' + Uppercase(Old) + ';') = 0;
+end;
+
+{ SDCC's own installer, checked before it runs. It asks for permission by itself. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var Code: Integer;
+begin
+  if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('sdcc') then Exit;
+  WizardForm.StatusLabel.Caption := 'Installing the SDCC compiler...';
+  try
+    DownloadTemporaryFile('https://downloads.sourceforge.net/project/sdcc/sdcc-win64/4.5.0/sdcc-4.5.0-x64-setup.exe', 'sdcc-setup.exe', 'f459effe986f4c09f0efa64877a753d44d3b78355c36b5055854a032f543aec5', nil);
+    if ShellExec('runas', ExpandConstant('{tmp}\sdcc-setup.exe'), '/S', '', SW_SHOW, ewWaitUntilTerminated, Code) then Exit;
+  except
+    Log(GetExceptionMessage);
+  end;
+  SuppressibleMsgBox('SDCC could not be installed. Get it from sdcc.sourceforge.net to build labs.', mbInformation, MB_OK, IDOK);
 end;

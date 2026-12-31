@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs every package's tests, all at once. Fails when any of them does.
+cd "$(dirname "$0")/.." || exit 1
+. scripts/env
+mkdir -p build/tests
+for p in mcs51 board lab studio; do
+    (blood test $p > build/tests/$p.txt 2>&1; echo $? > build/tests/$p.code) &
+done
+wait
+bad=0
+for p in mcs51 board lab studio; do
+    if [ "$(cat build/tests/$p.code)" = 0 ]; then echo "ok    $p: $(tail -1 build/tests/$p.txt)"; else bad=1; echo "FAIL  $p"; cat build/tests/$p.txt; fi
+done
+exit $bad
