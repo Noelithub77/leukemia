@@ -40,7 +40,7 @@ pub fn legacy_ide(d: Desk, mut p: Paper, room: Area, framed: bool) {
     let y = room.y
     if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.path} - beil"); y += 18.0 }
     let menu_at = area(room.x, y, room.w, 20.0)
-    menu_row(d, mut p, menu_at, .Ide)
+    menu_row(d, mut p, menu_at, .Ide, framed)
     y += 20.0
     let tools = [(t.0.clone(), t.1, t.2.clone()) for t in EDIT_TOOLS]
     for t in MORE_TOOLS { tools.push((t.0.clone(), t.1, t.2.clone())) }

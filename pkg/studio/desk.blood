@@ -35,6 +35,8 @@ pub struct Desk {
     pub shell: Shell
     /// How large the whole interface is drawn, in either look.
     pub size: f64 = 1.0
+    /// Room at the top left for the buttons a Mac draws over the window.
+    pub corner: f64 = 0.0
     pub ide: Ide
     pub bench: Bench
     pub running: bool = false

@@ -28,7 +28,7 @@ pub fn legacy_bench(d: Desk, mut p: Paper, room: Area, framed: bool) {
     let y = room.y
     if framed { title_bar(mut p, area(room.x, y, room.w, 18.0), "${d.session.board.plan.name} - broteus - Schematic Capture"); y += 18.0 }
     let menu_at = area(room.x, y, room.w, 20.0)
-    menu_row(d, mut p, menu_at, .Schematic)
+    menu_row(d, mut p, menu_at, .Schematic, framed)
     y += 20.0
     tool_row(d, mut p, area(room.x, y, room.w, 28.0), SHEET_TOOLS)
     p.box(area(room.x, y + 27.0, room.w, 1.0), 0x9CB6D1)

@@ -28,9 +28,9 @@ pub fn title_bar(mut p: Paper, a: Area, text: str) {
 }
 
 /// The menu row. The open menu itself is drawn last, by `menu_popup`.
-pub fn menu_row(d: Desk, mut p: Paper, a: Area, view: View) {
+pub fn menu_row(d: Desk, mut p: Paper, a: Area, view: View, framed: bool) {
     p.box(a, 0xFFFFFF)
-    let x = a.x + 2.0
+    let x = a.x + 2.0 + (if framed { 0.0 } else { d.corner })
     let all = menus(view)
     for i in 0..all.len() {
         let w = width(all[i].title, .Sans, UI) + 12.0
@@ -49,7 +49,7 @@ pub fn menu_popup(d: Desk, mut p: Paper, a: Area, view: View) {
     if d.menu_view != view { return }
     let all = menus(view)
     if open >= all.len() { return }
-    let x = a.x + 2.0
+    let x = a.x + 2.0 + d.corner
     for i in 0..open { x += width(all[i].title, .Sans, UI) + 12.0 }
     let w = 210.0
     let h: f64 = 4.0

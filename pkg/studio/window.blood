@@ -36,12 +36,18 @@ pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     d.ide.row_high = if d.look is .Modern { 21.0 } else { 16.0 }
     d.bench.foot = if d.look is .Modern { 60.0 } else { 0.0 }
     let size = d.shown_size(w)
+    d.corner = if mac() { 74.0 / size } else { 0.0 }
     let p = Paper.new(w / size, h / size, scale * size)
     paint(d, mut p, d.home, d.look, false)
     draw_tip(d, mut p)
     for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high } }
     p
 }
+
+priv fn mac() -> bool { std.os.target() is .MacOs }
+
+/// Keys as this system names them. `Ctrl` works on a Mac too, and has to for M, which hides a window there.
+pub fn key_names(keys: str) -> str { if mac() && !keys.ends_with("M") && !keys.ends_with("M)") { keys.replace("Ctrl", "Cmd") } else { keys.clone() } }
 
 /// The chosen size, held back where a narrow window could not fit it.
 priv fn Desk.shown_size(d: Desk, w: f64) -> f64 { std.num.max(std.num.min(d.size, w / 640.0), 0.5) }
