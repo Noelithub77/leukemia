@@ -222,7 +222,7 @@ pub fn Board.settle(mut b: Board) {
             let rw = b.level(b.lcds[u].nets[1]).high
             let e = b.level(b.lcds[u].nets[2])
             let before = b.lcds[u].lcd.output(now) is .Some(_)
-            b.lcds[u].lcd.pins(rs, rw, e.high && e.strength > 0, data, now)
+            b.lcds[u].lcd.pins(LcdPins { rs, rw, e: e.high && e.strength > 0, data }, now)
             if (b.lcds[u].lcd.output(now) is .Some(_)) != before { reads = true }
         }
         if !reads { break }

@@ -26,11 +26,12 @@ pub struct Lcd {
     /// The upper half of a byte in 4-bit mode.
     high_nibble: Option<u64> = .None
     read_low_next: bool = false
-    e: bool = false
-    rs: bool = false
-    rw: bool = false
-    data: u64 = 0xFF
+    held: LcdPins = LcdPins { rs: false, rw: false, e: false, data: 0xFF }
 }
+
+/// The levels on the module's control and data pins.
+@derive(Copy)
+pub struct LcdPins { pub rs: bool, pub rw: bool, pub e: bool, pub data: u64 }
 
 pub fn Lcd.new() -> Lcd { Lcd { ddram: Vec.filled(128, 0x20), cgram: Vec.filled(64, 0) } }
 
@@ -61,20 +62,17 @@ pub fn Lcd.line(l: Lcd, row: u64) -> str {
 }
 
 /// Applies the pin levels. Data moves on the falling edge of `E`, using the levels held before it.
-pub fn Lcd.pins(mut l: Lcd, rs: bool, rw: bool, e: bool, data: u64, now_us: f64) {
-    if l.e && !e {
-        if l.rw { l.finish_read() } else { l.latch(l.data, now_us) }
+pub fn Lcd.pins(mut l: Lcd, now: LcdPins, now_us: f64) {
+    if l.held.e && !now.e {
+        if l.held.rw { l.finish_read() } else { l.latch(l.held.data, now_us) }
     }
-    l.e = e
-    l.rs = rs
-    l.rw = rw
-    l.data = data
+    l.held = now
 }
 
 /// What the controller drives onto D0 to D7 while `E` and `RW` are high.
 pub fn Lcd.output(l: Lcd, now_us: f64) -> Option<u64> {
-    if !l.e || !l.rw { return .None }
-    let v = if l.rs { (if l.in_cgram { l.cgram[l.address & 63] } else { l.ddram[l.address & 127] }).to_u64() }
+    if !l.held.e || !l.held.rw { return .None }
+    let v = if l.held.rs { (if l.in_cgram { l.cgram[l.address & 63] } else { l.ddram[l.address & 127] }).to_u64() }
         else { (l.address & 127) | (if now_us < l.busy_until_us { 0x80 } else { 0 }) }
     if l.eight_bit { .Some(v) } else if l.read_low_next { .Some(((v & 15) << 4) | 15) } else { .Some((v & 0xF0) | 15) }
 }
@@ -82,7 +80,7 @@ pub fn Lcd.output(l: Lcd, now_us: f64) -> Option<u64> {
 priv fn Lcd.finish_read(mut l: Lcd) {
     if !l.eight_bit && !l.read_low_next { l.read_low_next = true; return }
     l.read_low_next = false
-    if l.rs { l.advance() }
+    if l.held.rs { l.advance() }
 }
 
 priv fn Lcd.latch(mut l: Lcd, pins: u64, now_us: f64) {
@@ -94,7 +92,7 @@ priv fn Lcd.latch(mut l: Lcd, pins: u64, now_us: f64) {
     if now_us < l.busy_until_us { l.dropped += 1; return }
     l.writes += 1
     l.busy_until_us = now_us + 37.0
-    if l.rs {
+    if l.held.rs {
         if l.in_cgram { l.cgram[l.address & 63] = v.to_u8() } else { l.ddram[l.address & 127] = v.to_u8() }
         l.advance()
         if l.shift_display && !l.in_cgram { l.scroll(l.increment) }

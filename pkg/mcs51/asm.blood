@@ -4,6 +4,7 @@ namespace mcs51
 
 pub struct AsmError { pub line: u64, pub message: str }
 
+@derive(Copy)
 pub struct AsmLine { pub at: u64, pub line: u64 }
 
 pub struct Assembly {

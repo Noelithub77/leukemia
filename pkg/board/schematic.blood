@@ -4,6 +4,7 @@ namespace board
 @derive(Copy, Eq, Show)
 pub enum Rail { None, Vcc, Gnd }
 
+@derive(Copy)
 pub struct PinRef { pub part: u64, pub pin: u64 }
 
 pub struct Net {

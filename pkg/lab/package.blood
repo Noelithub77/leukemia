@@ -1,0 +1,10 @@
+/// `lab`: a lab you can drive. Files, SDCC builds, debugging and the methods agents call.
+/// It draws nothing; `studio` adds windows, pictures and video.
+Package {
+    name: "lab"
+    caps: [.Fs, .Process, .Env, .Random, .Clock]
+    deps: [
+        Dep { name: "mcs51" }
+        Dep { name: "board" }
+    ]
+}

@@ -1,0 +1,30 @@
+name: 16x2 LCD
+source: main.c
+clock: 12MHz
+
+parts:
+  - {id: U1, type: AT89C51, at: [22, 18]}
+  - {id: X1, type: CRYSTAL, at: [11, 20], rotate: 90, value: 12MHz}
+  - {id: C1, type: CAP, at: [3, 18], value: 30pF}
+  - {id: C2, type: CAP, at: [3, 21], value: 30pF}
+  - {id: C3, type: CAP, at: [11, 25], value: 10uF}
+  - {id: R1, type: RES, at: [15, 29], rotate: 90, value: 10k}
+  - {id: LCD1, type: LM016L, at: [45, 6]}
+
+nets:
+  XTAL1: [U1.XTAL1, X1.1, C1.2]
+  XTAL2: [U1.XTAL2, X1.2, C2.2]
+  RST: [U1.RST, C3.2, R1.1]
+  VCC: [VCC, C3.1, U1.EA, LCD1.VDD]
+  GND: [GND, C1.1, C2.1, R1.2, LCD1.VSS, LCD1.VEE]
+  D0: [U1.P2.0, LCD1.D0]
+  D1: [U1.P2.1, LCD1.D1]
+  D2: [U1.P2.2, LCD1.D2]
+  D3: [U1.P2.3, LCD1.D3]
+  D4: [U1.P2.4, LCD1.D4]
+  D5: [U1.P2.5, LCD1.D5]
+  D6: [U1.P2.6, LCD1.D6]
+  D7: [U1.P2.7, LCD1.D7]
+  RS: [U1.P3.2, LCD1.RS]
+  RW: [U1.P3.3, LCD1.RW]
+  E: [U1.P3.4, LCD1.E]

@@ -1,0 +1,257 @@
+/// Builds a program with SDCC, or with the built-in A51 assembler, into something the core can run.
+namespace lab
+
+@derive(std.Json, Eq, Show)
+pub struct Diagnostic {
+    pub file: str
+    pub line: u64
+    /// `error` or `warning`.
+    pub severity: str
+    pub code: str
+    pub message: str
+}
+
+/// Where a source line's code starts.
+@derive(Copy)
+pub struct LineAt { pub at: u64, pub line: u64 }
+
+pub struct Program {
+    pub ok: bool = false
+    pub image: mcs51.Image
+    /// Source file name and text, shown in the editor.
+    pub file: str = ""
+    pub source: str = ""
+    pub diagnostics: Vec<Diagnostic>
+    /// Line starts, by rising address.
+    pub lines: Vec<LineAt>
+    pub symbols: Vec<mcs51.Name>
+    pub hex_path: str = ""
+    pub tool: str = ""
+}
+
+pub fn Program.empty() -> Program { Program { image: mcs51.Image.blank(), diagnostics: [], lines: [], symbols: [] } }
+
+pub fn Program.count(p: Program, severity: str) -> u64 {
+    let n: u64 = 0
+    for d in p.diagnostics { if d.severity == severity { n += 1 } }
+    n
+}
+
+/// The source line whose code covers `pc`.
+pub fn Program.line_of(p: Program, pc: u64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for l in p.lines { if l.at <= pc { found = .Some(l.line) } }
+    if pc >= p.image.end { .None } else { found }
+}
+
+/// The first address of a line, or of the next line that has code.
+pub fn Program.address_of(p: Program, line: u64) -> Option<LineAt> {
+    let best: Option<LineAt> = .None
+    for l in p.lines {
+        if l.line < line { continue }
+        let better = if best is .Some(b) { l.line < b.line || (l.line == b.line && l.at < b.at) } else { true }
+        if better { best = .Some(l) }
+    }
+    best
+}
+
+pub fn Program.symbol(p: Program, name: str) -> Option<u64> {
+    for s in p.symbols { if s.name == name { return .Some(s.at) } }
+    .None
+}
+
+priv fn starts_number(s: str) -> u64 {
+    let n: u64 = 0
+    while n < s.len() && s.byte(n) >= '0' && s.byte(n) <= '9' { n += 1 }
+    n
+}
+
+/// Reads what sdcc, sdcpp, sdas8051 and the linker print.
+pub fn parse_diagnostics(text: str) -> Vec<Diagnostic> {
+    let out: Vec<Diagnostic> = []
+    for raw in text.lines() {
+        let l = raw.trim()
+        if l.starts_with("?ASlink-") {
+            let warn = l.starts_with("?ASlink-Warning-") && !l.contains("Undefined Global")
+            let msg = l.replace("?ASlink-Warning-", "").replace("?ASlink-Error-", "")
+            out.push(Diagnostic { file: "", line: 0, severity: if warn { "warning" } else { "error" }, code: "link", message: move msg })
+            continue
+        }
+        // file:line[:col]: [syntax |fatal ]error|warning|Error [N]: message
+        let at: u64 = 0
+        while at + 1 < l.len() && !(l.byte(at) == ':' && starts_number(l[at + 1..l.len()]) > 0) { at += 1 }
+        if at + 1 >= l.len() { continue }
+        let digits = starts_number(l[at + 1..l.len()])
+        let line = std.num.parse_u64(l[at + 1..at + 1 + digits]) ?? 0
+        let rest = l[at + 1 + digits..l.len()].clone()
+        if rest.starts_with(":") { rest = rest[1..rest.len()].clone() }
+        let col = starts_number(rest)
+        if col > 0 && rest.len() > col && rest.byte(col) == ':' { rest = rest[col + 1..rest.len()].clone() }
+        rest = rest.trim().clone()
+        let low = std.text.ascii_lower_str(rest)
+        let kind: Option<(str, str)> = .None
+        for k in ["syntax error", "fatal error", "error", "warning"] {
+            if kind is .None && low.starts_with(k) { kind = .Some((k.clone(), if k == "warning" { "warning" } else { "error" })) }
+        }
+        let .Some((word, severity)) = kind else { continue }
+        let after = rest[word.len()..rest.len()].trim().clone()
+        let n = starts_number(after)
+        let code = if n > 0 { after[0..n].clone() } else if word == "syntax error" { "syntax" } else { "" }
+        after = after[n..after.len()].clone()
+        if after.starts_with(":") { after = after[1..after.len()].trim().clone() }
+        out.push(Diagnostic { file: std.path.file_name(l[0..at]) ?? "", line, severity, code, message: move after })
+    }
+    out
+}
+
+/// Function addresses and line starts from SDCC's `.cdb` debug file.
+pub fn parse_cdb(text: str, file: str, mut p: Program) {
+    let functions: Vec<str> = []
+    for l in text.lines() {
+        if l.starts_with("F:G$") {
+            let f = l[4..l.len()].clone().split("$")
+            functions.push(f[0].clone())
+        }
+    }
+    for l in text.lines() {
+        if !l.starts_with("L:") { continue }
+        let parts = l.split(":")
+        let at = number("0x${parts[parts.len() - 1]}") ?? 0
+        let f = l[2..l.len()].clone().split("$")
+        if f.len() < 3 { continue }
+        if (f[0] == "C" || f[0] == "A") && f[1] == file {
+            let line = std.num.parse_u64(f[2]) ?? 0
+            if line > 0 { p.lines.push(LineAt { at, line }) }
+        } else if f[0] == "G" {
+            let is_function = false
+            for x in functions { if x == f[1] { is_function = true } }
+            if is_function { p.symbols.push(mcs51.Name { at, name: f[1].clone() }) }
+        }
+    }
+    p.lines.sort_by { a, b => if a.at == b.at { a.line.cmp(b.line) } else { a.at.cmp(b.at) } }
+}
+
+@derive(Show)
+pub struct Trouble { pub message: str }
+
+pub fn io_trouble(path: str, e: std.sys.IoError) -> Trouble { Trouble { message: "cannot use `$path`: ${e.kind}" } }
+
+pub fn read_file(path: str) -> str needs { std.sys.Fs } fails { Trouble } {
+    std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { path: p, kind } => fail io_trouble(path, std.sys.IoError { path: p, kind })
+        std.Malformed { .. } => fail Trouble { message: "`$path` is not text" }
+    }
+}
+
+pub fn write_file(path: str, text: str) needs { std.sys.Fs } fails { Trouble } {
+    std.sys.write_text(path, text) catch { e => fail io_trouble(path, e) }
+}
+
+priv fn stem(path: str) -> str {
+    let b = std.path.file_name(path) ?? ""
+    let dot = b.len()
+    for i in 0..b.len() { if b.byte(i) == '.' { dot = i } }
+    b[0..dot].clone()
+}
+
+priv fn tool_missing(name: str) -> str {
+    let how = match std.os.target() { .MacOs => "brew install sdcc", .Windows => "winget install SDCC.SDCC, or sdcc.sourceforge.net", _ => "install `sdcc` with your package manager" }
+    "`$name` was not found; $how"
+}
+
+/// Runs a tool and returns everything it printed, whatever its exit status.
+priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Process } fails { Trouble } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.in_dir(mut cmd, cwd)
+    std.sys.timeout(mut cmd, 60000000000)
+    let result = try { let o = std.sys.Process.run(cmd)?; (true, "${o.stdout}\n${o.stderr}") } catch {
+        std.sys.Nonzero { output } => (false, "${output.stdout}\n${output.stderr}")
+        std.sys.IoError { path, kind } => {
+            if kind is .NotFound { fail Trouble { message: tool_missing(program) } }
+            fail Trouble { message: "cannot run `$program`: $kind ($path)" }
+        }
+    }
+    result
+}
+
+/// Compiles, assembles or loads `path`. Mistakes in the program come back as diagnostics;
+/// `Trouble` means a file or tool is missing.
+pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let source = read_file(path)?
+    let low = std.text.ascii_lower_str(path)
+    let p = Program { file: std.path.file_name(path) ?? "", source: source.clone(), ..Program.empty() }
+    std.sys.Fs.make_dir_all(out) catch { e => fail io_trouble(out, e) }
+    let name = stem(path)
+    if low.ends_with(".hex") || low.ends_with(".ihx") {
+        p.tool = "Intel HEX"
+        p.source = ""
+        p.hex_path = path.clone()
+        load_image(mut p, source)
+    } else if low.ends_with(".c") {
+        p.tool = "SDCC"
+        let flash = model.flash()
+        let copy = "// Generated from ${p.file}. Edit that file instead.\n#line 1 \"${p.file}\"\n${if is_keil(source) { from_keil(source) } else { source.clone() }}"
+        write_file(std.path.join(out, "$name.c"), copy)?
+        write_file(std.path.join(out, "intrins.h"), INTRINS)?
+        let from = std.path.parent(std.path.resolve(path) ?? path.clone()) ?? "."
+        let args: Vec<str> = ["-mmcs51", "--debug", "--iram-size", "${model.ram()}", "--code-size", "$flash", "-I.", "-I$from", "$name.c", "-o", "$name.ihx"]
+        // `char code *` is ordinary Keil C; SDCC wants `const` as well.
+        if is_keil(source) { args.push("--disable-warning"); args.push("357") }
+        // SDCC 4.6 drops calls to functions without visible effects, which is every delay function.
+        args.push("--nopurity")
+        let (ran, log) = run_tool("sdcc", args, out)?
+        if !ran && log.contains("nopurity") {
+            // Older versions have neither the optimisation nor the flag.
+            args.truncate(args.len() - 1)
+            let (again, second) = run_tool("sdcc", args, out)?
+            ran = again
+            log = move second
+        }
+        finish(mut p, ran, log, std.path.join(out, "$name.ihx"), std.path.join(out, "$name.cdb"))?
+    } else if low.ends_with(".asm") || low.ends_with(".a51") || low.ends_with(".s") {
+        if source.contains(".area") || source.contains(".module") {
+            p.tool = "SDCC sdas8051"
+            write_file(std.path.join(out, "$name.asm"), source)?
+            let (assembled, log) = run_tool("sdas8051", ["-plosgffw", "$name.rel", "$name.asm"], out)?
+            if assembled {
+                let (linked, more) = run_tool("sdcc", ["-mmcs51", "$name.rel", "-o", "$name.ihx"], out)?
+                finish(mut p, linked, "$log\n$more", std.path.join(out, "$name.ihx"), "")?
+            } else { finish(mut p, false, log, "", "")? }
+        } else {
+            p.tool = "A51"
+            let a = mcs51.assemble(source)
+            for e in a.errors { p.diagnostics.push(Diagnostic { file: p.file.clone(), line: e.line, severity: "error", code: "", message: e.message.clone() }) }
+            for l in a.lines { p.lines.push(LineAt { at: l.at, line: l.line }) }
+            p.symbols = move a.labels
+            p.image = move a.image
+            p.ok = p.diagnostics.len() == 0
+            if p.ok {
+                p.hex_path = std.path.join(out, "$name.hex")
+                write_file(p.hex_path, mcs51.write_hex(p.image.bytes, p.image.end))?
+            }
+        }
+    } else { fail Trouble { message: "`$path`: use a .c, .asm, .a51 or .hex program" } }
+    if p.ok && p.image.end > model.flash() {
+        p.ok = false
+        p.diagnostics.push(Diagnostic { file: p.file.clone(), line: 0, severity: "error", code: "size", message: "the program needs ${p.image.end} bytes but ${model.name()} has ${model.flash()}" })
+    }
+    p
+}
+
+priv fn load_image(mut p: Program, text: str) {
+    try { p.image = mcs51.parse_hex(text)?; p.ok = true } catch {
+        mcs51.HexError { line, message } => p.diagnostics.push(Diagnostic { file: p.file.clone(), line, severity: "error", code: "hex", message })
+    }
+}
+
+priv fn finish(mut p: Program, ran: bool, log: str, hex: str, cdb: str) needs { std.sys.Fs } fails { Trouble } {
+    p.diagnostics = parse_diagnostics(log)
+    if ran && p.count("error") == 0 {
+        load_image(mut p, read_file(hex)?)
+        p.hex_path = hex.clone()
+        if !cdb.is_empty() { let file = p.file.clone(); parse_cdb(read_file(cdb)?, file, mut p) }
+    } else if p.count("error") == 0 {
+        p.diagnostics.push(Diagnostic { file: p.file.clone(), line: 0, severity: "error", code: "tool", message: log.trim().clone() })
+    }
+}

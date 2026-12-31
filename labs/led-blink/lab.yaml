@@ -1,0 +1,15 @@
+name: LED blink
+source: main.c
+clock: 12MHz
+
+parts:
+  - {id: U1, type: AT89C51, at: [28, 8]}
+  - {id: X1, type: CRYSTAL, at: [17, 10], rotate: 90, value: 12MHz}
+  - {id: D1, type: LED-BLUE, at: [14, 32]}
+
+nets:
+  XTAL1: [U1.XTAL1, X1.1]
+  XTAL2: [U1.XTAL2, X1.2]
+  VCC: [VCC, U1.EA]
+  LED: [U1.P1.0, D1.A]
+  GND: [GND, D1.K]

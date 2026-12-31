@@ -1,0 +1,138 @@
+/// Turns Keil C51 source into SDCC source, line for line, so diagnostics and breakpoints still
+/// point at the original file.
+namespace lab
+
+priv const SFR_BASES: [(str, u64); 13] = [
+    ("P0", 0x80), ("P1", 0x90), ("P2", 0xA0), ("P3", 0xB0), ("PSW", 0xD0), ("TCON", 0x88), ("SCON", 0x98),
+    ("IE", 0xA8), ("IP", 0xB8), ("ACC", 0xE0), ("B", 0xF0), ("T2CON", 0xC8), ("PCON", 0x87),
+]
+
+/// Bodies for `intrins.h`, which SDCC does not ship.
+pub const INTRINS: str = """
+    #ifndef LEUKEMIA_INTRINS_H
+    #define LEUKEMIA_INTRINS_H
+    #define _nop_() __asm__("nop")
+    #define _crol_(v, n) ((unsigned char)(((v) << (n)) | ((unsigned char)(v) >> (8 - (n)))))
+    #define _cror_(v, n) ((unsigned char)(((unsigned char)(v) >> (n)) | ((v) << (8 - (n)))))
+    #endif
+
+    """
+
+priv fn word_char(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+priv fn skip_space(s: str, at: u64) -> u64 {
+    let i = at
+    while i < s.len() && (s.byte(i) == ' ' || s.byte(i) == '\t') { i += 1 }
+    i
+}
+
+priv fn word_at(s: str, at: u64) -> str {
+    let i = at
+    while i < s.len() && word_char(s.byte(i)) { i += 1 }
+    s[at..i].clone()
+}
+
+/// Source uses Keil C51 when it names a Keil header or a Keil-only declaration.
+pub fn is_keil(source: str) -> bool {
+    let low = std.text.ascii_lower_str(source)
+    for h in ["<reg51.h>", "<reg52.h>", "<regx51.h>", "<regx52.h>", "<at89x51.h>", "<at89x52.h>", "<intrins.h>", "\"reg51.h\"", "\"reg52.h\""] { if low.contains(h) { return true } }
+    for l in low.lines() { let t = l.trim(); if t.starts_with("sbit ") || t.starts_with("sfr ") { return true } }
+    false
+}
+
+/// `sbit RS = P3^2;` from just after `sbit`: the name, the address, and where the value ends.
+priv fn sbit(s: str, at: u64) -> Option<(str, u64, u64)> {
+    let i = skip_space(s, at)
+    let name = word_at(s, i)
+    i = skip_space(s, i + name.len())
+    if name.is_empty() || i >= s.len() || s.byte(i) != '=' { return .None }
+    i = skip_space(s, i + 1)
+    let base = word_at(s, i)
+    i = skip_space(s, i + base.len())
+    let addr: u64 = 0
+    for r in SFR_BASES { if r.0 == base { addr = r.1 } }
+    if addr == 0 { addr = number(base)? }
+    if i < s.len() && s.byte(i) == '^' {
+        i = skip_space(s, i + 1)
+        let bit = word_at(s, i)
+        i += bit.len()
+        addr += number(bit)?
+    }
+    .Some((move name, addr, i))
+}
+
+pub fn number(s: str) -> Option<u64> {
+    let u = std.text.ascii_lower_str(s.trim())
+    if u.starts_with("0x") {
+        let v: u64 = 0
+        if u.len() < 3 || u.len() > 10 { return .None }
+        for i in 2..u.len() {
+            let c = u.byte(i)
+            v = v * 16 + (if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'a' && c <= 'f' { (c - 'a').to_u64() + 10 } else { return .None })
+        }
+        return .Some(v)
+    }
+    try { .Some(std.num.parse_u64(u)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+}
+
+priv fn keyword(w: str) -> str {
+    match w {
+        "code" => "__code", "data" => "__data", "idata" => "__idata", "xdata" => "__xdata", "pdata" => "__pdata"
+        "bdata" => "__data", "bit" => "__bit", "reentrant" => "__reentrant", "small" | "compact" | "large" => ""
+        _ => w.clone()
+    }
+}
+
+pub fn from_keil(source: str) -> str {
+    let out = ""
+    let comment = false
+    for line in source.lines() {
+        let t = std.text.ascii_lower_str(line.trim())
+        if !comment && t.starts_with("#include") {
+            let big = t.contains("52.h")
+            if t.contains("reg51.h") || t.contains("reg52.h") || t.contains("regx5") || t.contains("at89x5") {
+                out.push(if big { "#include <8052.h>\n" } else { "#include <8051.h>\n" })
+                continue
+            }
+        }
+        let i: u64 = 0
+        while i < line.len() {
+            let c = line.byte(i)
+            if comment {
+                if c == '*' && i + 1 < line.len() && line.byte(i + 1) == '/' { comment = false; out.push("*/"); i += 2; continue }
+                let n: u64 = i + 1
+                while n < line.len() && !line.is_char_boundary(n) { n += 1 }
+                out.push(line[i..n])
+                i = n
+            } else if c == '/' && i + 1 < line.len() && line.byte(i + 1) == '/' { out.push(line[i..line.len()]); i = line.len() }
+            else if c == '/' && i + 1 < line.len() && line.byte(i + 1) == '*' { comment = true; out.push("/*"); i += 2 }
+            else if c == '"' || c == '\'' {
+                let n = i + 1
+                while n < line.len() && line.byte(n) != c { n += if line.byte(n) == '\\' { 2 } else { 1 } }
+                let end = std.num.min(n + 1, line.len())
+                out.push(line[i..end])
+                i = end
+            } else if word_char(c) {
+                let w = word_at(line, i)
+                let after = i + w.len()
+                i = after
+                if w == "sbit" || w == "sfr" {
+                    if sbit(line, after) is .Some((name, addr, end)) {
+                        out.push("${if w == "sbit" { "__sbit" } else { "__sfr" }} __at (0x${mcs51.hex(addr, 2)}) $name")
+                        i = end
+                    } else { out.push(w) }
+                } else if w == "interrupt" || w == "using" {
+                    let n = word_at(line, skip_space(line, after))
+                    if number(n) is .Some(v) { out.push("__$w ($v)"); i = skip_space(line, after) + n.len() } else { out.push(w) }
+                } else { out.push(keyword(w)) }
+            } else {
+                let n: u64 = i + 1
+                while n < line.len() && !line.is_char_boundary(n) { n += 1 }
+                out.push(line[i..n])
+                i = n
+            }
+        }
+        out.push("\n")
+    }
+    out
+}

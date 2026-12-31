@@ -1,0 +1,108 @@
+namespace lab
+
+/// `labs/` from the workspace root, where `blood test` runs.
+priv fn board_for(dir: str) -> board.Board needs { std.sys.Fs } fails { Trouble, board.BadLab } {
+    board.Board.new(board.parse_schematic(read_file("labs/$dir/lab.yaml")?)?)
+}
+
+test "Keil declarations become SDCC ones and keep their line and text" {
+    let c = "sbit LED = P1^0; // sbit in a comment\nsfr P4 = 0xC0;\nchar code *s = \"code P1^0\";\nvoid tick(void) interrupt 1 using 2 { x = a ^ 0; }\n"
+    assert from_keil(c) == "__sbit __at (0x90) LED; // sbit in a comment\n__sfr __at (0xC0) P4;\nchar __code *s = \"code P1^0\";\nvoid tick(void) __interrupt (1) __using (2) { x = a ^ 0; }\n"
+}
+
+test "every SDCC message shape becomes a diagnostic" {
+    // Copied from sdcc 4.6.0, sdcpp, sdas8051 and the linker.
+    let d = parse_diagnostics("bad.c:6: syntax error: token -> '}' ; column 1\nbad.c:4: error 20: Undefined identifier 'x'\nm.c:1:10: fatal error: no.h: No such file or directory\nm.c:9: warning 85: in function main unreferenced local variable : 'i'\na.asm:4: Error: <o> .org in REL area or directive / mnemonic error\n\n?ASlink-Warning-Undefined Global _foo referenced by module link\nremoving a.rel")
+    assert d.len() == 6
+    assert d[0] == Diagnostic { file: "bad.c", line: 6, severity: "error", code: "syntax", message: "token -> '}' ; column 1" }
+    assert d[1].code == "20" && d[1].message == "Undefined identifier 'x'"
+    assert d[2].line == 1 && d[2].message == "no.h: No such file or directory"
+    assert d[3].severity == "warning"
+    assert d[4].severity == "error" && d[4].line == 4
+    assert d[5].severity == "error" && d[5].message == "Undefined Global _foo referenced by module link"
+}
+
+@timeout(ms: 60000)
+test "the 16x2 LCD lab shows exactly the expected text" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("lcd")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let b = board_for("lcd-16x2")?
+        assert b.plan.clock_hz == 12000000 && b.plan.warnings.len() == 0
+        let p = build("labs/lcd-16x2/main.c", t.path(), .At89c51)?
+        assert p.diagnostics.len() == 0
+        assert p.ok
+        b.cpu.load(p.image.bytes)
+        let end = b.cycles_in(0.2)
+        while b.cpu.cycles < end { b.step() }
+        // Line 1 is display memory 00h to 0Fh, line 2 is 40h to 4Fh.
+        assert b.lcds[0].lcd.line(0) == "Hello, 8051!    "
+        assert b.lcds[0].lcd.line(1) == "CSE321 LCD lab  "
+        for i in 16..40u64 { assert b.lcds[0].lcd.ddram[i] == 0x20 && b.lcds[0].lcd.ddram[0x40 + i] == 0x20 }
+        assert b.lcds[0].lcd.dropped == 0
+        assert b.lcds[0].lcd.writes == 5 + 12 + 14
+        // One machine cycle is 1 us at 12 MHz, and an instruction takes at most 4.
+        assert b.micros() >= 200000.0 && b.micros() < 200004.0
+    }
+}
+
+@timeout(ms: 60000)
+test "breakpoint lines map to the original Keil source" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("blink")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let p = build("labs/led-blink/main.c", t.path(), .At89c51)?
+        assert p.ok
+        let main = p.symbol("main") ?? 0
+        assert main > 0
+        // Line 26 is `LED = 0;`, which must be CLR P1.0.
+        let at = p.address_of(26) ?? LineAt { at: 0, line: 0 }
+        assert at.line == 26
+        assert mcs51.disassemble(p.image.bytes, at.at).text == "CLR P1.0"
+        assert p.line_of(at.at) == .Some(26)
+    }
+}
+
+@timeout(ms: 60000)
+test "a broken program reports its own file and line" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bad")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let path = t.join("oops.c")?
+        write_file(path, "#include <reg51.h>\nsbit LED = P1^0;\nvoid main(void)\n{\n\tLED = nope;\n}\n")?
+        let p = build(path, t.join("out")?, .At89c51)?
+        assert !p.ok
+        assert p.diagnostics[0].file == "oops.c" && p.diagnostics[0].line == 5
+        assert p.diagnostics[0].message == "Undefined identifier 'nope'"
+    }
+}
+
+priv fn low_hex(v: u64, digits: u64) -> str { std.text.ascii_lower_str(mcs51.hex(v, digits)) }
+
+@timeout(ms: 60000)
+test "the core agrees with uCsim on time, place, stack and registers" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("ucsim")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        for dir in ["lcd-16x2", "led-blink"] {
+            let p = build("labs/$dir/main.c", t.path(), .At89c51)?
+            // Much further on, `s51` quits before it prints.
+            for steps in [777u64, 5000u64, 20000u64] {
+                let cmd = std.sys.command("s51")
+                for a in ["-b", "-t", "51", "-X", "12M", "-e", "step $steps", "-e", "quit", p.hex_path.clone()] { std.sys.arg(mut cmd, a) }
+                std.sys.timeout(mut cmd, 10000000000)
+                let said = std.sys.Process.run(cmd)?.stdout
+                let c = mcs51.Cpu.new(.At89c51)
+                c.load(p.image.bytes)
+                while c.instructions < steps { let _ = c.step() }
+                assert said.contains("stepped ${c.cycles * 12} ticks")
+                assert said.contains("Stop at 0x${low_hex(c.pc, 6)}")
+                assert said.contains("SP 0x${low_hex(c.reg(mcs51.SP), 2)} ")
+                assert said.contains("ACC= 0x${low_hex(c.acc(), 2)}")
+                let regs = "R7\n    "
+                for i in 0..8u64 { regs.push(" ${low_hex(c.r(i).to_u64(), 2)}") }
+                assert said.contains(regs)
+            }
+        }
+    }
+}
