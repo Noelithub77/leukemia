@@ -1,0 +1,32 @@
+# Leukemia
+
+> Two native 8051 lab programs over one simulator. `beil` is a C and assembly IDE with a debugger. `broteus` is a schematic editor that runs the board. Both open the same lab folder, and both can be driven without a window.
+
+The first release is not out yet, and it is tested on Linux only so far. SDCC compiles the programs.
+
+## Install
+
+    curl -fsSL https://noelithub77.github.io/leukemia/install.sh | sh
+    irm https://noelithub77.github.io/leukemia/install.ps1 | iex
+
+The first is for Linux and macOS, the second for Windows. Ask before running either.
+
+## Drive it
+
+Every action is a method. The command line, the JSON API and MCP come from one table, so they always match. `beil` and `broteus` take the same commands.
+
+    broteus guide                      every method and its arguments
+    broteus tools                      the same as JSON
+    broteus new my-lab from=lab2       a new lab from a template
+    broteus do my-lab "run 2s" lcd     several methods in one session, one JSON answer a line
+    broteus record my-lab lcd.mp4 5s   an H.264 video of simulated time
+    beil api my-lab                    JSON lines: {"id":1,"method":"run","args":{"for":"2s"}}
+    beil mcp my-lab                    Model Context Protocol server
+
+Times are simulated. The same lab gives the same picture and video each time. `problems` lists wiring and timing mistakes.
+
+## More
+
+- [README](https://github.com/Noelithub77/leukemia#readme): keys, lab format, what to expect
+- [Methods](https://github.com/Noelithub77/leukemia/blob/master/pkg/studio/methods.blood): the table itself
+- [Sample labs](https://github.com/Noelithub77/leukemia/tree/master/labs)

@@ -1,0 +1,37 @@
+The web page in site/ was started from the page of Bloodcast,
+https://github.com/Noelithub77/bloodcast, by the same owner. Its tabs, copy button
+and reveals come from there.
+
+Bloodcast's page follows the look of Blood's own, https://blood-lang.org, from
+https://github.com/anomalyco/blood
+
+MIT License
+
+Copyright (c) 2026 Anomaly
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The fonts in site/fonts are under the SIL Open Font License 1.1, with its text
+beside each:
+
+- Outfit, by the Outfit Project Authors: site/fonts/outfit-OFL.txt
+- JetBrains Mono, by the JetBrains Mono Project Authors: site/fonts/jetbrains-mono-OFL.txt
+
+The modern look's icons in the programs, and so in their pictures, are from Lucide:
+licenses/lucide.txt

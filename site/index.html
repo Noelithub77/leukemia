@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leukemia: an 8051 lab with a pulse</title>
+<meta name="description" content="Two native 8051 lab programs. Write C or assembly in beil, wire the board in broteus, press run and watch it live.">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://noelithub77.github.io/leukemia/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Leukemia: an 8051 lab with a pulse">
+<meta property="og:description" content="Write C or assembly in beil, wire the board in broteus, press run and watch it live.">
+<meta property="og:url" content="https://noelithub77.github.io/leukemia/">
+<meta property="og:image" content="https://noelithub77.github.io/leukemia/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="broteus.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="beil.svg" width="36" height="36" alt=""><img src="broteus.svg" width="36" height="36" alt="">Leukemia</a>
+  <a class="out" href="https://github.com/Noelithub77/leukemia">GitHub</a>
+</header>
+
+<main>
+<section class="hero">
+  <div class="pitch">
+    <h1>An 8051 lab with a <em>pulse</em></h1>
+    <p class="lead">Write C or assembly in <b><img src="beil.svg" width="28" height="28" alt="">beil</b>. Wire the board in <b><img src="broteus.svg" width="28" height="28" alt="">broteus</b>. Press run and watch it live.</p>
+    <div class="install">
+      <div class="head"><div class="tabs" role="tablist" aria-label="Your system">
+        <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux and macOS</button>
+        <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
+      </div><button class="copy" type="button" aria-label="Copy the install command">Copy</button></div>
+      <div role="tabpanel" id="p-unix" aria-labelledby="t-unix">
+        <div class="line"><code>curl -fsSL https://noelithub77.github.io/leukemia/install.sh | sh</code></div>
+        <p class="hint">First release coming soon. Tested on Linux so far.</p>
+      </div>
+      <div role="tabpanel" id="p-win" aria-labelledby="t-win">
+        <div class="line"><code>irm https://noelithub77.github.io/leukemia/install.ps1 | iex</code></div>
+        <p class="hint">First release coming soon. Not tested on Windows yet.</p>
+      </div>
+    </div>
+  </div>
+  <figure class="live">
+<svg class="board" viewBox="0 40 672 424" role="img" aria-label="The LCD lab: an AT89C51 drives a 16x2 display that reads Hello, 8051! and CSE321 LCD lab">
+<defs>
+<path id="g33" d="M3.8 0h1.6v1.6h-1.6zM3.8 1.9h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6z"/>
+<path id="g44" d="M1.9 7.6h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 9.5h1.6v1.6h-1.6z"/>
+<path id="g48" d="M0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 7.6h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 1.9h1.6v1.6h-1.6zM7.6 3.8h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g49" d="M1.9 1.9h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 1.9h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 9.5h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6z"/>
+<path id="g50" d="M0 1.9h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 9.5h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 1.9h1.6v1.6h-1.6zM7.6 3.8h1.6v1.6h-1.6zM7.6 11.4h1.6v1.6h-1.6z"/>
+<path id="g51" d="M0 0h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 1.9h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 0h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g53" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 3.8h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 0h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g56" d="M0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 5.7h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 1.9h1.6v1.6h-1.6zM7.6 3.8h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g67" d="M0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 1.9h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g68" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 1.9h1.6v1.6h-1.6zM5.7 9.5h1.6v1.6h-1.6zM7.6 3.8h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6z"/>
+<path id="g69" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 5.7h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 0h1.6v1.6h-1.6zM7.6 11.4h1.6v1.6h-1.6z"/>
+<path id="g72" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 5.7h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM7.6 0h1.6v1.6h-1.6zM7.6 1.9h1.6v1.6h-1.6zM7.6 3.8h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6zM7.6 11.4h1.6v1.6h-1.6z"/>
+<path id="g76" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 11.4h1.6v1.6h-1.6z"/>
+<path id="g83" d="M0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 0h1.6v1.6h-1.6zM1.9 5.7h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 0h1.6v1.6h-1.6zM5.7 5.7h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 0h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g97" d="M0 9.5h1.6v1.6h-1.6zM1.9 3.8h1.6v1.6h-1.6zM1.9 7.6h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 7.6h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6zM7.6 11.4h1.6v1.6h-1.6z"/>
+<path id="g98" d="M0 0h1.6v1.6h-1.6zM0 1.9h1.6v1.6h-1.6zM0 3.8h1.6v1.6h-1.6zM0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM0 11.4h1.6v1.6h-1.6zM1.9 5.7h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<path id="g101" d="M0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 3.8h1.6v1.6h-1.6zM1.9 7.6h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 7.6h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6z"/>
+<path id="g108" d="M1.9 0h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 0h1.6v1.6h-1.6zM3.8 1.9h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 5.7h1.6v1.6h-1.6zM3.8 7.6h1.6v1.6h-1.6zM3.8 9.5h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6z"/>
+<path id="g111" d="M0 5.7h1.6v1.6h-1.6zM0 7.6h1.6v1.6h-1.6zM0 9.5h1.6v1.6h-1.6zM1.9 3.8h1.6v1.6h-1.6zM1.9 11.4h1.6v1.6h-1.6zM3.8 3.8h1.6v1.6h-1.6zM3.8 11.4h1.6v1.6h-1.6zM5.7 3.8h1.6v1.6h-1.6zM5.7 11.4h1.6v1.6h-1.6zM7.6 5.7h1.6v1.6h-1.6zM7.6 7.6h1.6v1.6h-1.6zM7.6 9.5h1.6v1.6h-1.6z"/>
+<linearGradient id="glass" x2="0" y2="1"><stop stop-color="#d3183a"/><stop offset="1" stop-color="#8f0d25"/></linearGradient></defs>
+<g class="quiet">
+<path d="M20 170H46M54 170H115q5 0 5 5V190M120 180H186q4 0 4 4v2q0 4 4 4H200M20 230H46M54 230H76q4 0 4 4v2q0 4 4 4H185q5 0 5-5V225q0-5 5-5H200M120 226V240M120 190V204M60 260H106M114 260H200M160 260V280M160 330V344M176 320H200"/>
+<path d="M46 161v18M54 161v18M46 221v18M54 221v18M106 251v18M114 251v18M111 204h18M111 226h18M111 208h18v14h-18zM160 280l6 4-12 8 12 8-12 8 12 8-12 8 6 6"/>
+<path d="M20 170v8M13 178h14M16 181h8M18.5 184h3M20 230v8M13 238h14M16 241h8M18.5 244h3M153 344h14M156 347h8M158.5 350h3M60 254l-9 6 9 6zM176 314l-9 6 9 6z"/>
+<circle cx="120" cy="180" r="2.2"/><circle cx="120" cy="240" r="2.2"/><circle cx="160" cy="260" r="2.2"/></g>
+<g class="tag"><text x="42" y="153">C1</text><text x="42" y="213">C2</text><text x="102" y="243">C3</text><text x="136" y="218">X1</text><text x="138" y="310">R1</text></g>
+<g class="net" data-net="D0"><path d="M380 280H545q5 0 5 -5V160"/><path class="flow" d="M380 280H545q5 0 5 -5V160"/><rect x="377" y="277" width="6" height="6"/><rect x="547" y="157" width="6" height="6"/></g>
+<g class="net hi" data-net="D1"><path d="M380 290H555q5 0 5 -5V160"/><path class="flow" d="M380 290H555q5 0 5 -5V160"/><rect x="377" y="287" width="6" height="6"/><rect x="557" y="157" width="6" height="6"/></g>
+<g class="net" data-net="D2"><path d="M380 300H565q5 0 5 -5V160"/><path class="flow" d="M380 300H565q5 0 5 -5V160"/><rect x="377" y="297" width="6" height="6"/><rect x="567" y="157" width="6" height="6"/></g>
+<g class="net" data-net="D3"><path d="M380 310H575q5 0 5 -5V160"/><path class="flow" d="M380 310H575q5 0 5 -5V160"/><rect x="377" y="307" width="6" height="6"/><rect x="577" y="157" width="6" height="6"/></g>
+<g class="net" data-net="D4"><path d="M380 320H585q5 0 5 -5V160"/><path class="flow" d="M380 320H585q5 0 5 -5V160"/><rect x="377" y="317" width="6" height="6"/><rect x="587" y="157" width="6" height="6"/></g>
+<g class="net hi" data-net="D5"><path d="M380 330H595q5 0 5 -5V160"/><path class="flow" d="M380 330H595q5 0 5 -5V160"/><rect x="377" y="327" width="6" height="6"/><rect x="597" y="157" width="6" height="6"/></g>
+<g class="net hi" data-net="D6"><path d="M380 340H605q5 0 5 -5V160"/><path class="flow" d="M380 340H605q5 0 5 -5V160"/><rect x="377" y="337" width="6" height="6"/><rect x="607" y="157" width="6" height="6"/></g>
+<g class="net" data-net="D7"><path d="M380 350H615q5 0 5 -5V160"/><path class="flow" d="M380 350H615q5 0 5 -5V160"/><rect x="377" y="347" width="6" height="6"/><rect x="617" y="157" width="6" height="6"/></g>
+<g class="net hi" data-net="RS"><path d="M380 390H505q5 0 5 -5V160"/><path class="flow" d="M380 390H505q5 0 5 -5V160"/><rect x="377" y="387" width="6" height="6"/><rect x="507" y="157" width="6" height="6"/></g>
+<g class="net" data-net="RW"><path d="M380 400H515q5 0 5 -5V160"/><path class="flow" d="M380 400H515q5 0 5 -5V160"/><rect x="377" y="397" width="6" height="6"/><rect x="517" y="157" width="6" height="6"/></g>
+<g class="net" data-net="E"><path d="M380 410H525q5 0 5 -5V160"/><path class="flow" d="M380 410H525q5 0 5 -5V160"/><rect x="377" y="407" width="6" height="6"/><rect x="527" y="157" width="6" height="6"/></g>
+<g class="stubs"><path d="M200 190H220M200 220H220M200 260H220M200 300H220M200 310H220M200 320H220M200 370H220M200 380H220M200 390H220M200 400H220M200 410H220M200 420H220M200 430H220M200 440H220M360 190H380M360 200H380M360 210H380M360 220H380M360 230H380M360 240H380M360 250H380M360 260H380M360 280H380M360 290H380M360 300H380M360 310H380M360 320H380M360 330H380M360 340H380M360 350H380M360 370H380M360 380H380M360 390H380M360 400H380M360 410H380M360 420H380M360 430H380M360 440H380M470 140V160M480 140V160M490 140V160M510 140V160M520 140V160M530 140V160M550 140V160M560 140V160M570 140V160M580 140V160M590 140V160M600 140V160M610 140V160M620 140V160"/></g>
+<rect class="body" x="220" y="180" width="140" height="270" rx="6"/><circle class="key" cx="290" cy="180" r="7"/>
+<g class="pins">
+<text x="225" y="192.6">XTAL1</text>
+<text x="225" y="222.6">XTAL2</text>
+<text x="225" y="262.6">RST</text>
+<text x="225" y="302.6">PSEN</text>
+<text x="225" y="312.6">ALE</text>
+<text x="225" y="322.6">EA</text>
+<text x="225" y="372.6">P1.0</text>
+<text x="225" y="382.6">P1.1</text>
+<text x="225" y="392.6">P1.2</text>
+<text x="225" y="402.6">P1.3</text>
+<text x="225" y="412.6">P1.4</text>
+<text x="225" y="422.6">P1.5</text>
+<text x="225" y="432.6">P1.6</text>
+<text x="225" y="442.6">P1.7</text>
+</g><g class="pins end">
+<text x="355" y="192.6">P0.0</text>
+<text x="355" y="202.6">P0.1</text>
+<text x="355" y="212.6">P0.2</text>
+<text x="355" y="222.6">P0.3</text>
+<text x="355" y="232.6">P0.4</text>
+<text x="355" y="242.6">P0.5</text>
+<text x="355" y="252.6">P0.6</text>
+<text x="355" y="262.6">P0.7</text>
+<text x="355" y="282.6">P2.0</text>
+<text x="355" y="292.6">P2.1</text>
+<text x="355" y="302.6">P2.2</text>
+<text x="355" y="312.6">P2.3</text>
+<text x="355" y="322.6">P2.4</text>
+<text x="355" y="332.6">P2.5</text>
+<text x="355" y="342.6">P2.6</text>
+<text x="355" y="352.6">P2.7</text>
+<text x="355" y="372.6">P3.0</text>
+<text x="355" y="382.6">P3.1</text>
+<text x="355" y="392.6">P3.2</text>
+<text x="355" y="402.6">P3.3</text>
+<text x="355" y="412.6">P3.4</text>
+<text x="355" y="422.6">P3.5</text>
+<text x="355" y="432.6">P3.6</text>
+<text x="355" y="442.6">P3.7</text>
+</g><text class="ref" x="290" y="312">AT89C51</text><text class="name" x="220" y="172">U1</text>
+<rect class="body" x="450" y="56" width="200" height="86" rx="6"/><rect class="glass" x="460" y="65" width="180" height="50" rx="4"/>
+<g class="pins up">
+<text transform="translate(472.2 138)rotate(-90)">VSS</text>
+<text transform="translate(482.2 138)rotate(-90)">VDD</text>
+<text transform="translate(492.2 138)rotate(-90)">VEE</text>
+<text transform="translate(512.2 138)rotate(-90)">RS</text>
+<text transform="translate(522.2 138)rotate(-90)">RW</text>
+<text transform="translate(532.2 138)rotate(-90)">E</text>
+<text transform="translate(552.2 138)rotate(-90)">D0</text>
+<text transform="translate(562.2 138)rotate(-90)">D1</text>
+<text transform="translate(572.2 138)rotate(-90)">D2</text>
+<text transform="translate(582.2 138)rotate(-90)">D3</text>
+<text transform="translate(592.2 138)rotate(-90)">D4</text>
+<text transform="translate(602.2 138)rotate(-90)">D5</text>
+<text transform="translate(612.2 138)rotate(-90)">D6</text>
+<text transform="translate(622.2 138)rotate(-90)">D7</text>
+</g><text class="name" x="450" y="49">LCD1</text>
+<path class="cells" d="M466 71h9.2v13h-9.2zM476.6 71h9.2v13h-9.2zM487.2 71h9.2v13h-9.2zM497.8 71h9.2v13h-9.2zM508.4 71h9.2v13h-9.2zM519 71h9.2v13h-9.2zM529.6 71h9.2v13h-9.2zM540.2 71h9.2v13h-9.2zM550.8 71h9.2v13h-9.2zM561.4 71h9.2v13h-9.2zM572 71h9.2v13h-9.2zM582.6 71h9.2v13h-9.2zM593.2 71h9.2v13h-9.2zM603.8 71h9.2v13h-9.2zM614.4 71h9.2v13h-9.2zM625 71h9.2v13h-9.2zM466 91h9.2v13h-9.2zM476.6 91h9.2v13h-9.2zM487.2 91h9.2v13h-9.2zM497.8 91h9.2v13h-9.2zM508.4 91h9.2v13h-9.2zM519 91h9.2v13h-9.2zM529.6 91h9.2v13h-9.2zM540.2 91h9.2v13h-9.2zM550.8 91h9.2v13h-9.2zM561.4 91h9.2v13h-9.2zM572 91h9.2v13h-9.2zM582.6 91h9.2v13h-9.2zM593.2 91h9.2v13h-9.2zM603.8 91h9.2v13h-9.2zM614.4 91h9.2v13h-9.2zM625 91h9.2v13h-9.2z"/><g class="ink">
+<use href="#g72" x="466" y="71"/>
+<use href="#g101" x="476.6" y="71"/>
+<use href="#g108" x="487.2" y="71"/>
+<use href="#g108" x="497.8" y="71"/>
+<use href="#g111" x="508.4" y="71"/>
+<use href="#g44" x="519" y="71"/>
+<g></g>
+<use href="#g56" x="540.2" y="71"/>
+<use href="#g48" x="550.8" y="71"/>
+<use href="#g53" x="561.4" y="71"/>
+<use href="#g49" x="572" y="71"/>
+<use href="#g33" x="582.6" y="71"/>
+<use href="#g67" x="466" y="91"/>
+<use href="#g83" x="476.6" y="91"/>
+<use href="#g69" x="487.2" y="91"/>
+<use href="#g51" x="497.8" y="91"/>
+<use href="#g50" x="508.4" y="91"/>
+<use href="#g49" x="519" y="91"/>
+<g></g>
+<use href="#g76" x="540.2" y="91"/>
+<use href="#g67" x="550.8" y="91"/>
+<use href="#g68" x="561.4" y="91"/>
+<g></g>
+<use href="#g108" x="582.6" y="91"/>
+<use href="#g97" x="593.2" y="91"/>
+<use href="#g98" x="603.8" y="91"/>
+</g><rect class="cursor" x="614.4" y="104.3" width="9.2" height="1.6"/></svg>
+    <figcaption>
+      <span class="runbar"><button type="button" class="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ii" d="M8 5v14M16 5v14"/><path class="go" d="M8 5l11 7-11 7z"/></svg></button><output class="clock">0.0980 s</output><span class="byte">P2 <b>0x62</b></span></span>
+      <span class="said">A real run from broteus, 100 times slower</span>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="band" id="board">
+  <div class="copyside">
+    <h2>Press a key</h2>
+    <p>Keypads, buttons, digits, LEDs, displays and a serial terminal, all driven by your program.</p>
+    <p class="aside">This drawing follows the <code>keypad-serial</code> lab. Every key does here what it does in broteus.</p>
+  </div>
+  <noscript><img class="plain" src="pictures/keypad.avif" width="1600" height="900" alt="The keypad lab in broteus, with 5 on its digit and in its terminal"></noscript>
+  <div class="stage rig">
+    <div class="pad4" role="group" aria-label="Keypad"></div>
+    <svg class="bus in" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="chip" aria-hidden="true"><i></i><b>AT89S52</b><span class="latch">P2 <em>0xFF</em></span></div>
+    <svg class="bus outs" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="results">
+      <svg class="digit" viewBox="0 0 100 150" role="img" aria-label="Seven segment digit">
+        <g transform="translate(6 0)skewX(-5)"><path data-s="A" d="M27 14h48l-8 9H35z"/><path data-s="B" d="M79 17v52l-5 4-5-4V27z"/><path data-s="C" d="M74 77l5 4v52l-10-10V81z"/><path data-s="D" d="M27 136l8-9h32l8 9z"/><path data-s="E" d="M28 77l5 4v42l-10 10V81z"/><path data-s="F" d="M23 17l10 10v42l-5 4-5-4z"/><path data-s="G" d="M31 75l5-5h30l5 5-5 5H36z"/></g>
+      </svg>
+      <div class="int"><button type="button" class="push">Button</button><i class="led" aria-hidden="true"></i></div>
+      <div class="term"><span>Ready: </span><span class="typed" aria-live="polite"></span><i></i></div>
+    </div>
+  </div>
+</section>
+
+<section class="band flip" id="code">
+  <div class="copyside">
+    <h2>Stop on any line</h2>
+    <p>Set a breakpoint, step over, into or out, and see what each line did to the chip.</p>
+    <p class="keys"><span><kbd>Ctrl</kbd><kbd>Enter</kbd>run or pause</span><span><kbd>F10</kbd>step over</span><span><kbd>Ctrl</kbd><kbd>K</kbd>find anything</span></p>
+  </div>
+  <div class="stage bug">
+    <ol class="src" start="42">
+<li>{</li>
+<li>    <span>TMOD</span> = <u>0x01</u>;</li>
+<li>    send(<u>0x38</u>, <u>0</u>);  <i>// 8-bit bus, 2 lines</i></li>
+<li>    send(<u>0x0E</u>, <u>0</u>);  <i>// Display on, cursor on</i></li>
+<li>    send(<u>0x01</u>, <u>0</u>);  <i>// Clear</i></li>
+<li>    send(<u>0x80</u>, <u>0</u>);  <i>// Line 1</i></li>
+<li>    print(<u>"Hello, 8051!"</u>);</li>
+<li>    send(<u>0xC0</u>, <u>0</u>);  <i>// Line 2</i></li>
+<li>    print(<u>"CSE321 LCD lab"</u>);</li>
+<li class="now">    <b>while</b> (<u>1</u>);</li>
+<li>}</li>
+    </ol>
+    <div class="watch">
+      <pre class="mini" aria-label="What the display shows">Hello, 8051!
+CSE321 LCD lab  </pre>
+      <dl><div><dt>Time</dt><dd data-r="time">97.992 ms</dd></div><div><dt>PC</dt><dd data-r="pc">0x014A</dd></div><div><dt>DPTR</dt><dd data-r="dptr">0x016C</dd></div><div><dt>R6</dt><dd data-r="r6">0x6C</dd></div><div><dt>R7</dt><dd data-r="r7">0x01</dd></div><div><dt>P2</dt><dd data-r="p2">0x62</dd></div><div><dt>P3</dt><dd data-r="p3">0xE7</dd></div></dl>
+      <button type="button" class="step">Step over <kbd>F10</kbd></button>
+    </div>
+  </div>
+</section>
+
+<section class="band wide" id="looks">
+  <div class="copyside">
+    <h2>One key, two looks</h2>
+    <p>The legacy look follows the layout students know from the lab. The modern one keeps only what you need.</p>
+    <div class="flips">
+      <button type="button" class="look" aria-pressed="false"><kbd>Ctrl</kbd><kbd>M</kbd><span>Show the legacy look</span></button>
+      <div class="tabs" role="tablist" aria-label="Program">
+        <button role="tab" id="t-broteus" aria-controls="p-broteus" aria-selected="true">broteus</button>
+        <button role="tab" id="t-beil" aria-controls="p-beil" aria-selected="false" tabindex="-1">beil</button>
+      </div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="shots" role="tabpanel" id="p-broteus" aria-labelledby="t-broteus">
+      <img class="modern" loading="lazy" src="pictures/modern-broteus.avif" width="1440" height="900" alt="broteus in the modern look, running the LCD lab">
+      <img class="legacy" loading="lazy" src="pictures/legacy-broteus.avif" width="1440" height="900" alt="broteus in the legacy look, running the LCD lab">
+    </div>
+    <div class="shots" role="tabpanel" id="p-beil" aria-labelledby="t-beil">
+      <img class="modern" loading="lazy" src="pictures/modern-beil.avif" width="1440" height="900" alt="beil in the modern look, stopped at a breakpoint">
+      <img class="legacy" loading="lazy" src="pictures/legacy-beil.avif" width="1440" height="900" alt="beil in the legacy look, stopped at a breakpoint">
+    </div>
+  </div>
+</section>
+
+<section class="band" id="agents">
+  <div class="copyside">
+    <h2>Agents get the same lab</h2>
+    <p>Everything the window does is a method, reached from a command line, a JSON API or MCP. One table defines them all, so they always match.</p>
+    <a class="more" href="llms.txt">llms.txt</a>
+  </div>
+  <div class="stage">
+    <div class="tabs" role="tablist" aria-label="Way in">
+      <button role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true">Command line</button>
+      <button role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1">JSON API</button>
+      <button role="tab" id="t-mcp" aria-controls="p-mcp" aria-selected="false" tabindex="-1">MCP</button>
+    </div>
+    <div class="shell" role="tabpanel" id="p-cli" aria-labelledby="t-cli"><p class="in">broteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal</p><p class="cut">…</p><p>{"step":"terminal","ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p><p class="in next">broteus do labs/lab2-lcd-16x2 "run 2s" "screenshot lcd.png"</p><p class="cut">…</p><p>{"step":"screenshot lcd.png","ok":true,"result":{"path":"lcd.png","width":2560,"height":1440}}</p></div>
+    <div class="shell" role="tabpanel" id="p-api" aria-labelledby="t-api"><p class="in">beil api labs/keypad-serial</p><p class="ask">{"id":1,"method":"run","args":{"for":"50ms"}}</p><p class="ask">{"id":2,"method":"tap","args":{"part":"K1","key":"5"}}</p><p class="ask">{"id":3,"method":"terminal"}</p><p class="cut">…</p><p>{"id":3,"ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p></div>
+    <div class="shell" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp"><p>{ "mcpServers": {</p><p>&nbsp;&nbsp;"8051-lab": {</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"command": "<b>beil</b>",</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"args": ["mcp", "/path/to/lab"]</p><p>&nbsp;&nbsp;}</p><p>} }</p></div>
+  </div>
+</section>
+
+<section class="band flip" id="film">
+  <div class="copyside">
+    <h2>The same run, every time</h2>
+    <p>Pictures and videos are drawn from simulated time, not recorded from a screen. Film a lab twice and you get the same file.</p>
+    <div class="shell"><p class="in">broteus record labs/lab2-lcd-16x2 one.mp4 5s</p><p class="in">broteus record labs/lab2-lcd-16x2 two.mp4 5s</p><p class="in">cmp one.mp4 two.mp4 &amp;&amp; echo same</p><p><b>same</b></p></div>
+  </div>
+  <figure class="stage reel">
+    <video src="pictures/lcd.mp4" poster="pictures/lcd.avif" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="The LCD lab filling its display, in slow motion"></video>
+    <figcaption>Filmed by broteus, in slow motion</figcaption>
+  </figure>
+</section>
+
+<section class="band" id="name">
+  <div class="copyside">
+    <h2>About the name</h2>
+    <p>Leukemia is a cancer of the blood. These programs are written in <a href="https://github.com/anomalyco/blood">Blood</a>, and they mean to spread through every lab still tied to heavy Windows tools.</p>
+    <p class="aside">The illness itself is no joke. If you can, give blood.</p>
+  </div>
+  <div class="stage heart">
+    <button type="button" class="core" aria-label="Hold, then let go"><img src="broteus.svg" width="320" height="320" alt=""></button>
+    <p class="wink">Flow, converge, pierce</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="beacon" aria-hidden="true"><i class="led"></i></div>
+  <p class="bye">Go blink something.</p>
+  <div class="base">
+    <nav><a href="https://github.com/Noelithub77/leukemia">Source</a><a href="https://github.com/Noelithub77/leukemia#a-lab-is-a-folder">Lab format</a><a href="https://github.com/Noelithub77/leukemia/blob/master/NOTICE">Credits</a><span>Licence: to be announced</span></nav>
+    <p>Written in <a href="https://github.com/anomalyco/blood">Blood</a>. Site started from Bloodcast's. Not affiliated with Blood, Arm, Keil or Labcenter Electronics, and contains none of their artwork.</p>
+  </div>
+</footer>
+<script src="page.js"></script>
+<script src="live.js"></script>
+</body>
+</html>
