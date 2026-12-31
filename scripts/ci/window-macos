@@ -1,0 +1,16 @@
+#!/bin/bash
+# Opens an installed app on a Mac's desktop, uses it by keyboard and saves what it shows.
+name=$1 out=build/try failed=0
+mkdir -p $out
+keys() { osascript -e "tell application \"System Events\" to $1" || failed=1; sleep 0.7; }
+open -a "$HOME/Applications/$name.app" --args "$PWD/labs/lab2-lcd-16x2"
+sleep 4
+if pgrep -x "$name" > /dev/null; then echo "ok    $name opens"; else echo "FAIL  $name is not running"; exit 1; fi
+screencapture -x $out/$name-1-hello.png
+keys 'key code 36'; screencapture -x $out/$name-2-open.png
+keys 'key code 36 using control down'; sleep 2; screencapture -x $out/$name-3-running.png
+keys 'keystroke "k" using control down'; screencapture -x $out/$name-4-find.png
+keys 'key code 53'; keys 'keystroke "m" using control down'; screencapture -x $out/$name-5-legacy.png
+pgrep -x "$name" > /dev/null && echo "ok    $name stays open" || failed=1
+pkill -x "$name"
+exit $failed

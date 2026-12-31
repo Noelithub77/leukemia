@@ -164,13 +164,13 @@ priv fn stem(path: str) -> str {
 }
 
 priv fn tool_missing(name: str) -> str {
-    let how = match std.os.target() { .MacOs => "brew install sdcc", .Windows => "winget install SDCC.SDCC, or sdcc.sourceforge.net", _ => "install `sdcc` with your package manager" }
+    let how = match std.os.target() { .MacOs => "brew install sdcc", .Windows => "winget install SDCC.SDCC", _ => "install `sdcc` with your package manager" }
     "`$name` was not found; $how"
 }
 
 /// Runs a tool and returns everything it printed, whatever its exit status.
-priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Process } fails { Trouble } {
-    let cmd = std.sys.command(program)
+priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let cmd = std.sys.command(tool(program))
     for a in args { std.sys.arg(mut cmd, a) }
     std.sys.in_dir(mut cmd, cwd)
     std.sys.timeout(mut cmd, 60000000000)
@@ -200,7 +200,7 @@ pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys
     p
 }
 
-priv fn compile(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Fs, std.sys.Process } fails { Trouble } {
+priv fn compile(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
     let source = read_file(path)?
     let low = std.text.ascii_lower_str(path)
     let p = Program { file: std.path.file_name(path) ?? "", source: source.clone(), ..Program.empty() }

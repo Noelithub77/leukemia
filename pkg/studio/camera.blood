@@ -94,12 +94,12 @@ pub struct Recorder {
     taken: u64 = 0
 }
 
-pub fn Desk.record_start(mut d: Desk, path: str, view: View, w: u64, h: u64, fps: u64, speed: f64, pace: f64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+pub fn Desk.record_start(mut d: Desk, path: str, view: View, w: u64, h: u64, fps: u64, speed: f64, pace: f64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     if d.recorder is .Some(_) { fail lab.Trouble { message: "already recording; call `record_stop` first" } }
     if w % 2 == 1 || h % 2 == 1 || w < 320 || h < 240 || w > 3840 || h > 2160 { fail lab.Trouble { message: "video size must be even, from 320x240 to 3840x2160" } }
     if fps == 0 || fps > 120 { fail lab.Trouble { message: "fps must be 1 to 120" } }
     if !(speed > 0.0) || speed > 1000.0 { fail lab.Trouble { message: "speed must be above 0 and at most 1000" } }
-    let cmd = std.sys.command("ffmpeg")
+    let cmd = std.sys.command(lab.tool("ffmpeg"))
     let args = "-hide_banner -loglevel error -y -f rawvideo -pix_fmt bgra -s ${w}x$h -r $fps -i - -an -c:v libx264 -preset fast -crf 16 -threads 4 -pix_fmt yuv420p -vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -flags +bitexact -fflags +bitexact -map_metadata -1 -movflags +faststart"
     for a in args.split(" ") { std.sys.arg(mut cmd, a) }
     std.sys.arg(mut cmd, path)

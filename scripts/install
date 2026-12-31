@@ -1,40 +1,8 @@
 #!/bin/sh
-# Builds both programs and installs them for this Linux user. Run again to update.
+# Builds both programs and installs them for this Linux or macOS user. Run again to update.
 set -e
 cd "$(dirname "$0")/.."
-[ "$(uname)" = Linux ] || { echo "scripts/install supports Linux only" >&2; exit 1; }
 scripts/build --release
-data="${XDG_DATA_HOME:-$HOME/.local/share}"
-home="$data/leukemia"
-mkdir -p "$home/bin" "$home/labs" "$HOME/.local/bin" "$data/applications" "$data/icons/hicolor/scalable/apps"
-install -m 755 build/libwgpu_native.so "$home/bin/"
-# Templates always follow the version installed. Labs are copied once, so edits to them survive.
-rm -rf "$home/templates"
-for lab in labs/*/; do
-    name="$(basename "$lab")"
-    for to in "$home/templates/$name" "$home/labs/$name"; do
-        [ -e "$to" ] && continue
-        mkdir -p "$to"
-        find "$lab" -maxdepth 1 -type f -exec cp {} "$to" \;
-    done
-done
-entry() {
-    install -m 755 "build/$1" "$home/bin/"
-    ln -sf "$home/bin/$1" "$HOME/.local/bin/$1"
-    install -m 644 "assets/$1.svg" "$data/icons/hicolor/scalable/apps/"
-    cat > "$data/applications/$1.desktop" <<END
-[Desktop Entry]
-Type=Application
-Name=$1
-Comment=$2
-Exec="$home/bin/$1"
-Path=$home
-Icon=$1
-StartupWMClass=$1
-Categories=Development;Electronics;
-Keywords=8051;
-END
-}
-entry beil "8051 C and assembly workbench with a debugger"
-entry broteus "8051 schematic simulator"
-echo "Installed beil and broteus. Labs are in $home/labs"
+scripts/pack
+tar -C build/pack -czf build/pack/leukemia.tar.gz leukemia
+LEUKEMIA_ARCHIVE="$PWD/build/pack/leukemia.tar.gz" sh install/install.sh "$@"

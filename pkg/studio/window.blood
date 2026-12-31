@@ -114,8 +114,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
 }
 
 priv fn look_file() -> str needs { std.sys.Env } {
-    let state = std.sys.Env.var("XDG_STATE_HOME") ?? std.path.join(std.sys.Env.var("HOME") ?? "", ".local/state")
-    std.path.join(state, "leukemia/look")
+    std.path.join(lab.state_home(), "leukemia/look")
 }
 
 priv fn kept_choices() -> str needs { std.sys.Env, std.sys.Fs } {

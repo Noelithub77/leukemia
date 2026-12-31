@@ -56,7 +56,7 @@ priv fn Desk.view(d: Desk, c: Call) -> View fails { lab.Trouble } {
     v
 }
 
-priv fn Desk.start_recording(mut d: Desk, c: Call, path: str, pace: f64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+priv fn Desk.start_recording(mut d: Desk, c: Call, path: str, pace: f64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     d.record_start(path, d.view(c)?, c.whole("width", 1920)?, c.whole("height", 1080)?, c.whole("fps", 30)?, c.real("speed", 1.0)?, pace)?
 }
 

@@ -1,0 +1,206 @@
+name: Check
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "site/**", ".github/workflows/site.yml"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+    inputs:
+      shell:
+        description: Keep this system open over SSH after its checks, for whoever started the run
+        type: choice
+        options: [none, linux, macos, windows]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLOOD_VERSION: 0.0.28
+  # Releases must start on older processors too.
+  BLOOD_CPU: generic
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood and tools
+        run: |
+          curl -fsSL -o ~/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $HOME/blood.tar.gz" | sha256sum -c -
+          mkdir -p ~/blood && tar -xzf ~/blood.tar.gz -C ~/blood
+          dirname "$(find ~/blood -type f -name blood -perm -u+x | head -1)" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sdcc ffmpeg fonts-liberation mesa-vulkan-drivers libwayland-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxcb1-dev libxcb-randr0-dev libxcb-xkb-dev libxkbcommon-x11-dev libxcb-cursor-dev libxcb-sync-dev libxcb-present-dev
+          scripts/ci/linux-setup
+      - run: blood pkg lock && blood pkg fetch
+      - run: . scripts/env && blood check
+      - run: scripts/build --release
+      - name: Test
+        run: . scripts/env && for p in mcs51 board lab studio; do blood test $p; done
+      - run: scripts/pack && scripts/ci/try build/pack/leukemia/bin
+      - run: tar -C build/pack -czf build/leukemia-linux-x86_64.tar.gz leukemia
+      - name: Install it like a person would
+        run: |
+          LEUKEMIA_ARCHIVE=$PWD/build/leukemia-linux-x86_64.tar.gz sh install/install.sh --yes
+          cd ~ && ~/.local/bin/broteus do lab2 "run 1s" lcd | grep 'Hello, 8051!'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: build/leukemia-linux-x86_64.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen-linux
+          path: build/try
+      - uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
+        if: always() && inputs.shell == 'linux'
+        timeout-minutes: 20
+        with:
+          limit-access-to-actor: true
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-26]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    env:
+      BLOOD_SHA256: 67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: |
+          curl -fsSL -o ~/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-macos-arm64.tar.gz"
+          echo "$BLOOD_SHA256  $HOME/blood.tar.gz" | shasum -a 256 -c -
+          mkdir -p ~/blood && tar -xzf ~/blood.tar.gz -C ~/blood
+          dirname "$(find ~/blood -type f -name blood -perm -u+x | head -1)" >> "$GITHUB_PATH"
+      - run: blood pkg fetch
+      - run: scripts/build --release && scripts/pack
+      - run: tar -C build/pack -czf build/leukemia-macos-arm64.tar.gz leukemia
+      # This also brings SDCC and ffmpeg, which the tests need.
+      - name: Install it like a person would
+        run: |
+          LEUKEMIA_ARCHIVE=$PWD/build/leukemia-macos-arm64.tar.gz sh install/install.sh --yes
+          (cd ~ && ~/.local/bin/broteus do lab2 "run 1s" lcd | grep 'Hello, 8051!')
+          scripts/ci/try ~/.local/bin
+      - name: Test
+        if: always() && matrix.system == 'macos-15'
+        run: for p in mcs51 board lab studio; do blood test $p; done
+      - name: Use it on a desktop
+        if: always()
+        timeout-minutes: 4
+        run: scripts/ci/window-macos broteus && scripts/ci/window-macos beil
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.system == 'macos-15'
+        with:
+          name: release-macos
+          path: build/leukemia-macos-arm64.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen-${{ matrix.system }}
+          path: build/try
+      - uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
+        if: always() && inputs.shell == 'macos' && matrix.system == 'macos-15'
+        timeout-minutes: 20
+        with:
+          limit-access-to-actor: true
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      BLOOD_SHA256: 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood and tools
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION/blood-$env:BLOOD_VERSION-windows-x86_64.zip" -OutFile blood.zip
+          if ((Get-FileHash blood.zip).Hash -ne $env:BLOOD_SHA256) { throw 'wrong checksum' }
+          Expand-Archive blood.zip "$env:RUNNER_TEMP\blood"
+          Remove-Item blood.zip
+          (Get-ChildItem "$env:RUNNER_TEMP\blood" -Recurse -Filter blood.exe | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
+          'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
+          choco install sdcc ffmpeg innosetup -y --no-progress
+          'C:\Program Files\SDCC\bin' >> $env:GITHUB_PATH
+      - run: blood pkg fetch
+      - run: scripts/build --release && scripts/pack
+        shell: bash
+      - run: scripts/ci/try build/pack/leukemia/bin
+        if: always()
+        shell: bash
+      - name: Make the setup program
+        shell: pwsh
+        run: |
+          scripts/ci/windowed.ps1
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp install\leukemia.iss
+      - name: Install it like a person would
+        shell: pwsh
+        run: |
+          Start-Process build\leukemia-setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/LOG=build\setup.log' -Wait
+          Set-Location ~
+          & "$env:LOCALAPPDATA\Programs\leukemia\bin\broteus.exe" do lab2 'run 1s' lcd
+      - name: Use it on a desktop
+        if: always()
+        shell: pwsh
+        run: scripts/ci/window-windows.ps1 broteus; scripts/ci/window-windows.ps1 beil
+      - name: Test
+        if: always()
+        shell: bash
+        run: for p in mcs51 board lab studio; do blood test $p; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: build/leukemia-setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen-windows
+          path: |
+            build/try
+            build/setup.log
+      - uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
+        if: always() && inputs.shell == 'windows'
+        timeout-minutes: 20
+        with:
+          limit-access-to-actor: true
+
+  # A tag such as v0.1.0 becomes a release, with the programs that were just checked.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" -p 'release-*' -D made
+      - run: |
+          mv made/*/* .
+          sha256sum leukemia-* > SHA256SUMS
+          gh release create "$TAG" --verify-tag --generate-notes --title "Leukemia ${TAG#v}" leukemia-* SHA256SUMS

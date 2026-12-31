@@ -27,7 +27,7 @@ pub fn create_lab(path: str, name: str, from: str) needs { std.sys.Env, std.sys.
     if !plan.source.is_empty() { lab.write_file(std.path.join(path, plan.source), program)? }
 }
 
-/// Where new labs go: `labs` here when there is one, else the folder `scripts/install` set up.
+/// Where new labs go: `labs` here when there is one, else the folder the installer set up.
 /// App launchers often start programs in the home folder.
 priv fn labs_home() -> str needs { std.sys.Env, std.sys.Fs } {
     let there = installed("labs")
@@ -40,8 +40,7 @@ priv fn templates_home() -> str needs { std.sys.Env, std.sys.Fs } {
 }
 
 priv fn installed(name: str) -> str needs { std.sys.Env } {
-    let data = std.sys.Env.var("XDG_DATA_HOME") ?? std.path.join(std.sys.Env.var("HOME") ?? "", ".local/share")
-    std.path.join(data, "leukemia/$name")
+    std.path.join(lab.data_home(), "leukemia/$name")
 }
 
 priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
@@ -85,7 +84,7 @@ priv fn named(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
 pub fn find_lab(path: str) -> str needs { std.sys.Env, std.sys.Fs } fails { lab.Trouble } {
     let file = lab_path(path)
     if lab.read_if_there(file)? is .Some(_) { return file }
-    if path.contains("/") { file } else { named(labs_home(), path) ?? file }
+    if path.contains("/") || path.contains("\\") { file } else { named(labs_home(), path) ?? file }
 }
 
 priv fn find_labs() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {

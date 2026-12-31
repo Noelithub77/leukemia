@@ -1,0 +1,46 @@
+#!/bin/sh
+# Collects what a release holds into build/pack/leukemia. Run scripts/build --release first.
+set -e
+cd "$(dirname "$0")/.."
+to=build/pack/leukemia
+rm -rf build/pack
+mkdir -p $to/templates
+for lab in labs/*/; do
+    mkdir "$to/templates/$(basename "$lab")"
+    find "$lab" -maxdepth 1 -type f -exec cp {} "$to/templates/$(basename "$lab")/" \;
+done
+cp LICENSE $to/
+cp -R licenses $to/
+case "$(uname)" in
+Linux)
+    mkdir $to/bin $to/icons
+    install -m 755 build/beil build/broteus build/libwgpu_native.so $to/bin/
+    cp assets/beil.svg assets/broteus.svg $to/icons/
+    ;;
+Darwin)
+    for name in beil broteus; do
+        app=$to/$name.app/Contents
+        mkdir -p "$app/MacOS" "$app/Resources"
+        install -m 755 build/$name "$app/MacOS/"
+        cp assets/app/$name.icns "$app/Resources/"
+        cat > "$app/Info.plist" <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleName</key><string>$name</string>
+    <key>CFBundleExecutable</key><string>$name</string>
+    <key>CFBundleIdentifier</key><string>io.github.noelithub77.leukemia.$name</string>
+    <key>CFBundleIconFile</key><string>$name</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION:-0.1.0}</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+END
+        codesign --force -s - "$to/$name.app"
+    done
+    ;;
+*)
+    mkdir $to/bin
+    cp build/beil.exe build/broteus.exe assets/app/beil.ico assets/app/broteus.ico $to/bin/
+    ;;
+esac

@@ -1,0 +1,32 @@
+/// Where this computer keeps things: the programs' own folders, and the tools they call.
+namespace lab
+
+priv fn home() -> str needs { std.sys.Env } { (std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? "").clone() }
+
+/// The folder for installed labs and templates.
+pub fn data_home() -> str needs { std.sys.Env } {
+    if std.os.target() is .Windows { return (std.sys.Env.var("LOCALAPPDATA") ?? home()).clone() }
+    (std.sys.Env.var("XDG_DATA_HOME") ?? std.path.join(home(), ".local/share")).clone()
+}
+
+/// The folder for remembered choices.
+pub fn state_home() -> str needs { std.sys.Env } {
+    if std.os.target() is .Windows { return data_home() }
+    (std.sys.Env.var("XDG_STATE_HOME") ?? std.path.join(home(), ".local/state")).clone()
+}
+
+/// Programs opened from a Mac's Finder or just after an install do not see the shell's path, so
+/// this also looks where the usual installers put their tools.
+pub fn tool(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let folders: Vec<str> = match std.os.target() {
+        .MacOs => ["/opt/homebrew/bin", "/usr/local/bin"]
+        .Windows => ["C:/Program Files/SDCC/bin", "C:/Program Files (x86)/SDCC/bin", "${std.sys.Env.var("LOCALAPPDATA") ?? ""}/Microsoft/WinGet/Links"]
+        // Fedora keeps the assembler out of the path.
+        _ => if name.starts_with("sd") { ["/usr/libexec/sdcc"] } else { [] }
+    }
+    for f in folders {
+        let entries = std.sys.Fs.list(f) catch { std.sys.IoError { .. } => { continue } }
+        for e in entries { if e.name == name || e.name == "$name.exe" { return "$f/${e.name}" } }
+    }
+    name.clone()
+}
