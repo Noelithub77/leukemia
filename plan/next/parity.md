@@ -1,0 +1,67 @@
+# Legacy parity checklist
+
+`x` is done, `~` is partly done. Sizes are in logical pixels.
+
+## beil
+
+Measured in the running original.
+
+### Look
+
+- [ ] Rows: menu 23, toolbar 28, pane title 20, document tabs 27, register header 21, source, register and memory rows 16, status bar 19, splitters 4. Left dock 205 wide.
+- [ ] Debug layout: disassembly 146 high above the source; below, command and call stack share the width equally, 166 high. Build output 146.
+- [ ] Editor colours: margin `E8E8E8`, fold margin `F8F8F8`, current line `DEFEE6`, keywords `0000FF`, `sbit` and similar `B00040`, comments `007F00`, numbers `007F7F`, strings `7F007F`, preprocessor `7F7F00`.
+- [ ] Changed registers `0078D7` with white text. Current disassembly line `FFFF00`. Source lines in the disassembly are red-brown.
+- [ ] Coverage: executed `008000`, not executed `C0C0C0`.
+- [ ] Red breakpoint with a dark border, still visible under the yellow arrow. Hollow when disabled.
+
+### Menus and toolbars
+
+- [ ] File, Edit, View, Project, Flash, Debug, Peripherals, Tools, SVCS, Window, Help. Entries that make no sense here stay grey.
+- [ ] File toolbar: new, open, save, save all, cut, copy, paste, undo, redo, back, forward, four bookmark buttons, indent, unindent, comment, uncomment, find in files, search field, find, debug, breakpoint buttons.
+- [ ] Build toolbar (editing only): translate, build, rebuild, batch, stop, download, target box, options, manage.
+- [ ] Debug toolbar (debugging only): reset, run, stop, into, over, out, to cursor, show statement, then the panes.
+
+### Editing
+
+- [ ] Find `Ctrl+F`, replace `Ctrl+H`, find next `F3`, go to line `Ctrl+G`.
+- [ ] Bookmarks: `Ctrl+F2`, next `F2`. Diagnostics: `F4`, `Shift+F4`, and a double click on an output line.
+- [ ] Folding for blocks. An asterisk on a changed document's tab.
+- [ ] Project tree: project, target, source group, file, with plus and minus boxes.
+
+### Debugging
+
+- [ ] Registers in the original's order: r0 to r7; a, b, sp, sp_max, dptr, PC $, states, sec (8 decimals), psw. `psw` opens to show its flags. A double click edits a value.
+- [ ] Break list `Ctrl+B`, disable `Ctrl+F9`, remove all `Ctrl+Shift+F9`.
+- [ ] Call stack with locals: name, location or value, type.
+- [ ] Watch window with editable names.
+- [ ] Memory fills the width with as many bytes as fit. `D:`, `I:`, `X:`, `C:`.
+- [ ] Command window with a strip of matching commands.
+- [ ] Logic analyzer beside the disassembly.
+- [ ] Stepping by instruction while the disassembly has focus.
+
+### Dialogs
+
+- [ ] Port 208 x 115: latch and pins, each with a value and eight boxes.
+- [ ] Interrupt system 343 x 294, serial channel 204 x 213, timer 0 and 1, 210 x 275.
+- [ ] Options for target 640 x 475, `Alt+F7`: device, target (Xtal), output (create HEX file), debug.
+
+### Status bar
+
+- [ ] Help text, Simulation, `t1: 0.00039400 sec`, `L:8 C:1`, CAP NUM SCRL OVR R/W.
+
+## broteus
+
+From the maker's manuals. Not compared with the running program.
+
+- [ ] Colours: sheet `E0E0D0`, bodies `C9C9AB`, outlines `810101`, wires `014101`, border `0000C0`.
+- [ ] Menus: File, Edit, View, Tool, Design, Graph, Debug, Library, Template, System, Help.
+- [ ] Mode strip: selection, component, junction, wire label, text, bus, subcircuit, terminals, pins, graph, popup, generator, probe, instruments, then the drawing tools; rotation and mirror buttons beside it.
+- [ ] Overview becomes a preview of the chosen part. Blue sheet edge, green visible area; a click moves the view.
+- [ ] Device picker with search, categories, results and a preview. A double click adds to the device list; the picker stays open.
+- [ ] Wiring straight from a pin, with corner anchors, right click to undo one, `Ctrl` for free lines, junction dots, wire labels.
+- [ ] Edit component: reference, value, program file with a browse button, clock.
+- [ ] Undo and redo, block select, copy, move and delete. Right click menu.
+- [ ] Keys: `P`, `G` grid (dots, lines, off), `R` redraw, `F5` centre, `F6`, `F7`, `F8` zoom, `F12` run, `Ctrl+F12` debug, `Pause`, `Shift+Pause` stop. Middle button pans.
+- [ ] Play, advance by a set time, pause, stop. Yellow pins when two outputs fight.
+- [ ] Status bar: sheet, messages, coordinates; simulated time and load while running.
