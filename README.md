@@ -26,7 +26,7 @@ Windows, in PowerShell:
 irm https://leukemia.allpyq.in/install.ps1 | iex
 ```
 
-The first release is not out yet; until then, [build from source](#build-from-source). Only Linux is tested so far.
+The programs are not signed, so Windows and macOS may ask before the first start.
 
 ![broteus running the LCD lab](docs/broteus.webp)
 
@@ -48,7 +48,7 @@ The first release is not out yet; until then, [build from source](#build-from-so
 
 On the board: `A` adds a part, `W` wires, `R` rotates, `E` edits, `F` fits, Space runs. On a Mac, Cmd works for all but Ctrl+M.
 
-Both programs open in the modern look and remember your choice. The legacy look follows the layout students know from the lab. Pictures and videos always use it, so they match lab manuals.
+Both programs open in the modern look and remember your choice. `Ctrl+M` changes only the look: the lab, unsaved code, breakpoints and the running board stay as they are. The legacy look follows the menus, windows and keys students know from the lab. Pictures and videos always use it, so they match lab manuals.
 
 ## Use it from a script or an agent
 
@@ -108,7 +108,8 @@ nets:
 - **Empty delay loops are kept.** SDCC normally deletes calls to functions that do nothing but wait. The build turns that off.
 - **The board is digital.** Levels, pull-ups and drive strength are modelled. Analogue voltages and currents are not, and capacitors and crystals are only drawn.
 - **Fractional screen scales** such as 125% are sharp in the ready-made programs. A build of your own with Blood 0.0.28 looks soft on Wayland unless you apply [`patches/`](patches); Blood has merged [the fix](https://github.com/anomalyco/blood/pull/13545) for a later release.
-- **Tested on Linux only.** It is written to be portable, but macOS and Windows have not been proven yet.
+- **Every change is checked** on Linux, Windows Server 2025, and Apple silicon Macs with macOS 15 and 26. Intel Macs need a build of your own.
+- **SDCC for Windows** 4.5 and 4.6 ship without a working preprocessor name. The programs keep a corrected copy in their own folder, so nothing needs doing.
 
 ## Build from source
 
