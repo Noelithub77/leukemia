@@ -47,6 +47,6 @@ void main(void)
 	send(0x80, 0);  // Line 1
 	print("Hello, 8051!");
 	send(0xC0, 0);  // Line 2
-	print("CSE321 LCD lab");
+	print("Embedded Systems");
 	while (1);
 }

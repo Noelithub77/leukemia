@@ -5,9 +5,9 @@ const hex = (n, digits = 2) => "0x" + n.toString(16).toUpperCase().padStart(digi
 
 // ---- lab2-lcd-16x2: every byte sent to the display, from `trace_start`: microsecond, P2, RS
 
-const SENT = [[430,56,0],[3558,14,0],[6685,1,0],[9812,128,0],[12964,72,1],[16114,101,1],[19264,108,1],[22414,108,1],[25564,111,1],[28714,44,1],[31864,32,1],[35014,56,1],[38164,48,1],[41314,53,1],[44464,49,1],[47614,33,1],[50759,192,0],[53911,67,1],[57061,83,1],[60211,69,1],[63361,51,1],[66511,50,1],[69661,49,1],[72811,32,1],[75961,76,1],[79111,67,1],[82261,68,1],[85411,32,1],[88561,108,1],[91711,97,1],[94861,98,1]]
+const SENT = [[430,56,0],[3558,14,0],[6685,1,0],[9812,128,0],[12964,72,1],[16114,101,1],[19264,108,1],[22414,108,1],[25564,111,1],[28714,44,1],[31864,32,1],[35014,56,1],[38164,48,1],[41314,53,1],[44464,49,1],[47614,33,1],[50759,192,0],[53911,69,1],[57061,109,1],[60211,98,1],[63361,101,1],[66511,100,1],[69661,100,1],[72811,101,1],[75961,100,1],[79111,32,1],[82261,83,1],[85411,121,1],[88561,115,1],[91711,116,1],[94861,101,1],[98011,109,1],[101161,115,1]]
 const LATCH = 1045 // E stays high this long, and the display takes the byte as it falls
-const END = 97992, SLOWER = 100, REST = 4500
+const END = 104292, SLOWER = 100, REST = 4500
 
 const live = document.querySelector(".live")
 {
@@ -31,7 +31,7 @@ const live = document.querySelector(".live")
     nets.RW.classList.toggle("hi", now < 0)
     nets.E.classList.toggle("hi", now < 0 || t < at + LATCH)
     cells.forEach((c, i) => c.classList.toggle("off", i >= shown))
-    cursor.classList.toggle("off", !on)
+    cursor.classList.toggle("off", !on || spot === 32) // past the last column
     cursor.setAttribute("x", 466 + spot % 16 * 10.6)
     cursor.setAttribute("y", spot < 16 ? 84.3 : 104.3)
     clock.textContent = (t / 1e6).toFixed(4) + " s"
@@ -115,7 +115,7 @@ const live = document.querySelector(".live")
     { line: 48, time: 12925, pc: 0x135, dptr: 2, r6: 255, r7: 255, p2: 0x80, p3: 0xE3 },
     { line: 49, time: 50745, pc: 0x13B, dptr: 349, r6: 93, r7: 1, p2: 0x21, p3: 0xE7, text: ["Hello, 8051!"] },
     { line: 50, time: 53872, pc: 0x144, dptr: 2, r6: 255, r7: 255, p2: 0xC0, p3: 0xE3, text: ["Hello, 8051!"] },
-    { line: 51, time: 97992, pc: 0x14A, dptr: 364, r6: 108, r7: 1, p2: 0x62, p3: 0xE7, text: ["Hello, 8051!", "CSE321 LCD lab"] }
+    { line: 51, time: 104292, pc: 0x14A, dptr: 366, r6: 110, r7: 1, p2: 0x73, p3: 0xE7, text: ["Hello, 8051!", "Embedded Systems"] }
   ]
   const bug = document.querySelector(".bug"), code = [...bug.querySelectorAll("li")], mini = bug.querySelector(".mini")
   let at = 0, auto, touched = false

@@ -7,8 +7,8 @@
 
 <p align="center">An 8051 lab with a pulse, for people and for agents.</p>
 
-- **`beil`** is a C and assembly IDE with a debugger.
-- **`broteus`** is a schematic editor that runs the board: LCD, LEDs, digits, keypads, buttons and a serial terminal.
+- **`beil`** takes the place of Keil µVision: a C and assembly IDE with a debugger.
+- **`broteus`** takes the place of Proteus: a schematic editor that runs the board, with LCDs, LEDs, digits, keypads, buttons and a serial terminal.
 
 They open the same lab folder and share one simulator. No Wine and no virtual machine.
 

@@ -37,6 +37,11 @@ kbd { display: inline-block; min-width: 1.9em; padding: .12em .5em; margin-right
 h1 { font-weight: 500; font-size: clamp(2.9rem, 5.1vw, 6.2rem); line-height: 1.02; letter-spacing: -.035em; text-wrap: balance }
 h1 em { font-style: normal; color: var(--hot); display: inline-block; transform-origin: 40% 70%; animation: beat 2.4s 1.2s ease-in-out infinite }
 @keyframes beat { 0%, 30%, 100% { transform: none } 6% { transform: scale(1.045) } 12% { transform: scale(.995) } 18% { transform: scale(1.03) } }
+.big { display: flex; gap: clamp(2rem, 4vw, 5rem); margin-top: 1.8rem }
+.big div { display: flex; flex-direction: column-reverse }
+.big dd { font-weight: 500; font-size: clamp(4.6rem, 7.4vw, 9rem); line-height: .95; letter-spacing: -.05em; color: var(--pale) }
+.big small { font-size: .38em; letter-spacing: -.02em; margin-left: .16em }
+.big dt { margin-top: .5rem; color: var(--quiet); font-size: 1.1rem }
 .lead { margin-top: 1.6rem; max-width: 34em; font-size: 1.3rem; line-height: 1.7; color: #cfc8bd }
 .lead b { white-space: nowrap; font-weight: 600; color: #fff }
 .lead img { width: 1.5em; height: 1.5em; vertical-align: -.42em; margin-right: .25em }

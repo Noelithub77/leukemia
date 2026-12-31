@@ -1,6 +1,6 @@
 ; The Windows setup program. Built by .github/workflows/check.yml with Inno Setup.
 #ifndef Version
-  #define Version "0.1.0"
+  #define Version "0.1.1"
 #endif
 
 [Setup]

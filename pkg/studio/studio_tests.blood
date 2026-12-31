@@ -26,12 +26,14 @@ test "the 16x2 lab shows its exact text, and time adds up over separate runs" {
     provide { std.sys.Host, ui.WindowHost } {
         let d = Desk.open(lab_path(LCD), .Ide)?
         let _ = ask(mut d, "run 40ms")
-        let where_ = ask(mut d, "run 60ms")
+        let where_ = ask(mut d, "run 80ms")
         let shown = ask(mut d, "lcd")
         d.close()
-        assert at(where_, "cycles") == "100000"
+        // A run ends with the instruction it is in, so it may pass its end by one, however many runs came before.
+        let cycles = lab.number(at(where_, "cycles")) ?? 0
+        assert cycles >= 120000 && cycles < 120004
         assert at(shown, "0/lines/0") == "Hello, 8051!    "
-        assert at(shown, "0/lines/1") == "CSE321 LCD lab  "
+        assert at(shown, "0/lines/1") == "Embedded Systems"
         assert at(shown, "0/dropped") == "0"
     }
 }

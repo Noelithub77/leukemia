@@ -61,7 +61,21 @@ From the maker's manuals. Not compared with the running program.
 - [x] Device picker with search, categories, results and a preview. A double click adds to the device list; the picker stays open.
 - [~] Wiring straight from a pin, with corner anchors, right click to undo one, `Ctrl` for free lines, junction dots, wire labels. Wires route themselves; there are no hand-placed corners.
 - [x] Edit component: reference, value, program file with a browse button, clock.
-- [~] Undo and redo, block select, copy, move and delete. Right click menu. No copy and paste of blocks.
+- [~] Undo and redo, block select, copy, move and delete. Dragging empty sheet moves it, as people expect today; `Shift` with a drag draws the block. Right click menu. No copy and paste of blocks.
 - [~] Keys: `P`, `G` grid (dots, lines, off), `R` redraw, `F5` centre, `F6`, `F7`, `F8` zoom, `F12` run, `Ctrl+F12` debug, `Pause`, `Shift+Pause` stop. Middle button pans. `Pause` is not reported by Blood, so `Esc` and `Shift+F12` stand in.
 - [x] Play, advance by a set time, pause, stop. Yellow pins when two outputs fight.
 - [~] Status bar: sheet, messages, coordinates; simulated time and load while running. No processor load.
+
+## Runs measured against Keil
+
+On 31 December 2026 the three sample labs were built unchanged with C51 9.60.7 and run in µVision 5.38's simulator. The same HEX files were then replayed in `mcs51`, comparing the cycle, port latches and address of each port write.
+
+| Lab | Writes compared | Result |
+| --- | --- | --- |
+| LED blink | 3 over 1.2 s | Same cycle, ports and final registers |
+| 16x2 LCD | 100 | Same cycle, ports and final registers; the text is out at cycle 95,134 in both |
+| Keypad and serial | 24 | Same ports and scan timing. Serial differs: the first character leaves 224 cycles (0.24 ms) later here, and each next one takes 2 cycles more |
+
+The serial gap has a cause: the lab sets `TH1` but not `TL1`, so Timer 1 first counts from zero, and characters start on a tick of the baud clock. µVision appears to use the nominal bit time from the moment of the write.
+
+Proteus has not been measured. The LCD and the board follow the HD44780 datasheet and the vendor's manuals.

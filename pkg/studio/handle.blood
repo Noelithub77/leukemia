@@ -129,8 +129,8 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
             let f = d.bench.frame(at)
             d.bench.chosen_net = d.wire_near((x - f.ox) / f.unit, (y - f.oy) / f.unit)
             d.bench.group = []
-            // The original tags what a box is drawn around; the middle button moves the sheet there.
-            if d.bench.chosen_net is .None { d.drag = if d.look is .Legacy { .Block { x, y } } else { .Sheet { x, y } } }
+            // Dragging moves the sheet; with Shift it draws a box around parts to tag them.
+            if d.bench.chosen_net is .None { d.drag = if shift && d.look is .Legacy { .Block { x, y } } else { .Sheet { x, y } } }
             else if clicks >= 2 { d.perform(.NetName)? }
         }
         .Scroll { .. } => {}

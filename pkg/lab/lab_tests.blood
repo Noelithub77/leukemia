@@ -37,10 +37,10 @@ test "the 16x2 LCD lab shows exactly the expected text" {
         while b.cpu.cycles < end { b.step() }
         // Line 1 is display memory 00h to 0Fh, line 2 is 40h to 4Fh.
         assert b.lcds[0].lcd.line(0) == "Hello, 8051!    "
-        assert b.lcds[0].lcd.line(1) == "CSE321 LCD lab  "
+        assert b.lcds[0].lcd.line(1) == "Embedded Systems"
         for i in 16..40u64 { assert b.lcds[0].lcd.ddram[i] == 0x20 && b.lcds[0].lcd.ddram[0x40 + i] == 0x20 }
         assert b.lcds[0].lcd.dropped == 0
-        assert b.lcds[0].lcd.writes == 5 + 12 + 14
+        assert b.lcds[0].lcd.writes == 5 + 12 + 16
         // One machine cycle is 1 us at 12 MHz, and an instruction takes at most 4.
         assert b.micros() >= 200000.0 && b.micros() < 200004.0
     }
