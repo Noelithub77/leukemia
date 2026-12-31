@@ -1,0 +1,12 @@
+#!/bin/sh
+# Clang for `BLOOD_CC` on Linux, adding a wgpu-native that is not in /usr/local.
+# scripts/env copies it to build/toolchain/bin: Blood trusts headers under the compiler's own
+# prefix, and picks compiler flags by a file name that contains "clang".
+prefix="$(cd "$(dirname "$0")/.." && pwd)"
+libs="-lwgpu_native -lwayland-client -lwayland-cursor -lxkbcommon -lfreetype -lharfbuzz -lfontconfig -lxcb -lxcb-randr -lm"
+for a in "$@"; do case $a in -c|-E|-S|-fsyntax-only|--version|-v|-print-*|-dumpmachine|-dumpversion) libs= ;; esac; done
+# Clang 23.1.0 to 23.1.7 miscompile some vectorized loops at -O2; 23.1.8 has the fix.
+novec=
+case "$(clang -dumpversion)" in 23.1.[0-7]) novec=-fno-vectorize ;; esac
+lib="$(cat "$prefix/wgpu-lib")"
+exec clang $novec -Wno-unused-command-line-argument -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$lib" -Wl,-rpath,"$lib" "$@" ${libs:+-Wl,--as-needed $libs}

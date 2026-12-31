@@ -143,6 +143,15 @@ pub fn read_file(path: str) -> str needs { std.sys.Fs } fails { Trouble } {
     }
 }
 
+/// The file's text, or nothing when there is no such file yet.
+pub fn read_if_there(path: str) -> Option<str> needs { std.sys.Fs } fails { Trouble } {
+    let found = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { path: p, kind } => { if kind is .NotFound { return .None }; fail io_trouble(path, std.sys.IoError { path: p, kind }) }
+        std.Malformed { .. } => fail Trouble { message: "`$path` is not text" }
+    }
+    .Some(found)
+}
+
 pub fn write_file(path: str, text: str) needs { std.sys.Fs } fails { Trouble } {
     std.sys.write_text(path, text) catch { e => fail io_trouble(path, e) }
 }
@@ -176,12 +185,25 @@ priv fn run_tool(program: str, args: Vec<str>, cwd: str) -> (bool, str) needs { 
 }
 
 /// Compiles, assembles or loads `path`. Mistakes in the program come back as diagnostics;
-/// `Trouble` means a file or tool is missing.
-pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Fs, std.sys.Process } fails { Trouble } {
+/// `Trouble` means a file or tool is missing. Tools work in a private folder, so several builds
+/// of one lab can run at once; only the finished `.hex` lands in `out`.
+pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let work = std.r#test.TempDir.with_prefix("leukemia") catch { e => fail io_trouble("the temporary folder", e) }
+    defer std.r#test.TempDir.close_quiet(move work)
+    let p = compile(path, work.path(), model)?
+    let made = p.ok && p.hex_path != path
+    if made {
+        std.sys.Fs.make_dir_all(out) catch { e => fail io_trouble(out, e) }
+        p.hex_path = std.path.join(out, "${stem(path)}.hex")
+        write_file(p.hex_path, mcs51.write_hex(p.image.bytes, p.image.end))?
+    }
+    p
+}
+
+priv fn compile(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys.Fs, std.sys.Process } fails { Trouble } {
     let source = read_file(path)?
     let low = std.text.ascii_lower_str(path)
     let p = Program { file: std.path.file_name(path) ?? "", source: source.clone(), ..Program.empty() }
-    std.sys.Fs.make_dir_all(out) catch { e => fail io_trouble(out, e) }
     let name = stem(path)
     if low.ends_with(".hex") || low.ends_with(".ihx") {
         p.tool = "Intel HEX"
@@ -226,10 +248,6 @@ pub fn build(path: str, out: str, model: mcs51.Model) -> Program needs { std.sys
             p.symbols = move a.labels
             p.image = move a.image
             p.ok = p.diagnostics.len() == 0
-            if p.ok {
-                p.hex_path = std.path.join(out, "$name.hex")
-                write_file(p.hex_path, mcs51.write_hex(p.image.bytes, p.image.end))?
-            }
         }
     } else { fail Trouble { message: "`$path`: use a .c, .asm, .a51 or .hex program" } }
     if p.ok && p.image.end > model.flash() {

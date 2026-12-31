@@ -1,0 +1,198 @@
+/// A display list: everything one frame shows, as plain data in drawing order.
+/// Views draw on it without a window, so tests and captures read exactly what a window paints.
+namespace studio
+
+@derive(Copy, Eq, Show)
+pub struct Area { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
+
+pub fn area(x: f64, y: f64, w: f64, h: f64) -> Area { Area { x, y, w, h } }
+pub fn Area.right(a: Area) -> f64 { a.x + a.w }
+pub fn Area.bottom(a: Area) -> f64 { a.y + a.h }
+pub fn Area.holds(a: Area, x: f64, y: f64) -> bool { x >= a.x && y >= a.y && x < a.right() && y < a.bottom() }
+pub fn Area.inset(a: Area, d: f64) -> Area { area(a.x + d, a.y + d, a.w - 2.0 * d, a.h - 2.0 * d) }
+pub fn Area.overlap(a: Area, b: Area) -> Area {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    area(x, y, std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0))
+}
+
+/// Colours are `0xRRGGBB`.
+@derive(Copy, Eq)
+pub struct Mark { pub at: Area, pub fill: u32, pub alpha: f64, pub radius: f64, pub edge: f64, pub edge_color: u32 }
+
+@derive(Copy, Eq)
+pub struct Tri { pub ax: f64, pub ay: f64, pub bx: f64, pub by: f64, pub cx: f64, pub cy: f64, pub fill: u32, pub shared: u32 }
+
+@derive(Copy, Eq, Show)
+pub enum Face { Sans, Bold, Mono, MonoBold }
+
+@derive(Eq)
+pub struct Words { pub x: f64, pub y: f64, pub text: str, pub face: Face, pub size: f64, pub color: u32 }
+
+@derive(Eq)
+pub struct Sheet { pub marks: Vec<Mark>, pub tris: Vec<Tri>, pub words: Vec<Words> }
+
+pub struct Hit { pub at: Area, pub act: Act, pub tip: str }
+
+pub struct Paper {
+    pub w: f64
+    pub h: f64
+    pub sheets: Vec<Sheet>
+    pub hits: Vec<Hit>
+    clip: Area
+    /// Device pixels per drawing unit; edges snap to whole pixels.
+    pub zoom: f64
+}
+
+const REGULAR: [u16; 95] = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]
+const BOLD: [u16; 95] = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]
+
+/// Text width from Arial and Courier New metrics, which Liberation shares. No window needed.
+pub fn width(s: str, face: Face, size: f64) -> f64 {
+    let sum: u64 = 0
+    for i in 0..s.len() {
+        let c = s.byte(i).to_u64()
+        // Count a multi-byte character once.
+        if c >= 0x80 && c < 0xC0 { continue }
+        let k = if c >= 32 && c < 127 { c - 32 } else { 65 }
+        sum += match face { .Sans => REGULAR[k].to_u64(), .Bold => BOLD[k].to_u64(), _ => 600 }
+    }
+    sum.to_f64() * size / 1000.0
+}
+
+/// Cuts `s` to fit `room`, ending in dots.
+pub fn fit(s: str, face: Face, size: f64, room: f64) -> str {
+    if width(s, face, size) <= room { return s.clone() }
+    let end: u64 = 0
+    for i in 0..s.len() { if (s.byte(i) < 0x80 || s.byte(i) >= 0xC0) && width(s[0..i], face, size) <= room - size * 0.9 { end = i } }
+    "${s[0..end]}..."
+}
+
+pub fn Paper.new(w: f64, h: f64, zoom: f64) -> Paper {
+    Paper { w, h, zoom, sheets: [Sheet { marks: [], tris: [], words: [] }], hits: [], clip: area(0.0, 0.0, w, h) }
+}
+
+/// Starts a sheet above everything drawn so far. Within a sheet, text covers lines and lines cover boxes.
+pub fn Paper.over(mut p: Paper) { p.sheets.push(Sheet { marks: [], tris: [], words: [] }) }
+
+/// Limits drawing and clicks to `a`; returns what to pass to `unclip`.
+pub fn Paper.clip_to(mut p: Paper, a: Area) -> Area {
+    let old = p.clip
+    p.clip = old.overlap(a)
+    old
+}
+pub fn Paper.unclip(mut p: Paper, a: Area) { p.clip = a }
+pub fn Paper.visible(p: Paper) -> Area { p.clip }
+
+pub fn Paper.box(mut p: Paper, at: Area, fill: u32, radius: f64 = 0.0, edge: f64 = 0.0, edge_color: u32 = 0, alpha: f64 = 1.0) {
+    let cut = at.overlap(p.clip)
+    if cut.w <= 0.0 || cut.h <= 0.0 { return }
+    let top = p.sheets.len() - 1
+    // A cut box keeps its own border only while whole; panes never cut bordered boxes visibly.
+    p.sheets[top].marks.push(Mark { at: cut, fill, alpha, radius, edge, edge_color })
+}
+
+/// An outline with nothing inside.
+pub fn Paper.frame(mut p: Paper, at: Area, color: u32, thick: f64 = 1.0) {
+    p.box(area(at.x, at.y, at.w, thick), color)
+    p.box(area(at.x, at.bottom() - thick, at.w, thick), color)
+    p.box(area(at.x, at.y + thick, thick, at.h - 2.0 * thick), color)
+    p.box(area(at.right() - thick, at.y + thick, thick, at.h - 2.0 * thick), color)
+}
+
+pub fn Paper.tri(mut p: Paper, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, fill: u32, shared: u32 = 0) {
+    let c = p.clip
+    if std.num.max(ax, std.num.max(bx, cx)) < c.x || std.num.min(ax, std.num.min(bx, cx)) > c.right() { return }
+    if std.num.max(ay, std.num.max(by, cy)) < c.y || std.num.min(ay, std.num.min(by, cy)) > c.bottom() { return }
+    let top = p.sheets.len() - 1
+    p.sheets[top].tris.push(Tri { ax, ay, bx, by, cx, cy, fill, shared })
+}
+
+pub fn Paper.line(mut p: Paper, x0: f64, y0: f64, x1: f64, y1: f64, color: u32, thick: f64 = 1.0) {
+    let half = thick / 2.0
+    if (y0 - y1).abs() < 0.001 { p.box(area(std.num.min(x0, x1) - half, y0 - half, (x1 - x0).abs() + thick, thick), color); return }
+    if (x0 - x1).abs() < 0.001 { p.box(area(x0 - half, std.num.min(y0, y1) - half, thick, (y1 - y0).abs() + thick), color); return }
+    // Clip slanted lines at the pane edge, so none leaks into a neighbour.
+    let c = p.clip
+    let t0 = 0.0
+    let t1 = 1.0
+    let edges: [(f64, f64); 4] = [(x0 - x1, x0 - c.x), (x1 - x0, c.right() - x0), (y0 - y1, y0 - c.y), (y1 - y0, c.bottom() - y0)]
+    for e in edges {
+        if e.0.abs() < 0.0001 { if e.1 < 0.0 { return }; continue }
+        let t = e.1 / e.0
+        if e.0 < 0.0 { t0 = std.num.max(t0, t) } else { t1 = std.num.min(t1, t) }
+    }
+    if t0 >= t1 { return }
+    let ax = x0 + (x1 - x0) * t0
+    let ay = y0 + (y1 - y0) * t0
+    let bx = x0 + (x1 - x0) * t1
+    let by = y0 + (y1 - y0) * t1
+    let len = std.f64.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+    if len < 0.0001 { return }
+    let nx = (ay - by) / len * half
+    let ny = (bx - ax) / len * half
+    p.tri(ax + nx, ay + ny, ax - nx, ay - ny, bx - nx, by - ny, color, 3)
+    p.tri(ax + nx, ay + ny, bx - nx, by - ny, bx + nx, by + ny, color, 1)
+}
+
+pub fn Paper.path(mut p: Paper, points: [(f64, f64)], color: u32, thick: f64 = 1.0) {
+    for i in 1..points.len { p.line(points[i - 1].0, points[i - 1].1, points[i].0, points[i].1, color, thick) }
+}
+
+pub fn Paper.disc(mut p: Paper, x: f64, y: f64, r: f64, fill: u32, edge: f64 = 0.0, edge_color: u32 = 0, alpha: f64 = 1.0) {
+    p.box(area(x - r, y - r, 2.0 * r, 2.0 * r), fill, r, edge, edge_color, alpha)
+}
+
+/// Text with its left edge at `x`, centred on the line `y`.
+pub fn Paper.text(mut p: Paper, x: f64, y: f64, s: str, color: u32, face: Face = .Sans, size: f64 = 11.0) {
+    let c = p.clip
+    if s.is_empty() || y + size * 0.6 <= c.y || y - size * 0.6 >= c.bottom() || x >= c.right() { return }
+    let shown = fit_clip(s, face, size, c.x - x, c.right() - x)
+    if shown.1.is_empty() { return }
+    let top = p.sheets.len() - 1
+    p.sheets[top].words.push(Words { x: x + shown.0, y, text: shown.1, face, size, color })
+}
+
+/// The characters of `s` that lie between two offsets, and where they start.
+priv fn fit_clip(s: str, face: Face, size: f64, from: f64, to: f64) -> (f64, str) {
+    if from <= 0.0 && width(s, face, size) <= to + 0.5 { return (0.0, s.clone()) }
+    let first: Option<u64> = .None
+    let start = 0.0
+    let last: u64 = 0
+    let at = 0.0
+    let i: u64 = 0
+    while i < s.len() {
+        let k = i + 1
+        while k < s.len() && s.byte(k) >= 0x80 && s.byte(k) < 0xC0 { k += 1 }
+        let w = width(s[i..k], face, size)
+        if at >= from - 0.01 && at + w <= to + 0.5 {
+            if first is .None { first = .Some(i); start = at }
+            last = k
+        }
+        at += w
+        i = k
+    }
+    if first is .Some(f) { (start, s[f..last].clone()) } else { (0.0, "") }
+}
+
+pub fn Paper.text_mid(mut p: Paper, x: f64, y: f64, s: str, color: u32, face: Face = .Sans, size: f64 = 11.0) {
+    p.text(x - width(s, face, size) / 2.0, y, s, color, face, size)
+}
+pub fn Paper.text_end(mut p: Paper, x: f64, y: f64, s: str, color: u32, face: Face = .Sans, size: f64 = 11.0) {
+    p.text(x - width(s, face, size), y, s, color, face, size)
+}
+
+/// Makes `at` clickable; later hits cover earlier ones.
+pub fn Paper.hit(mut p: Paper, at: Area, act: Act, tip: str = "") {
+    let cut = at.overlap(p.clip)
+    if cut.w > 0.0 && cut.h > 0.0 { p.hits.push(Hit { at: cut, act, tip: tip.clone() }) }
+}
+
+pub fn Paper.find(p: Paper, x: f64, y: f64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..p.hits.len() { if p.hits[i].at.holds(x, y) { found = .Some(i) } }
+    found
+}
+
+/// Whether two frames look the same.
+pub fn Paper.same(a: Paper, b: Paper) -> bool { a.w == b.w && a.h == b.h && a.zoom == b.zoom && a.sheets == b.sheets }

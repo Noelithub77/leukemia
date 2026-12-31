@@ -1,0 +1,15 @@
+# Source this before calling `blood` by hand: . scripts/env
+export PATH="$HOME/.blood/bin:$PATH"
+root="$(git rev-parse --show-toplevel)"
+wgpu="${WGPU_NATIVE:-$HOME/.local/wgpu-native}"
+if [ "$(uname)" = Linux ] && [ ! -e /usr/local/include/webgpu/wgpu.h ]; then
+    if [ ! -e "$wgpu/include/webgpu/wgpu.h" ]; then
+        echo "wgpu-native v29 was not found in /usr/local or $wgpu; see README.md" >&2
+    else
+        mkdir -p "$root/build/toolchain/bin" "$root/build/toolchain/include"
+        cp -R "$wgpu/include/webgpu" "$root/build/toolchain/include/"
+        echo "$wgpu/lib" > "$root/build/toolchain/wgpu-lib"
+        cp "$root/scripts/wgpu-clang" "$root/build/toolchain/bin/leukemia-clang"
+        export BLOOD_CC="$root/build/toolchain/bin/leukemia-clang"
+    fi
+fi

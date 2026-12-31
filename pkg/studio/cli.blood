@@ -1,0 +1,165 @@
+/// Both programs' command line. `bkeil` and `bproteus` differ only in the window they open with.
+namespace studio
+
+pub const VERSION: str = "0.1.0"
+
+priv fn say(s: str) needs { std.sys.Stdio } { let _ = std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str("$s\n")) catch { std.sys.IoError { .. } => false } }
+
+priv fn usage(app: str) -> str {
+    "$app $VERSION, an 8051 lab for people and agents
+
+  $app [LAB]                     open the window
+  $app new DIR [NAME]            create a lab
+  $app METHOD LAB [ARG...]       call one method, print JSON
+  $app do LAB STEP...            call several in one session, such as
+                                 $app do labs/lcd-16x2 \"run 2s\" lcd \"screenshot lcd.png\"
+  $app do LAB -                  read steps from standard input, one a line
+  $app api [LAB]                 JSON lines: {\"id\":1,\"method\":\"run\",\"args\":{\"for\":\"2s\"}}
+  $app mcp [LAB]                 Model Context Protocol server on standard input and output
+  $app guide                     every method and its arguments
+  $app tools                     the same as JSON
+
+LAB is a lab.yaml file or its folder. Arguments are given in order or as name=value.
+Pictures and video always use the legacy look."
+}
+
+/// Splits a step into words. Double quotes keep spaces together, and `\n` in quotes is a new line.
+pub fn split_words(s: str) -> Vec<str> fails { lab.Trouble } {
+    let out: Vec<str> = []
+    let word = std.bytes.Bytes.new()
+    let quoted = false
+    let begun = false
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' { quoted = !quoted; begun = true }
+        else if quoted && c == '\\' && i + 1 < s.len() {
+            i += 1
+            word.push_byte(match s.byte(i) { 'n' => '\n', 't' => '\t', x => x })
+        }
+        else if !quoted && (c == ' ' || c == '\t') {
+            if begun { out.push(word.to_str() ?? ""); word.clear(); begun = false }
+        }
+        else { word.push_byte(c); begun = true }
+        i += 1
+    }
+    if quoted { fail lab.Trouble { message: "a quote is not closed in `$s`" } }
+    if begun { out.push(word.to_str() ?? "") }
+    out
+}
+
+/// Matches words to a method's arguments, in order or by `name=value`.
+pub fn call_from_words(name: str, words: Vec<str>) -> Call fails { lab.Trouble } {
+    let .Some(m) = find_method(name) else { fail lab.Trouble { message: "there is no method `$name`; `guide` lists them" } }
+    let o = std.json.object()
+    let next: u64 = 0
+    for w in words {
+        let named = for a in m.args {
+            if w.starts_with("${a.name}=") {
+                o.push(a.name, lab.text(w[a.name.len() + 1..w.len()].clone()))
+                break true
+            }
+        } else { false }
+        if named { continue }
+        if next >= m.args.len() { fail lab.Trouble { message: "`$name` does not take `$w`" } }
+        o.push(m.args[next].name, lab.text(w))
+        next += 1
+    }
+    Call.new(name, o.finish())?
+}
+
+pub fn guide() -> str {
+    let out = ""
+    for m in methods() {
+        let args: Vec<str> = []
+        for a in m.args { args.push(if a.required { a.name.clone() } else { "[${a.name}]" }) }
+        out.push("${m.name} ${std.text.join(args, " ")}\n    ${m.about}\n")
+        for a in m.args { out.push("    ${a.name}: ${a.about}\n") }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn tools_json() -> std.json.Value {
+    lab.list([lab.object([("name", lab.text(m.name)), ("description", lab.text(m.about)), ("inputSchema", m.schema())]) for m in methods()])
+}
+
+priv fn Desk.steps(mut d: Desk, steps: Vec<str>) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+    for s in steps {
+        let line = s.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let answer = try {
+            let words = split_words(line)?
+            let name = words[0].clone()
+            let rest = [words[i].clone() for i in 1..words.len()]
+            let v = d.call(call_from_words(name, rest)?)?
+            (true, lab.object([("step", lab.text(line)), ("ok", lab.yes(true)), ("result", v)]))
+        } catch { lab.Trouble { message } => (false, lab.object([("step", lab.text(line)), ("ok", lab.yes(false)), ("error", lab.text(message))])) }
+        say(answer.1.encode())
+        if !answer.0 { return false }
+    }
+    true
+}
+
+priv fn read_steps() -> Vec<str> needs { std.sys.Stdio } fails { lab.Trouble } {
+    let b = std.sys.Stdio.read_all_bytes(1048576) catch { std.sys.IoError { kind, .. } => fail lab.Trouble { message: "cannot read steps: $kind" } }
+    let t = b.to_str() catch { _e => fail lab.Trouble { message: "steps are not text" } }
+    [l.clone() for l in t.split("\n")]
+}
+
+priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } fails { lab.Trouble } {
+    let verb = if args.len() > 0 { args[0].clone() } else { "" }
+    match verb {
+        "" => { return open_window("", home)? }
+        "help" | "--help" | "-h" => { say(usage(app)); return 0 }
+        "--version" | "version" => { say("$app $VERSION"); return 0 }
+        "guide" => { say(guide()); return 0 }
+        "tools" => { say(tools_json().encode()); return 0 }
+        "new" => {
+            if args.len() < 2 { fail lab.Trouble { message: "`new` needs a folder" } }
+            create_lab(args[1], if args.len() > 2 { args[2].clone() } else { (std.path.file_name(args[1]) ?? "Untitled").clone() })?
+            say(lab.object([("path", lab.text(lab_path(args[1])))]).encode())
+            return 0
+        }
+        "api" | "mcp" => {
+            let d = start_desk(args, home)?
+            let ok = if verb == "api" { d.serve_lines() } else { d.serve_mcp() }
+            d.close()
+            return if ok { 0 } else { 1 }
+        }
+        _ => {}
+    }
+    let known = verb == "do" || find_method(verb) is .Some(_)
+    if !known {
+        if args.len() == 1 && (verb.ends_with(".yaml") || lab.read_if_there(lab_path(verb))? is .Some(_)) { return open_window(lab_path(verb), home)? }
+        fail lab.Trouble { message: "`$verb` is not a method, a lab or a command; try `$app help`" }
+    }
+    if args.len() < 2 { fail lab.Trouble { message: "`$verb` needs a lab: $app $verb LAB ..." } }
+    let rest = [args[i].clone() for i in 2..args.len()]
+    if verb == "do" && rest.len() == 1 && rest[0] == "-" { rest = read_steps()? }
+    // Parse a single call before opening anything, so a typo costs nothing.
+    if verb == "do" {
+        let d = Desk.open(lab_path(args[1]), home)?
+        let ok = d.steps(rest)
+        d.close()
+        return if ok { 0 } else { 1 }
+    }
+    let c = call_from_words(verb, rest)?
+    let d = Desk.open(lab_path(args[1]), home)?
+    let answer = try { Result<std.json.Value, str>.Ok(d.call(c)?) } catch { lab.Trouble { message } => Result<std.json.Value, str>.Err(message) }
+    d.close()
+    match answer {
+        .Ok(v) => { say(v.encode()); 0 }
+        .Err(message) => fail lab.Trouble { message }
+    }
+}
+
+/// With no lab named, a server starts on a blank sheet; `new` or `open` picks one.
+priv fn start_desk(args: Vec<str>, home: View) -> Desk needs { std.sys.Fs } fails { lab.Trouble } {
+    if args.len() > 1 { Desk.open(lab_path(args[1]), home)? } else { Desk.blank(home) }
+}
+
+pub fn run_app(app: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+    let args = std.os.args()
+    command(app, home, args) catch { lab.Trouble { message } => { std.sys.Stdio.eprintln("$app: $message"); 1 } }
+}

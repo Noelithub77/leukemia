@@ -1,0 +1,112 @@
+namespace studio
+
+priv const LCD: str = "labs/lcd-16x2"
+
+/// The answer, or the refusal as plain text. It never fails, so a test always closes its desk.
+priv fn ask(mut d: Desk, step: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
+    try {
+        let words = split_words(step)?
+        let rest = [words[i].clone() for i in 1..words.len()]
+        d.call(call_from_words(words[0], rest)?)?
+    } catch { lab.Trouble { message } => lab.text(message) }
+}
+
+priv fn refusal(mut d: Desk, step: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } { ask(mut d, step).as_str() ?? "" }
+
+priv fn at(v: std.json.Value, path: str) -> str {
+    let here = v.clone()
+    for k in path.split("/") {
+        let next = match lab.number(k) { .Some(i) => here.at_view(i), .None => here.get_view(k) }
+        here = match next { .Some(x) => x.to_owned(), .None => return "" }
+    }
+    here.as_str() ?? here.encode()
+}
+
+test "the 16x2 lab shows its exact text, and time adds up over separate runs" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path(LCD), .Ide)?
+        let _ = ask(mut d, "run 40ms")
+        let where_ = ask(mut d, "run 60ms")
+        let shown = ask(mut d, "lcd")
+        d.close()
+        assert at(where_, "cycles") == "100000"
+        assert at(shown, "0/lines/0") == "Hello, 8051!    "
+        assert at(shown, "0/lines/1") == "CSE321 LCD lab  "
+        assert at(shown, "0/dropped") == "0"
+    }
+}
+
+test "a stopped lab names the line, and stepping over a call lands on the next one" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/led-blink"), .Ide)?
+        let stop = ask(mut d, "run until=26")
+        let after = ask(mut d, "step over")
+        let next = ask(mut d, "step over")
+        d.close()
+        assert at(stop, "line") == "26"
+        assert at(after, "line") == "27"
+        // Line 27 calls the half-second delay; the next statement is back at the top of the loop.
+        assert at(next, "line") == "24"
+        // Ten 50 ms timer runs, plus the few instructions around each.
+        let took = (std.num.parse_f64(at(next, "seconds"))? - std.num.parse_f64(at(after, "seconds"))?) * 1000.0
+        assert took > 500.0 && took < 501.0
+    }
+}
+
+test "a lab built by hand through the API lights its LED" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let tmp = std.r#test.TempDir.with_prefix("studio")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = std.path.join(tmp.path(), "blink")
+        let d = Desk.blank(.Schematic)
+        let _ = ask(mut d, "new \"$dir\" Blink")
+        let _ = ask(mut d, "remove D1")
+        let _ = ask(mut d, "add LED-GREEN 12 24 id=D9 rotate=90")
+        let _ = ask(mut d, "connect R1.2 D9.A")
+        let _ = ask(mut d, "connect D9.K U1.P1.3")
+        let _ = ask(mut d, "write_source \"#include <8051.h>\nvoid main(void) { P1_3 = 0; while (1); }\"")
+        let _ = ask(mut d, "build")
+        let _ = ask(mut d, "run 10ms")
+        let lit = at(ask(mut d, "devices"), "leds/0/on")
+        let _ = ask(mut d, "save")
+        let _ = ask(mut d, "open \"$dir\"")
+        let again = at(ask(mut d, "schematic"), "yaml")
+        d.close()
+        assert lit == "true"
+        assert again.contains("id: D9, type: LED-GREEN, at: [12, 24], rotate: 90")
+    }
+}
+
+test "mistakes explain themselves instead of running" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path(LCD), .Ide)?
+        let a = refusal(mut d, "connect U1.P9.9 LCD1.E")
+        let b = refusal(mut d, "run fast")
+        let c = refusal(mut d, "memory 0x90 space=I")
+        let e = refusal(mut d, "press LCD1")
+        let f = refusal(mut d, "remove U1")
+        let g = refusal(mut d, "screenshot width=99999")
+        d.close()
+        assert a.contains("P9.9") && b.contains("500ms") && c.contains("outside I memory") && e.contains("not a button")
+        assert !f.is_empty() && g.contains("picture size")
+    }
+}
+
+test "a recording is H.264 yuv420p with one frame per step of simulated time, and repeats exactly" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let tmp = std.r#test.TempDir.with_prefix("studio")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let one = std.path.join(tmp.path(), "one.mp4")
+        let two = std.path.join(tmp.path(), "two.mp4")
+        let d = Desk.open(lab_path(LCD), .Schematic)?
+        let first = ask(mut d, "record \"$one\" 500ms fps=20 width=640 height=360")
+        let _ = ask(mut d, "record \"$two\" 500ms fps=20 width=640 height=360")
+        d.close()
+        assert at(first, "frames") == "10"
+        let cmd = std.sys.command("ffprobe")
+        for a in ["-v", "error", "-count_frames", "-show_entries", "stream=codec_name,width,height,pix_fmt,nb_read_frames", "-of", "csv=p=0"] { std.sys.arg(mut cmd, a) }
+        std.sys.arg(mut cmd, one)
+        assert std.sys.Process.run(cmd)?.stdout.trim() == "h264,640,360,yuv420p,10"
+        assert std.sys.Fs.read(one)? == std.sys.Fs.read(two)?
+    }
+}

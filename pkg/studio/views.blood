@@ -1,0 +1,29 @@
+/// What each window remembers about its own layout.
+namespace studio
+
+pub struct Ide {
+    pub debugging: bool = false
+    pub follow: bool = true
+    pub lines: Vec<str>
+    pub output: Vec<str>
+    pub log: Vec<str>
+}
+
+pub fn Ide.new(source: str) -> Ide { Ide { lines: [l.clone() for l in source.split("\n")], output: [], log: [] } }
+
+pub fn Ide.set_source(mut e: Ide, source: str) { e.lines = [l.clone() for l in source.split("\n")] }
+
+pub fn Ide.report(mut e: Ide, s: lab.Session) {
+    e.output = ["Build target 'Target 1'", "compiling ${s.program.file}..."]
+}
+
+@derive(Copy)
+pub struct Bench { pub selected: Option<u64> = .None }
+pub fn Bench.new() -> Bench { Bench {} }
+
+pub fn paint(d: Desk, mut p: Paper, view: View, look: Look) {
+    let all = p.visible()
+    p.box(all, 0xF0F0F0)
+    p.text(20.0, 30.0, "${d.session.board.plan.name} $view $look", 0x000000, .Mono, 16.0)
+    p.line(20.0, 60.0, 300.0, 200.0, 0x800000, 2.0)
+}

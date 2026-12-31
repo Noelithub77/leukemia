@@ -1,0 +1,7 @@
+/// What a click, key or menu entry does.
+namespace studio
+
+@derive(Copy, Eq, Show)
+pub enum Act {
+    Nothing
+}

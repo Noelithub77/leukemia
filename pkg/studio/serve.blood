@@ -1,0 +1,76 @@
+/// The two long-lived agent interfaces: JSON lines, and MCP.
+namespace studio
+
+/// Answers one JSON request per line until input ends.
+pub fn Desk.serve_lines(mut d: Desk) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+    let held = std.bytes.Bytes.new()
+    loop {
+        let from = held.len()
+        let got = std.sys.Stdio.read_in_max(mut held, 65536) catch { std.sys.IoError { .. } => 0 }
+        let start: u64 = 0
+        for i in from..held.len() {
+            if held.byte(i) != '\n' { continue }
+            if !d.answer_line(held.view_of()[start..i]) { return true }
+            start = i + 1
+        }
+        if got == 0 {
+            if start < held.len() { let _ = d.answer_line(held.view_of()[start..held.len()]) }
+            return true
+        }
+        if held.len() - start > 16777216 { return false }
+        let rest = std.bytes.Bytes.new()
+        rest.push_bytes(held.view_of()[start..held.len()])
+        held = move rest
+    }
+}
+
+/// Returns false once nobody is reading the answers.
+priv fn Desk.answer_line(mut d: Desk, line: [u8]) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+    let blank = true
+    for b in line { if b != ' ' && b != '\r' && b != '\t' { blank = false } }
+    if blank { return true }
+    let id: std.json.Value = .Null
+    let reply = try {
+        let v = std.json.Value.parse_bytes(line) catch { std.json.Bad { .. } => fail lab.Trouble { message: "the line is not JSON" } }
+        if v.get_view("id") is .Some(x) { id = x.to_owned() }
+        let name = if v.get_view("method") is .Some(m) { m.as_str() ?? "" } else { "" }
+        if name.is_empty() { fail lab.Trouble { message: "a request needs a `method`" } }
+        let args = if v.get_view("args") is .Some(a) { a.to_owned() } else { std.json.object().finish() }
+        let result = d.call(Call.new(name, move args)?)?
+        lab.object([("id", id.clone()), ("ok", lab.yes(true)), ("result", result)])
+    } catch { lab.Trouble { message } => lab.object([("id", id.clone()), ("ok", lab.yes(false)), ("error", lab.text(message))]) }
+    std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str("${reply.encode()}\n")) catch { std.sys.IoError { .. } => false }
+}
+
+priv fn mcp_session() -> mcp.Session fails { mcp.Error } {
+    let tools: Vec<mcp.Tool> = []
+    for m in methods() { tools.push(mcp.Tool.new(m.name.clone(), m.about.clone(), mcp.Schema.parse(m.schema().encode())?)) }
+    let config = mcp.Session.Config {
+        instructions: .Some("An 8051 lab: write C or assembly, build it with SDCC, simulate an AT89C51 or AT89S52 cycle by cycle with its wired parts, and capture it. Start with `open` or `new`, then `build`, `run`, `lcd` or `devices`. `record_start` films everything until `record_stop`. All times are simulated.")
+        ..mcp.Session.Config.new("leukemia", VERSION.clone())
+    }
+    mcp.Session.new(move config, mcp.Catalog.new(mcp.Catalog.Spec { tools: move tools })?)?
+}
+
+pub fn Desk.serve_mcp(mut d: Desk) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+    try {
+        let session = mcp_session()?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let result = try {
+                        let args = std.json.Value.parse(call.arguments_raw) catch { std.json.Bad { .. } => fail lab.Trouble { message: "arguments are not JSON" } }
+                        mcp.Tool.Result.text(d.call(Call.new(call.name, move args)?)?.encode())
+                    } catch { lab.Trouble { message } => mcp.Tool.Result.error(message) }
+                    let _ = session.reply_tool(call.id, move result)
+                }
+                _ => {}
+            }
+        }
+        true
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("mcp: $message"); false }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("mcp: $message"); false }
+    }
+}

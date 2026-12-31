@@ -1,0 +1,67 @@
+/// The open lab together with what the windows show of it.
+namespace studio
+
+/// `Legacy` follows the two classic tools. `Modern` is the clean one. Pictures and video are always legacy.
+@derive(Copy, Eq, Show)
+pub enum Look { Legacy, Modern }
+
+@derive(Copy, Eq, Show)
+pub enum View { Ide, Schematic, Split }
+
+pub fn View.parse(s: str) -> Option<View> {
+    match s { "ide" | "bkeil" => .Some(.Ide), "schematic" | "bproteus" => .Some(.Schematic), "split" => .Some(.Split), _ => .None }
+}
+
+pub struct Desk {
+    pub session: lab.Session
+    pub home: View
+    pub look: Look = .Legacy
+    pub ide: Ide
+    pub bench: Bench
+    pub running: bool = false
+    /// Machine cycle the current live run stops at.
+    pub note: str = ""
+    pub camera: Option<Camera>
+    pub recorder: Option<Recorder>
+    pub shots: u64 = 0
+}
+
+pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab.Trouble } {
+    let session = lab.Session.open(path)?
+    let source = session.source_text()?
+    Desk { session: move session, home, ide: Ide.new(source), bench: Bench.new(), camera: .None, recorder: .None }
+}
+
+/// A desk with nothing on it but a chip.
+pub fn Desk.blank(home: View) -> Desk {
+    Desk { session: lab.Session.blank(), home, ide: Ide.new(""), bench: Bench.new(), camera: .None, recorder: .None }
+}
+
+/// Finishes a running recording and frees the desk. Every desk must end here.
+pub fn Desk.close(move d: Desk) needs { std.sys.Process } {
+    let Desk { recorder, .. } = d
+    match move recorder {
+        .Some(r) => { let _ = r.finish() catch { lab.Trouble { message } => message } }
+        .None => {}
+    }
+}
+
+pub fn Desk.build(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { lab.Trouble } {
+    d.session.build()?
+    d.after_build()
+}
+
+pub fn Desk.after_build(mut d: Desk) {
+    d.ide.report(d.session)
+    if d.session.program.ok { d.ide.debugging = true }
+}
+
+/// Builds on first use, so every method works on a freshly opened lab.
+pub fn Desk.ready(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { lab.Trouble } {
+    if d.session.program.ok { return }
+    d.build()?
+    if !d.session.program.ok {
+        let first = if d.session.program.diagnostics.len() > 0 { let x = d.session.program.diagnostics[0]; "${x.file}:${x.line}: ${x.message}" } else { d.session.program.tool.clone() }
+        fail lab.Trouble { message: "the program does not build: $first; call `build` for all diagnostics" }
+    }
+}

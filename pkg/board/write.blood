@@ -1,0 +1,148 @@
+/// Writes a schematic back as the YAML that `parse_schematic` reads, and edits it.
+namespace board
+
+priv fn quoted(s: str) -> str {
+    let plain = !s.is_empty()
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == '/'
+        if !ok { plain = false }
+    }
+    if plain { s.clone() } else { "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
+}
+
+pub fn clock_text(hz: u64) -> str {
+    if hz % 1000000 == 0 { return "${hz / 1000000}MHz" }
+    let frac = fraction(hz % 1000000)
+    "${hz / 1000000}.${frac}MHz"
+}
+
+/// Six decimals without trailing zeros.
+priv fn fraction(micro: u64) -> str {
+    let s = "${1000000 + micro}"
+    let end = s.len()
+    while end > 2 && s.byte(end - 1) == '0' { end -= 1 }
+    s[1..end].clone()
+}
+
+pub fn Schematic.to_yaml(s: Schematic) -> str {
+    let out = "name: ${quoted(s.name)}\n"
+    if !s.source.is_empty() { out.push("source: ${quoted(s.source)}\n") }
+    out.push("clock: ${clock_text(s.clock_hz)}\n\nparts:\n")
+    for p in s.parts {
+        out.push("  - {id: ${quoted(p.id)}, type: ${type_name(p.kind)}, at: [${p.x}, ${p.y}]")
+        if p.turns > 0 { out.push(", rotate: ${p.turns * 90}") }
+        if !p.value.is_empty() { out.push(", value: ${quoted(p.value)}") }
+        if p.kind is .Terminal { out.push(", baud: ${s.baud}") }
+        out.push("}\n")
+    }
+    out.push("\nnets:\n")
+    for n in s.nets {
+        let pins: Vec<str> = []
+        // A POWER or GROUND part already says which rail this is.
+        let implied = false
+        for r in n.pins { if s.parts[r.part].kind is .Power | .Ground { implied = true } }
+        if !implied && n.rail is .Vcc { pins.push("VCC") }
+        if !implied && n.rail is .Gnd { pins.push("GND") }
+        for r in n.pins { pins.push("${s.parts[r.part].id}.${s.parts[r.part].pins[r.pin].name}") }
+        let list = std.text.join(pins, ", ")
+        if n.label { out.push("  ${quoted(n.name)}: {draw: label, pins: [$list]}\n") } else { out.push("  ${quoted(n.name)}: [$list]\n") }
+    }
+    out
+}
+
+/// The first free name such as `R3` for a new part.
+pub fn Schematic.free_id(s: Schematic, kind: Kind) -> str {
+    let prefix = match kind {
+        .Mcu(_) => "U", .Lcd => "LCD", .Led(_) => "D", .Resistor => "R", .ResistorPack => "RP", .Capacitor => "C", .Crystal => "X"
+        .Button | .Switch => "SW", .Keypad { .. } => "KP", .SevenSegment { .. } => "DS", .Terminal => "VT", .Power => "VCC", .Ground => "GND"
+    }
+    let n: u64 = 1
+    while s.find_part("$prefix$n") is .Some(_) { n += 1 }
+    "$prefix$n"
+}
+
+pub fn Schematic.remove_part(mut s: Schematic, part: u64) {
+    let nets: Vec<Net> = []
+    for n in s.nets {
+        let pins: Vec<PinRef> = []
+        for r in n.pins { if r.part != part { pins.push(PinRef { part: if r.part > part { r.part - 1 } else { r.part }, pin: r.pin }) } }
+        let rails: u64 = if n.rail is .None { 0 } else { 1 }
+        if pins.len() + rails >= 2 { nets.push(Net { name: n.name.clone(), pins: move pins, rail: n.rail, label: n.label }) }
+    }
+    s.nets = move nets
+    let parts: Vec<Part> = []
+    for i in 0..s.parts.len() { if i != part { parts.push(s.parts[i].clone()) } }
+    s.parts = move parts
+}
+
+/// Wires two pins by name. `VCC` and `GND` stand for the rails.
+pub fn Schematic.wire(mut s: Schematic, a: str, b: str) fails { BadLab } {
+    let rail: Rail = match b { "VCC" => .Vcc, "GND" => .Gnd, _ => .None }
+    let x = s.find_ref(a)?
+    if rail is .None {
+        let y = s.find_ref(b)?
+        s.connect(x, y)?
+        return
+    }
+    if s.net_at(x) is .Some(i) { set_rail(mut s.nets[i], rail)?; return }
+    for i in 0..s.nets.len() { if s.nets[i].rail == rail { s.nets[i].pins.push(x); return } }
+    s.nets.push(Net { name: b.clone(), pins: [x], rail, label: false })
+}
+
+priv fn Schematic.net_at(s: Schematic, r: PinRef) -> Option<u64> {
+    for i in 0..s.nets.len() { for q in s.nets[i].pins { if q.part == r.part && q.pin == r.pin { return .Some(i) } } }
+    .None
+}
+
+/// Wires two pins together, joining the nets they are on.
+pub fn Schematic.connect(mut s: Schematic, a: PinRef, b: PinRef) fails { BadLab } {
+    if a.part == b.part && a.pin == b.pin { fail BadLab { message: "a pin cannot be wired to itself" } }
+    let x = s.net_at(a)
+    let y = s.net_at(b)
+    match (x, y) {
+        (.Some(i), .Some(j)) => {
+            if i == j { return }
+            set_rail_pair(mut s, i, j)?
+            let moved = std.mem.take(mut s.nets[j].pins)
+            s.nets[i].pins.append_move(move moved)
+            let _ = s.nets.remove(j) ?? Net { name: "", pins: [] }
+        }
+        (.Some(i), .None) => s.join(i, b)?
+        (.None, .Some(j)) => s.join(j, a)?
+        (.None, .None) => {
+            let n: u64 = 1
+            while s.net_named("N$n") is .Some(_) { n += 1 }
+            s.nets.push(Net { name: "N$n", pins: [] })
+            let at = s.nets.len() - 1
+            s.join(at, a)?
+            s.join(at, b)?
+        }
+    }
+}
+
+pub fn Schematic.net_named(s: Schematic, name: str) -> Option<u64> {
+    for i in 0..s.nets.len() { if s.nets[i].name == name { return .Some(i) } }
+    .None
+}
+
+priv fn Schematic.join(mut s: Schematic, net: u64, r: PinRef) fails { BadLab } {
+    let kind = s.parts[r.part].kind
+    if kind is .Power { set_rail(mut s.nets[net], .Vcc)? }
+    if kind is .Ground { set_rail(mut s.nets[net], .Gnd)? }
+    s.nets[net].pins.push(r)
+}
+
+priv fn set_rail_pair(mut s: Schematic, i: u64, j: u64) fails { BadLab } {
+    let rail = s.nets[j].rail
+    if !(rail is .None) { set_rail(mut s.nets[i], rail)? }
+}
+
+/// Takes a pin off its net; a net left with one end disappears.
+pub fn Schematic.disconnect(mut s: Schematic, r: PinRef) -> bool {
+    let .Some(i) = s.net_at(r) else { return false }
+    s.nets[i].pins.retain { q => q.part != r.part || q.pin != r.pin }
+    let rails: u64 = if s.nets[i].rail is .None { 0 } else { 1 }
+    if s.nets[i].pins.len() + rails < 2 { let _ = s.nets.remove(i) ?? Net { name: "", pins: [] } }
+    true
+}

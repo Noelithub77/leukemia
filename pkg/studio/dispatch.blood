@@ -1,0 +1,314 @@
+/// Carries out the calls listed in `methods`.
+namespace studio
+
+priv fn from_board(e: board.BadLab) -> lab.Trouble { lab.Trouble { message: e.message.clone() } }
+
+priv fn Desk.part(d: Desk, id: str) -> u64 fails { lab.Trouble } {
+    let .Some(i) = d.session.board.plan.find_part(id) else {
+        let names = [p.id.clone() for p in d.session.board.plan.parts]
+        fail lab.Trouble { message: "there is no part `$id`; there are ${std.text.join(names, ", ")}" }
+    }
+    i
+}
+
+/// Applies a schematic edit, then reports the parts that now exist.
+priv fn Desk.rewired(mut d: Desk, move plan: board.Schematic) -> std.json.Value fails { lab.Trouble } {
+    d.session.rewire(move plan)?
+    d.bench.selected = .None
+    lab.object([("parts", lab.num(d.session.board.plan.parts.len())), ("nets", lab.num(d.session.board.plan.nets.len())), ("unsaved", lab.yes(true)), ("problems", d.session.problems_json())])
+}
+
+priv fn Desk.pin(d: Desk, text: str) -> board.PinRef fails { lab.Trouble } {
+    d.session.board.plan.find_ref(text) catch { e => fail from_board(e) }
+}
+
+priv fn Call.turns(c: Call, other: u64) -> u64 fails { lab.Trouble } {
+    let deg = c.whole("rotate", other * 90)?
+    if deg % 90 != 0 || deg > 270 { fail lab.Trouble { message: "`rotate` must be 0, 90, 180 or 270" } }
+    deg / 90
+}
+
+priv fn Call.spot(c: Call, name: str) -> i64 fails { lab.Trouble } {
+    let v = c.real(name, 0.0)?
+    if v < -20.0 || v > 500.0 { fail lab.Trouble { message: "`$name` is off the sheet" } }
+    std.f64.floor(v + 0.5).to_i64()
+}
+
+priv fn Desk.time(d: Desk, text: str) -> u64 fails { lab.Trouble } {
+    let .Some(n) = d.session.duration(text) else { fail lab.Trouble { message: "`$text` is not a time; write 500ms, 2s, 100us or 1200cycles" } }
+    n
+}
+
+/// Where a capture goes: the path given, or a numbered file in the lab's `out` folder.
+priv fn Desk.target(mut d: Desk, c: Call, name: str) -> str needs { std.sys.Fs } fails { lab.Trouble } {
+    let path = c.text("path")
+    if path.is_empty() { path = std.path.join(std.path.join(d.session.dir, "out"), name) }
+    let dir = std.path.parent(path) ?? ""
+    if !dir.is_empty() { std.sys.Fs.make_dir_all(dir) catch { e => fail lab.io_trouble(dir, e) } }
+    path
+}
+
+priv fn Desk.view(d: Desk, c: Call) -> View fails { lab.Trouble } {
+    let t = c.text("view")
+    if t.is_empty() { return d.home }
+    let .Some(v) = View.parse(t) else { fail lab.Trouble { message: "`view` must be ide, schematic or split" } }
+    v
+}
+
+priv fn Desk.start_recording(mut d: Desk, c: Call, path: str, pace: f64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    d.record_start(path, d.view(c)?, c.whole("width", 1920)?, c.whole("height", 1080)?, c.whole("fps", 30)?, c.real("speed", 1.0)?, pace)?
+}
+
+priv fn Desk.stop_recording(mut d: Desk) -> std.json.Value needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    // A video needs at least one picture.
+    if d.recorder is .Some(r) && r.frames == 0 { d.film(1)? }
+    let .Some(r) = std.mem.take(mut d.recorder) else { fail lab.Trouble { message: "nothing is being recorded" } }
+    let frames = r.frames
+    let seconds = r.frames.to_f64() / r.fps.to_f64()
+    let path = r.finish()?
+    lab.object([("path", lab.text(path)), ("frames", lab.num(frames)), ("seconds", lab.real(seconds))])
+}
+
+/// Runs one call. Mistakes come back as `Trouble` with what to do about them.
+pub fn Desk.call(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let out = match c.method.name {
+        "new" | "open" | "save" | "schematic" | "catalog" | "add" | "move" | "remove" | "connect" | "disconnect" | "set" | "nets" => d.edit(c)?
+        "screenshot" | "record_start" | "record_stop" | "record" | "hold" | "trace_start" | "trace_stop" => d.capture(c)?
+        "read_source" | "write_source" | "build" | "load" => d.source(c)?
+        _ => d.drive(c)?
+    }
+    // Changes that take no simulated time still deserve a moment on film.
+    match c.method.name {
+        "reset" | "step" | "break" | "clear" | "poke" | "press" | "release" | "build" | "load" | "add" | "move" | "remove" | "connect" | "disconnect" | "set" => {
+            if d.recorder is .Some(r) { let pace = r.pace; d.hold(pace)? }
+        }
+        _ => {}
+    }
+    out
+}
+
+priv fn Desk.edit(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Fs } fails { lab.Trouble } {
+    match c.method.name {
+        "new" => {
+            create_lab(c.text("path"), c.text("name", "Untitled"))?
+            d.reopen(std.path.join(c.text("path"), "lab.yaml"))?
+            lab.object([("path", lab.text(d.session.path))])
+        }
+        "open" => {
+            d.reopen(lab_path(c.text("path")))?
+            lab.object([("path", lab.text(d.session.path)), ("name", lab.text(d.session.board.plan.name)), ("source", lab.text(d.session.board.plan.source)), ("problems", d.session.problems_json())])
+        }
+        "save" => { d.session.save()?; lab.object([("path", lab.text(d.session.path))]) }
+        "schematic" => lab.object([("yaml", lab.text(d.session.board.plan.to_yaml())), ("unsaved", lab.yes(d.session.unsaved))])
+        "catalog" => {
+            let out: Vec<std.json.Value> = []
+            for t in board.catalogue() { out.push(lab.object([("type", lab.text(t.name)), ("about", lab.text(t.about)), ("pins", lab.list([lab.text(p.name) for p in t.kind.pins()])), ("width", lab.num(t.kind.size().0.to_u64())), ("height", lab.num(t.kind.size().1.to_u64()))])) }
+            lab.list(out)
+        }
+        "add" => {
+            let .Some(kind) = board.find_kind(c.text("type")) else { fail lab.Trouble { message: "there is no part type `${c.text("type")}`; `catalog` lists them" } }
+            let plan = d.session.board.plan.clone()
+            let id = c.text("id", plan.free_id(kind))
+            if plan.find_part(id) is .Some(_) { fail lab.Trouble { message: "`$id` already exists" } }
+            plan.parts.push(board.Part { id: id.clone(), kind, x: c.spot("x")?, y: c.spot("y")?, turns: c.turns(0)?, value: c.text("value"), pins: kind.pins() })
+            let _ = d.rewired(move plan)?
+            lab.object([("part", lab.text(id)), ("pins", lab.list([lab.text("$id.${p.name}") for p in kind.pins()]))])
+        }
+        "move" => {
+            let i = d.part(c.text("part"))?
+            let plan = d.session.board.plan.clone()
+            plan.parts[i].x = c.spot("x")?
+            plan.parts[i].y = c.spot("y")?
+            plan.parts[i].turns = c.turns(plan.parts[i].turns)?
+            d.rewired(move plan)?
+        }
+        "remove" => {
+            let i = d.part(c.text("part"))?
+            let plan = d.session.board.plan.clone()
+            plan.remove_part(i)
+            d.rewired(move plan)?
+        }
+        "connect" => {
+            let plan = d.session.board.plan.clone()
+            plan.wire(c.text("from"), c.text("to")) catch { e => fail from_board(e) }
+            d.rewired(move plan)?
+        }
+        "disconnect" => {
+            let plan = d.session.board.plan.clone()
+            if !plan.disconnect(d.pin(c.text("pin"))?) { fail lab.Trouble { message: "`${c.text("pin")}` is not wired to anything" } }
+            d.rewired(move plan)?
+        }
+        "set" => d.set_value(c.text("name"), c.text("value"))?
+        _ => d.session.nets_json()
+    }
+}
+
+priv fn Desk.set_value(mut d: Desk, name: str, value: str) -> std.json.Value fails { lab.Trouble } {
+    let plan = d.session.board.plan.clone()
+    match name {
+        "clock" => {
+            let .Some(hz) = board.parse_clock(value) else { fail lab.Trouble { message: "`$value` is not a clock; write 12MHz or 11.0592MHz" } }
+            plan.clock_hz = hz
+        }
+        "source" => { plan.source = value.clone() }
+        "title" => { plan.name = value.clone() }
+        "baud" => {
+            let .Some(n) = lab.number(value) else { fail lab.Trouble { message: "`$value` is not a baud rate" } }
+            plan.baud = n
+        }
+        _ => {
+            if !name.ends_with(".value") { fail lab.Trouble { message: "`$name` is not a setting; use clock, source, title, baud or PART.value" } }
+            let i = d.part(name[0..name.len() - 6])?
+            plan.parts[i].value = value.clone()
+        }
+    }
+    d.rewired(move plan)?
+}
+
+priv fn Desk.source(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { lab.Trouble } {
+    match c.method.name {
+        "read_source" => lab.object([("path", lab.text(d.session.source_path())), ("text", lab.text(lab.read_file(d.session.source_path())?))])
+        "write_source" => {
+            if d.session.board.plan.source.is_empty() { fail lab.Trouble { message: "this lab names no program; `set source main.c` first" } }
+            lab.write_file(d.session.source_path(), c.text("text"))?
+            d.ide.set_source(c.text("text"))
+            lab.object([("path", lab.text(d.session.source_path())), ("next", lab.text("build"))])
+        }
+        "build" => { d.build()?; d.session.program.report() }
+        _ => {
+            d.session.load(c.text("path"))?
+            d.after_build()
+            d.session.program.report()
+        }
+    }
+}
+
+priv fn Desk.drive(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let s = c.method.name
+    if s != "breaks" { d.ready()? }
+    match s {
+        "reset" => { d.session.reset(); d.session.position() }
+        "run" => {
+            let goal: lab.Goal = .Time
+            if !c.text("until").is_empty() { goal = .Address { at: d.session.locate(c.text("until"))?.at, sp: 255 } }
+            let stop = d.advance(goal, d.time(c.text("for", if goal is .Time { "1s" } else { "10s" }))?)?
+            if !(goal is .Time) && stop is .Time { fail lab.Trouble { message: "never reached `${c.text("until")}` in ${c.text("for", "10s")} of simulated time" } }
+            d.session.position()
+        }
+        "step" => {
+            let kind = c.text("kind", "into")
+            if kind != "into" && kind != "over" && kind != "out" && kind != "instruction" { fail lab.Trouble { message: "`kind` must be into, over, out or instruction" } }
+            for _ in 0..std.num.min(c.whole("count", 1)?, 100000) { if d.step(kind)? is .Fault { break } }
+            d.session.position()
+        }
+        "break" => {
+            let b = d.session.locate(c.text("at"))?
+            let there = false
+            for x in d.session.breaks { if x.at == b.at { there = true } }
+            if !there { let _ = d.session.toggle_break(b) }
+            d.breaks_json()
+        }
+        "clear" => {
+            if c.text("at").is_empty() { d.session.set_breaks([]) } else {
+                let b = d.session.locate(c.text("at"))?
+                let kept: Vec<lab.Break> = []
+                for x in d.session.breaks { if x.at != b.at { kept.push(lab.Break { at: x.at, line: x.line }) } }
+                d.session.set_breaks(move kept)
+            }
+            d.breaks_json()
+        }
+        "breaks" => d.breaks_json()
+        "state" => d.session.position()
+        "regs" => d.session.regs_json()
+        "ports" => d.session.ports_json()
+        "memory" => d.session.memory_json(c.text("space", "D"), c.whole("at", 0)?, std.num.min(c.whole("count", 64)?, 4096))?
+        "poke" => { d.session.poke(c.text("space", "D"), c.whole("at", 0)?, c.whole("value", 0)?)?; d.session.memory_json(c.text("space", "D"), c.whole("at", 0)?, 1)? }
+        "disasm" => {
+            let at = if c.text("at").is_empty() { d.session.board.cpu.pc } else { d.session.locate(c.text("at"))?.at }
+            d.session.disasm_json(at, std.num.min(c.whole("count", 16)?, 4096))
+        }
+        "lcd" => d.session.lcd_json()
+        "devices" => d.session.devices_json()
+        "terminal" => lab.object([("text", lab.text(d.session.board.terminal_text()))])
+        "problems" => d.session.problems_json()
+        "press" => { d.contact(c, true)?; d.session.position() }
+        "release" => { d.contact(c, false)?; d.session.position() }
+        "tap" => {
+            d.contact(c, true)?
+            let _ = d.advance(.Time, d.time(c.text("for", "100ms"))?)?
+            d.contact(c, false)?
+            d.session.position()
+        }
+        _ => {
+            if !d.session.board.type_text(c.text("text")) { fail lab.Trouble { message: "no serial terminal is wired to P3.0 (RXD)" } }
+            d.session.position()
+        }
+    }
+}
+
+priv fn Desk.contact(mut d: Desk, c: Call, closed: bool) fails { lab.Trouble } {
+    let i = d.part(c.text("part"))?
+    if d.session.board.set_contact(i, c.text("key"), closed) { return }
+    let keys: Vec<str> = []
+    for x in d.session.board.contacts { if x.part == i { keys.push(x.key.clone()) } }
+    fail lab.Trouble { message: if keys.len() > 1 { "`${c.text("part")}` needs a `key`: ${std.text.join(keys, " ")}" } else { "`${c.text("part")}` is not a button, switch or keypad" } }
+}
+
+/// One step of any kind. A step over a long delay gives up after ten simulated seconds.
+pub fn Desk.step(mut d: Desk, kind: str) -> lab.Stop needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    if d.session.step_goal(kind) is .Some(goal) { return d.advance(goal, d.session.board.cycles_in(10.0))? }
+    d.session.before = lab.registers(d.session.board.cpu)
+    d.session.step_once()
+    d.session.stopped = "step"
+    if d.session.board.cpu.fault is .None { .Goal } else { .Fault }
+}
+
+priv fn Desk.breaks_json(d: Desk) -> std.json.Value {
+    lab.list([lab.object([("at", lab.hex_text(b.at, 4)), ("line", if b.line > 0 { lab.num(b.line) } else { .Null })]) for b in d.session.breaks])
+}
+
+priv fn Desk.capture(mut d: Desk, c: Call) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    match c.method.name {
+        "screenshot" => {
+            d.shots += 1
+            let path = d.target(c, "shot-${d.shots}.png")?
+            let w = c.whole("width", 2560)?
+            let h = c.whole("height", 1440)?
+            if w < 320 || h < 240 || w > 7680 || h > 4320 { fail lab.Trouble { message: "picture size must be from 320x240 to 7680x4320" } }
+            d.screenshot(path, d.view(c)?, w, h)?
+            lab.object([("path", lab.text(path)), ("width", lab.num(w)), ("height", lab.num(h))])
+        }
+        "record_start" => {
+            d.shots += 1
+            let path = d.target(c, "video-${d.shots}.mp4")?
+            d.start_recording(c, path, c.real("pace", 0.5)?)?
+            lab.object([("path", lab.text(path))])
+        }
+        "record_stop" => d.stop_recording()?
+        "hold" => {
+            if d.recorder is .None { fail lab.Trouble { message: "nothing is being recorded" } }
+            let s = c.real("seconds", 1.0)?
+            if !(s >= 0.0) || s > 600.0 { fail lab.Trouble { message: "`seconds` must be 0 to 600" } }
+            d.hold(s)?
+            lab.object([("held", lab.real(s))])
+        }
+        "record" => {
+            d.ready()?
+            let time = d.time(c.text("for", "5s"))?
+            d.session.reset()
+            let path = d.target(c, "")?
+            d.start_recording(c, path, 0.0)?
+            let _ = d.advance(.Time, time)?
+            d.stop_recording()?
+        }
+        "trace_start" => {
+            let path = d.target(c, "trace.vcd")?
+            d.session.start_trace(path)
+            lab.object([("path", lab.text(path))])
+        }
+        _ => {
+            let (path, changes) = d.session.stop_trace()?
+            lab.object([("path", lab.text(path)), ("changes", lab.num(changes))])
+        }
+    }
+}

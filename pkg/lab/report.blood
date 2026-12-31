@@ -1,0 +1,210 @@
+/// Everything a lab knows, as JSON.
+namespace lab
+
+pub fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+pub fn num(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+pub fn real(n: f64) -> std.json.Value { std.json.Value.from_f64(n) }
+pub fn yes(b: bool) -> std.json.Value { std.json.Value.Bool { value: b } }
+pub fn list(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for i in items { std.buf.push(mut out, i.clone()) }
+    std.json.Value.List { items: move out }
+}
+pub fn hex_text(n: u64, digits: u64) -> std.json.Value { text("0x${mcs51.hex(n, digits)}") }
+
+pub fn object(move fields: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let o = std.json.object()
+    for f in fields { o.push(f.0, f.1) }
+    o.finish()
+}
+
+pub fn Session.position(s: Session) -> std.json.Value {
+    let c = s.board.cpu
+    let l = mcs51.disassemble(c.code, c.pc)
+    object([
+        ("stopped", text(s.stopped))
+        ("seconds", real(s.board.seconds()))
+        ("cycles", num(c.cycles))
+        ("instructions", num(c.instructions))
+        ("pc", hex_text(c.pc, 4))
+        ("line", if s.line() is .Some(n) { num(n) } else { .Null })
+        ("source", if s.line() is .Some(n) { text(s.source_line(n)) } else { .Null })
+        ("next", text(l.text))
+        ("function", text(s.function_at(c.pc)))
+        ("calls", list([text(s.function_at(x.from)) for x in s.calls]))
+    ])
+}
+
+/// One line of the program's source, trimmed.
+pub fn Session.source_line(s: Session, line: u64) -> str {
+    let n: u64 = 0
+    for l in s.program.source.split("\n") { n += 1; if n == line { return l.trim().clone() } }
+    ""
+}
+
+pub fn Session.regs_json(s: Session) -> std.json.Value {
+    let c = s.board.cpu
+    let r = registers(c)
+    let o = std.json.object()
+    for i in 0..8u64 { o.push("r$i", num(r.r[i].to_u64())) }
+    o.push("a", num(r.a)); o.push("b", num(r.b)); o.push("sp", num(r.sp)); o.push("sp_max", num(r.sp_max))
+    o.push("dptr", num(r.dptr)); o.push("pc", num(r.pc)); o.push("psw", num(r.psw))
+    let flags = std.json.object()
+    let names: [str; 8] = ["p", "f1", "ov", "rs0", "rs1", "f0", "ac", "cy"]
+    for i in 0..8u64 { flags.push(names[7 - i], num((r.psw >> (7 - i)) & 1)) }
+    o.push("flags", flags.finish())
+    let sfr = std.json.object()
+    for n in mcs51.SFRS {
+        if n.at >= 0xC8 && n.at <= 0xCD && !(c.model is .At89s52) { continue }
+        sfr.push(n.name, hex_text(c.read_direct(n.at), 2))
+    }
+    o.push("sfr", sfr.finish())
+    o.finish()
+}
+
+pub fn Session.ports_json(s: Session) -> std.json.Value {
+    let o = std.json.object()
+    for p in 0..4u64 {
+        o.push("P$p", object([("latch", hex_text(s.board.cpu.latch(p).to_u64(), 2)), ("pins", hex_text(s.board.cpu.pins(p).to_u64(), 2))]))
+    }
+    o.finish()
+}
+
+/// Memory by the letters µVision uses: `D` direct, `I` indirect, `X` external, `C` code.
+pub fn Session.memory_json(s: Session, space: str, at: u64, count: u64) -> std.json.Value fails { Trouble } {
+    let bytes: Vec<u8> = []
+    for a in at..at + count { bytes.push(s.peek(space, a)?) }
+    let rows: Vec<std.json.Value> = []
+    let i: u64 = 0
+    while i < bytes.len() {
+        let hexes: Vec<str> = []
+        let shown = std.bytes.Bytes.new()
+        for k in i..std.num.min(i + 16, bytes.len()) {
+            hexes.push(mcs51.hex(bytes[k].to_u64(), 2))
+            shown.push_byte(if bytes[k] >= 32 && bytes[k] < 127 { bytes[k] } else { '.' })
+        }
+        rows.push(text("$space:0x${mcs51.hex(at + i, 4)}: ${std.text.join(hexes, " ")}  ${shown.to_str() ?? ""}"))
+        i += 16
+    }
+    object([("space", text(space)), ("at", num(at)), ("bytes", list([num(b.to_u64()) for b in bytes])), ("dump", list(rows))])
+}
+
+pub fn Session.peek(s: Session, space: str, at: u64) -> u8 fails { Trouble } {
+    let c = s.board.cpu
+    let size: u64 = match space { "D" => 256, "I" => c.model.ram(), "X" | "C" => 65536, _ => { fail Trouble { message: "memory space `$space` is not D, I, X or C" } } }
+    if at >= size { fail Trouble { message: "address 0x${mcs51.hex(at, 2)} is outside $space memory of the ${c.model.name()}" } }
+    match space { "D" => c.read_direct(at).to_u8(), "I" => c.iram[at], "X" => c.xram[at], _ => c.code[at] }
+}
+
+pub fn Session.poke(mut s: Session, space: str, at: u64, v: u64) fails { Trouble } {
+    let _ = s.peek(space, at)?
+    if v > 255 { fail Trouble { message: "$v does not fit in a byte" } }
+    match space {
+        "D" => s.board.cpu.write_direct(at, v)
+        "I" => { s.board.cpu.iram[at] = v.to_u8() }
+        "X" => { s.board.cpu.xram[at] = v.to_u8() }
+        _ => { s.board.cpu.code[at] = v.to_u8() }
+    }
+    s.board.settle()
+}
+
+pub fn Session.disasm_json(s: Session, at: u64, count: u64) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    let pc = at
+    for _ in 0..count {
+        if pc > 0xFFFF { break }
+        let l = mcs51.disassemble(s.board.cpu.code, pc)
+        out.push(object([
+            ("at", hex_text(pc, 4)), ("bytes", text(std.text.join([mcs51.hex(b.to_u64(), 2) for b in l.bytes], "")))
+            ("text", text(l.text)), ("line", if s.line_starting(pc) > 0 { num(s.line_starting(pc)) } else { .Null })
+        ]))
+        pc += l.bytes.len()
+    }
+    list(out)
+}
+
+pub fn Session.lcd_json(s: Session) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    for u in s.board.lcds {
+        let l = u.lcd
+        let used: Vec<str> = []
+        for row in 0..2u64 {
+            let bytes = ""
+            for i in 0..40u64 { bytes.push(mcs51.hex(l.ddram[row * 64 + i].to_u64(), 2)) }
+            used.push(move bytes)
+        }
+        out.push(object([
+            ("id", text(s.board.plan.parts[u.part].id))
+            ("lines", list([text(l.line(0)), text(l.line(1))]))
+            ("display_on", yes(l.display_on)), ("cursor_on", yes(l.cursor_on)), ("blink_on", yes(l.blink_on))
+            ("bus", num(if l.eight_bit { 8 } else { 4 })), ("two_lines", yes(l.two_lines))
+            ("cursor", if l.cursor() is .Some(at) { list([num(at.0), num(at.1)]) } else { .Null })
+            ("address", hex_text(l.address, 2)), ("shift", num(l.shift))
+            ("writes", num(l.writes)), ("dropped", num(l.dropped))
+            ("ddram", list([text(x) for x in used]))
+        ]))
+    }
+    list(out)
+}
+
+const SEGMENTS: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "."]
+const DIGITS: [str; 16] = ["ABCDEF", "BC", "ABDEG", "ABCDG", "BCFG", "ACDFG", "ACDEFG", "ABC", "ABCDEFG", "ABCDFG", "ABCEFG", "CDEFG", "ADEF", "BCDEG", "ADEFG", "AEFG"]
+
+/// The hex digit a set of lit segments forms, with its point, or `?`.
+pub fn digit_shown(lit: str) -> str {
+    let dot = lit.ends_with(".")
+    let body = if dot { lit[0..lit.len() - 1].clone() } else { lit.clone() }
+    let shown = if body.is_empty() { "" } else { "?" }
+    for i in 0..16u64 { if DIGITS[i] == body { shown = mcs51.hex(i, 1) } }
+    if dot { shown.push(".") }
+    shown
+}
+
+pub fn Session.devices_json(s: Session) -> std.json.Value {
+    let lamps: Vec<std.json.Value> = []
+    let digits: Vec<std.json.Value> = []
+    let i: u64 = 0
+    while i < s.board.lamps.len() {
+        let l = s.board.lamps[i]
+        let id = s.board.plan.parts[l.part].id.clone()
+        if s.board.plan.parts[l.part].kind is .Led(_) {
+            lamps.push(object([("part", text(id)), ("on", yes(l.on)), ("brightness", num(l.glow()))]))
+            i += 1
+            continue
+        }
+        let lit = ""
+        for k in 0..8u64 { if s.board.lamps[i + k].glow() > 0 { lit.push(SEGMENTS[k]) } }
+        digits.push(object([("part", text(id)), ("shows", text(digit_shown(lit))), ("segments", text(lit))]))
+        i += 8
+    }
+    let contacts: Vec<std.json.Value> = []
+    for c in s.board.contacts { contacts.push(object([("part", text(s.board.plan.parts[c.part].id)), ("key", text(c.key)), ("closed", yes(c.closed))])) }
+    object([
+        ("lcds", s.lcd_json()), ("leds", list(lamps)), ("digits", list(digits)), ("contacts", list(contacts)), ("ports", s.ports_json())
+        ("terminal", text(s.board.terminal_text())), ("problems", s.problems_json())
+    ])
+}
+
+pub fn Session.problems_json(s: Session) -> std.json.Value { list([text(p) for p in s.board.problems()]) }
+
+pub fn Session.nets_json(s: Session) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    for i in 0..s.board.plan.nets.len() {
+        let l = s.board.level(i)
+        let pins = [text("${s.board.plan.parts[r.part].id}.${s.board.plan.parts[r.part].pins[r.pin].name}") for r in s.board.plan.nets[i].pins]
+        out.push(object([("net", text(s.board.plan.nets[i].name)), ("level", text(if l.strength == 0 { "floating" } else if l.high { "high" } else { "low" })), ("pins", list(pins))]))
+    }
+    list(out)
+}
+
+pub fn Program.report(p: Program) -> std.json.Value {
+    let all: Vec<std.json.Value> = []
+    for d in p.diagnostics {
+        all.push(object([("file", text(d.file)), ("line", num(d.line)), ("severity", text(d.severity)), ("code", text(d.code)), ("message", text(d.message))]))
+    }
+    object([
+        ("ok", yes(p.ok)), ("errors", num(p.count("error"))), ("warnings", num(p.count("warning"))), ("diagnostics", list(all))
+        ("code_bytes", num(p.image.used)), ("hex", text(p.hex_path)), ("tool", text(p.tool))
+        ("symbols", list([object([("name", text(x.name)), ("at", hex_text(x.at, 4))]) for x in p.symbols]))
+    ])
+}

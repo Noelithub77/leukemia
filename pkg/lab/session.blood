@@ -1,0 +1,301 @@
+/// One open lab: its schematic, program, breakpoints and run control.
+namespace lab
+
+@derive(Copy)
+pub struct Break { pub at: u64, pub line: u64 }
+
+/// What a run is waiting for, besides its time limit and breakpoints.
+@derive(Copy)
+pub enum Goal {
+    Time
+    /// Step over a call: back at `at` with the stack no deeper than `sp`.
+    Address { at: u64, sp: u64 }
+    /// Step out: the stack is shallower than `sp`.
+    Return { sp: u64 }
+    /// The start of another source line, not inside a call when `sp` is a real depth.
+    Line { from: u64, sp: u64 }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Stop { Time, Breakpoint, Goal, Fault }
+
+pub fn Stop.text(s: Stop) -> str { match s { .Time => "time", .Breakpoint => "breakpoint", .Goal => "step", .Fault => "fault" } }
+
+/// Register values kept to show what the last step changed.
+@derive(Copy)
+pub struct Registers { pub r: [u8; 8], pub a: u64, pub b: u64, pub sp: u64, pub sp_max: u64, pub dptr: u64, pub pc: u64, pub psw: u64 }
+
+pub fn registers(c: mcs51.Cpu) -> Registers {
+    Registers {
+        r: [c.r(0), c.r(1), c.r(2), c.r(3), c.r(4), c.r(5), c.r(6), c.r(7)]
+        a: c.acc(), b: c.reg(mcs51.B), sp: c.reg(mcs51.SP), sp_max: c.sp_max, dptr: c.dptr(), pc: c.pc, psw: c.psw()
+    }
+}
+
+/// A call in progress: the function's address, where it was called from, and its stack depth.
+@derive(Copy)
+pub struct Call { pub at: u64, pub from: u64, pub sp: u64 }
+
+/// Every net's level over time, as a VCD waveform for GTKWave and similar viewers.
+pub struct Trace { pub path: str, body: std.bytes.Bytes, last: Vec<u8>, seen: u64, pub changes: u64 }
+
+pub struct Session {
+    pub path: str
+    pub dir: str
+    pub board: board.Board
+    pub program: Program
+    pub breaks: Vec<Break>
+    pub stopped: str = "reset"
+    pub before: Registers
+    pub trace: Option<Trace>
+    /// Whether the schematic has edits that are not on disk.
+    pub unsaved: bool = false
+    pub calls: Vec<Call>
+    /// Addresses executed since reset.
+    pub visited: Vec<bool>
+    /// Source line that starts at each address; 0 for none.
+    starts: Vec<u64>
+    watched: Vec<bool>
+}
+
+pub fn Session.open(path: str) -> Session needs { std.sys.Fs } fails { Trouble } {
+    let text = read_file(path)?
+    let plan = board.parse_schematic(text) catch { board.BadLab { message } => fail Trouble { message: "$path: $message" } }
+    Session.on(path, move plan)
+}
+
+/// A sheet holding only a chip, not saved anywhere yet.
+pub fn Session.blank() -> Session {
+    let chip = board.Part { id: "U1", kind: .Mcu(.At89c51), x: 22, y: 8, pins: board.Kind.Mcu(.At89c51).pins() }
+    Session.on("lab.yaml", board.Schematic { name: "Untitled", source: "", clock_hz: 12000000, baud: 9600, parts: [chip], nets: [], warnings: [] })
+}
+
+priv fn Session.on(path: str, move plan: board.Schematic) -> Session {
+    let b = board.Board.new(move plan)
+    Session {
+        path: path.clone(), dir: std.path.parent(path) ?? ".", before: registers(b.cpu), board: move b
+        program: Program.empty(), breaks: [], trace: .None, starts: Vec.filled(65536, 0), watched: Vec.filled(65536, false)
+        calls: [], visited: Vec.filled(65536, false)
+    }
+}
+
+/// The program's text, empty when the lab names none or the file is not written yet.
+pub fn Session.source_text(s: Session) -> str needs { std.sys.Fs } fails { Trouble } {
+    if s.board.plan.source.is_empty() { return "" }
+    read_if_there(s.source_path())? ?? ""
+}
+
+pub fn Session.source_path(s: Session) -> str { std.path.join(s.dir, s.board.plan.source) }
+
+/// Builds the lab's program and restarts on it.
+pub fn Session.build(mut s: Session) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    if s.board.plan.source.is_empty() { fail Trouble { message: "this lab names no program; set `source` first" } }
+    let p = build(s.source_path(), std.path.join(s.dir, "out"), s.board.cpu.model)?
+    s.program = move p
+    s.reload()
+}
+
+/// Loads another program, such as a finished `.hex`, without changing the lab.
+pub fn Session.load(mut s: Session, path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let p = build(path, std.path.join(s.dir, "out"), s.board.cpu.model)?
+    s.program = move p
+    s.reload()
+}
+
+/// Puts the built program in the chip and resets.
+pub fn Session.reload(mut s: Session) {
+    if s.program.ok { s.board.cpu.load(s.program.image.bytes) }
+    for i in 0..65536u64 { s.starts[i] = 0 }
+    for l in s.program.lines { if s.starts[l.at] == 0 { s.starts[l.at] = l.line } }
+    let kept: Vec<Break> = []
+    for b in s.breaks { if s.program.address_of(b.line) is .Some(l) && b.line > 0 { kept.push(Break { at: l.at, line: l.line }) } else if b.line == 0 { kept.push(Break { at: b.at, line: 0 }) } }
+    s.set_breaks(move kept)
+    s.reset()
+}
+
+pub fn Session.set_breaks(mut s: Session, move breaks: Vec<Break>) {
+    for i in 0..65536u64 { s.watched[i] = false }
+    for b in breaks { s.watched[b.at] = true }
+    s.breaks = move breaks
+}
+
+/// Adds a breakpoint, or removes the one already there. Returns true when it is now set.
+pub fn Session.toggle_break(mut s: Session, b: Break) -> bool {
+    let next: Vec<Break> = []
+    let found = false
+    for x in s.breaks { if x.at == b.at { found = true } else { next.push(Break { at: x.at, line: x.line }) } }
+    if !found { next.push(Break { at: b.at, line: b.line }) }
+    s.set_breaks(move next)
+    !found
+}
+
+pub fn Session.reset(mut s: Session) {
+    s.board.reset()
+    s.stopped = "reset"
+    s.calls = []
+    for i in 0..65536u64 { s.visited[i] = false }
+    s.before = registers(s.board.cpu)
+}
+
+/// Swaps in an edited schematic, keeping the program. The board restarts, as rewiring would require.
+pub fn Session.rewire(mut s: Session, move plan: board.Schematic) fails { Trouble } {
+    // The writer and reader are the one definition of a valid lab.
+    let again = board.parse_schematic(plan.to_yaml()) catch { board.BadLab { message } => fail Trouble { message } }
+    s.board = board.Board.new(move again)
+    s.unsaved = true
+    if s.program.ok { s.board.cpu.load(s.program.image.bytes) }
+    s.reset()
+}
+
+pub fn Session.save(mut s: Session) needs { std.sys.Fs } fails { Trouble } {
+    write_file(s.path, s.board.plan.to_yaml())?
+    s.unsaved = false
+}
+
+pub fn Session.line(s: Session) -> Option<u64> { s.program.line_of(s.board.cpu.pc) }
+
+pub fn Session.line_starting(s: Session, at: u64) -> u64 { s.starts[at] }
+
+/// One instruction, keeping the call list, coverage and waveform up to date.
+pub fn Session.step_once(mut s: Session) {
+    let from = s.board.cpu.pc
+    let sp = s.board.cpu.reg(mcs51.SP)
+    let op = s.board.cpu.code[from]
+    s.visited[from] = true
+    s.board.step()
+    s.sample()
+    let now = s.board.cpu.reg(mcs51.SP)
+    // Pushes raise the stack by one; calls and interrupts raise it by two.
+    if now == sp + 2 { s.calls.push(Call { at: s.board.cpu.pc, from, sp: now }) }
+    else if op == 0x22 || op == 0x32 { while s.calls.len() > 0 && s.calls[s.calls.len() - 1].sp > now { s.calls.truncate(s.calls.len() - 1) } }
+}
+
+/// Runs until the goal, a breakpoint, a fault, or machine cycle `until`.
+pub fn Session.advance(mut s: Session, goal: Goal, until: u64) -> Stop {
+    while s.board.cpu.cycles < until {
+        s.step_once()
+        let c: u64 = s.board.cpu.pc
+        if !(s.board.cpu.fault is .None) { s.stopped = "fault"; return .Fault }
+        let sp = s.board.cpu.reg(mcs51.SP)
+        let met = match goal {
+            .Time => false
+            .Address { at, sp: deep } => c == at && sp <= deep
+            .Return { sp: deep } => sp < deep
+            .Line { from, sp: deep } => s.starts[c] != 0 && (s.starts[c] != from || sp != deep) && sp <= deep
+        }
+        if met { s.stopped = "step"; return .Goal }
+        if s.watched[c] { s.stopped = "breakpoint"; return .Breakpoint }
+    }
+    s.stopped = "time"
+    .Time
+}
+
+/// The goal for one step from here.
+pub fn Session.step_goal(s: Session, kind: str) -> Option<Goal> {
+    let pc = s.board.cpu.pc
+    let sp = s.board.cpu.reg(mcs51.SP)
+    let line = s.line() ?? 0
+    match kind {
+        "over" => {
+            if line > 0 { return .Some(.Line { from: line, sp }) }
+            let l = mcs51.disassemble(s.program.image.bytes, pc)
+            if l.text.starts_with("LCALL") || l.text.starts_with("ACALL") { .Some(.Address { at: pc + l.bytes.len(), sp }) } else { .None }
+        }
+        "into" => if line > 0 { .Some(.Line { from: line, sp: 255 }) } else { .None }
+        "out" => .Some(.Return { sp })
+        _ => .None
+    }
+}
+
+/// Reads `50ms`, `2s`, `100us` or `500cycles` as machine cycles.
+pub fn Session.duration(s: Session, text: str) -> Option<u64> {
+    let t = std.text.ascii_lower_str(text.trim())
+    let (digits, scale): (str, f64) = if t.ends_with("cycles") { return number(t[0..t.len() - 6]) }
+        else if t.ends_with("ms") { (t[0..t.len() - 2].clone(), 0.001) }
+        else if t.ends_with("us") { (t[0..t.len() - 2].clone(), 0.000001) }
+        else if t.ends_with("s") { (t[0..t.len() - 1].clone(), 1.0) }
+        else { return .None }
+    let v = std.num.parse_f64(digits.trim()) ?? -1.0
+    if v < 0.0 || v > 100000.0 { .None } else { .Some(s.board.cycles_in(v * scale)) }
+}
+
+/// The function or label that contains `at`.
+pub fn Session.function_at(s: Session, at: u64) -> str {
+    let best = "startup"
+    let from: u64 = 0
+    for x in s.program.symbols { if x.at <= at && x.at >= from { from = x.at; best = x.name.clone() } }
+    best
+}
+
+/// Finds code by `main`, `main.c:26`, `26` or `0x081E`.
+pub fn Session.locate(s: Session, text: str) -> Break fails { Trouble } {
+    let t = text.trim()
+    if t.starts_with("0x") {
+        let .Some(at) = number(t) else { fail Trouble { message: "`$t` is not an address" } }
+        if at > 0xFFFF { fail Trouble { message: "`$t` is past 64 KB" } }
+        return Break { at, line: 0 }
+    }
+    let tail = t.clone()
+    let colon = t.find(":") ?? t.len()
+    if colon < t.len() { tail = t[colon + 1..t.len()].clone() }
+    if number(tail) is .Some(line) {
+        let .Some(l) = s.program.address_of(line) else { fail Trouble { message: "no code at or after line $line; build the program first" } }
+        return Break { at: l.at, line: l.line }
+    }
+    let .Some(at) = s.program.symbol(t) else {
+        let have = [x.name.clone() for x in s.program.symbols]
+        fail Trouble { message: "no function or label `$t`; there are ${std.text.join(have, ", ")}" }
+    }
+    // Stop where the function's first statement starts, like a click on its first line.
+    Break { at, line: s.program.line_of(at) ?? 0 }
+}
+
+priv fn vcd_name(i: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    let n = i
+    loop {
+        b.push_byte((33 + n % 94).to_u8())
+        n = n / 94
+        if n == 0 { break }
+    }
+    b.to_str() ?? "!"
+}
+
+pub fn Session.start_trace(mut s: Session, path: str) {
+    let b = std.bytes.Bytes.new()
+    b.push_str("$$timescale 1ns $$end\n$$scope module lab $$end\n")
+    for i in 0..s.board.plan.nets.len() { b.push_str("$$var wire 1 ${vcd_name(i)} ${s.board.plan.nets[i].name.replace(" ", "_")} $$end\n") }
+    b.push_str("$$upscope $$end\n$$enddefinitions $$end\n")
+    s.trace = .Some(Trace { path: path.clone(), body: move b, last: Vec.filled(s.board.plan.nets.len(), '?'), seen: std.u64.MAX, changes: 0 })
+    s.sample()
+}
+
+priv fn Session.sample(mut s: Session) {
+    let now = (s.board.micros() * 1000.0 + 0.5).to_u64()
+    let settles = s.board.settles
+    let .Some(t) = std.mem.take(mut s.trace) else { return }
+    if t.seen != settles {
+        t.seen = settles
+        let stamped = false
+        for i in 0..t.last.len() {
+            let l = s.board.level(i)
+            let v: u8 = if l.strength == 0 { 'z' } else if l.high { '1' } else { '0' }
+            if v == t.last[i] { continue }
+            if !stamped { t.body.push_str("#$now\n"); stamped = true }
+            t.last[i] = v
+            t.body.push_byte(v)
+            t.body.push_str("${vcd_name(i)}\n")
+            t.changes += 1
+        }
+    }
+    s.trace = .Some(move t)
+}
+
+/// Writes the waveform and stops tracing. Returns its path and number of changes.
+pub fn Session.stop_trace(mut s: Session) -> (str, u64) needs { std.sys.Fs } fails { Trouble } {
+    let now = (s.board.micros() * 1000.0 + 0.5).to_u64()
+    let .Some(t) = std.mem.take(mut s.trace) else { fail Trouble { message: "no trace is running" } }
+    t.body.push_str("#$now\n")
+    write_file(t.path, t.body.to_str() ?? "")?
+    (t.path.clone(), t.changes)
+}

@@ -54,6 +54,8 @@ pub struct Board {
     pub listens: bool
     pub speaks: bool
     pub in_reset: bool = false
+    /// Counts settles, so observers can tell when a level may have changed.
+    pub settles: u64 = 0
 }
 
 pub fn parse_ohms(s: str) -> f64 {
@@ -175,6 +177,7 @@ priv fn Board.offer(mut b: Board, net: u64, high: bool, strength: u64) -> bool {
 /// Works out every net from its drivers, then lets the parts react.
 pub fn Board.settle(mut b: Board) {
     let now = b.micros()
+    b.settles += 1
     // Reading the LCD puts its outputs on nets it also listens to, so one more round may be needed.
     for _ in 0..3u64 {
         for i in 0..b.levels.len() {

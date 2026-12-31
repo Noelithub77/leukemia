@@ -1,0 +1,162 @@
+/// Pictures and video. Both draw the legacy look off screen, at sizes and moments fixed in advance.
+namespace studio
+
+pub struct Camera {
+    w: u64
+    h: u64
+    window: ui.Window
+    scene: ui.Scene<u8>
+    last: Paper
+    pixels: buf<u8>
+    clock: u64 = 0
+}
+
+priv fn draw_paper(p: Paper, mut v: ui.View<u8>) { stage(p, mut v, 1.0) }
+priv fn ignore(mut _p: Paper, move _m: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
+
+pub fn Camera.open(w: u64, h: u64) -> Camera needs { ui.WindowHost } fails { lab.Trouble } {
+    let window = ui.Window.open(w.to_f32(), h.to_f32(), "leukemia capture", ui.tokens.Theme.Light, ui.SurfaceMode.Headless { scale: .Scale1x })
+    if !window.is_open() { fail lab.Trouble { message: "no GPU surface for pictures; on Linux this needs a Vulkan driver (Mesa's lavapipe works without a GPU)" } }
+    load_fonts(mut window)
+    Camera { w, h, window: move window, scene: ui.Scene.open<u8>(64, w.to_f32(), h.to_f32()), last: Paper.new(0.0, 0.0, 1.0), pixels: std.buf.new<u8>() }
+}
+
+/// Draws `p`. Returns false when it is the frame already there.
+pub fn Camera.draw(mut c: Camera, move p: Paper) -> bool needs { ui.WindowHost } {
+    if c.last.same(p) { return false }
+    c.last = move p
+    c.clock += 16000000
+    let text = ui.OutlineText { advance: 8.5 }
+    c.scene.input_with(mut c.last, .Tick { now_ns: c.clock }, draw_paper, ignore)
+    let kind = c.scene.step_with(c.last, mut c.window, text, draw_paper)
+    let _ = c.window.present_offscreen(mut c.scene, kind, false)
+    true
+}
+
+pub fn Camera.save(c: Camera, path: str) needs { ui.WindowHost } fails { lab.Trouble } {
+    if !c.window.screenshot(path) { fail lab.Trouble { message: "could not write `$path`" } }
+}
+
+/// Logical size views are laid out in; captures enlarge it to the pixels asked for.
+pub fn layout_zoom(w: u64, h: u64) -> f64 { std.num.max(1.0, std.num.min(w.to_f64() / 1280.0, h.to_f64() / 720.0)) }
+
+pub fn Desk.shoot(mut d: Desk, view: View, w: u64, h: u64) -> bool needs { ui.WindowHost } fails { lab.Trouble } {
+    let cam = match std.mem.take(mut d.camera) {
+        .Some(c) => if c.w == w && c.h == h { c } else { c.window.close(); Camera.open(w, h)? }
+        .None => Camera.open(w, h)?
+    }
+    let z = layout_zoom(w, h)
+    let p = Paper.new(w.to_f64() / z, h.to_f64() / z, z)
+    paint(d, mut p, view, .Legacy)
+    let fresh = cam.draw(move p)
+    d.camera = .Some(move cam)
+    fresh
+}
+
+pub fn Desk.screenshot(mut d: Desk, path: str, view: View, w: u64, h: u64) needs { ui.WindowHost } fails { lab.Trouble } {
+    // A live recording keeps its own size, so give the picture its own surface.
+    let kept = if d.recorder is .Some(_) { std.mem.take(mut d.camera) } else { Option<Camera>.None }
+    let _ = d.shoot(view, w, h)?
+    if d.camera is .Some(c) { c.save(path)? }
+    if kept is .Some(k) { d.camera = .Some(move k) }
+}
+
+pub struct Recorder {
+    pub path: str
+    encoder: std.sys.IoChild
+    pub view: View
+    pub w: u64
+    pub h: u64
+    pub fps: u64
+    /// Simulated seconds per second of video.
+    pub speed: f64
+    /// Seconds of still video after each action that takes no simulated time.
+    pub pace: f64
+    pub frames: u64 = 0
+    /// Machine cycle and frame count where the current stretch of running began.
+    from: u64
+    taken: u64 = 0
+}
+
+pub fn Desk.record_start(mut d: Desk, path: str, view: View, w: u64, h: u64, fps: u64, speed: f64, pace: f64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    if d.recorder is .Some(_) { fail lab.Trouble { message: "already recording; call `record_stop` first" } }
+    if w % 2 == 1 || h % 2 == 1 || w < 320 || h < 240 || w > 3840 || h > 2160 { fail lab.Trouble { message: "video size must be even, from 320x240 to 3840x2160" } }
+    if fps == 0 || fps > 120 { fail lab.Trouble { message: "fps must be 1 to 120" } }
+    if !(speed > 0.0) || speed > 1000.0 { fail lab.Trouble { message: "speed must be above 0 and at most 1000" } }
+    let cmd = std.sys.command("ffmpeg")
+    let args = "-hide_banner -loglevel error -y -f rawvideo -pix_fmt bgra -s ${w}x$h -r $fps -i - -an -c:v libx264 -preset fast -crf 16 -threads 4 -pix_fmt yuv420p -vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -flags +bitexact -fflags +bitexact -map_metadata -1 -movflags +faststart"
+    for a in args.split(" ") { std.sys.arg(mut cmd, a) }
+    std.sys.arg(mut cmd, path)
+    let encoder = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Null, stderr: .Capture, own_group: false, reset_sigpipe: true }) catch {
+        std.sys.IoError { kind, .. } => fail lab.Trouble { message: if kind is .NotFound { "`ffmpeg` was not found; install it to record video" } else { "cannot start ffmpeg: $kind" } }
+    }
+    d.keep(Recorder { path: path.clone(), encoder: move encoder, view, w, h, fps, speed, pace, from: d.session.board.cpu.cycles })
+}
+
+/// Puts the recorder back after use. There is only ever one, so nothing is lost here.
+priv fn Desk.keep(mut d: Desk, move r: Recorder) needs { std.sys.Process } {
+    match std.mem.replace(mut d.recorder, .Some(move r)) {
+        .Some(old) => { let _ = old.finish() catch { lab.Trouble { message } => message } }
+        .None => {}
+    }
+}
+
+/// Adds the current picture to the video `count` times.
+pub fn Desk.film(mut d: Desk, count: u64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let (view, w, h) = if d.recorder is .Some(r) { (r.view, r.w, r.h) } else { return }
+    let fresh = d.shoot(view, w, h)?
+    let .Some(cam) = std.mem.take(mut d.camera) else { return }
+    if fresh || std.buf.len(cam.pixels) == 0 {
+        let size = w * h * 4
+        let raw = std.buf.filled<u8>(size, 0)
+        let got = { let dst: [u8] = std.buf.slice_u8_mut(mut raw, 0, size); cam.window.read_pixels(mut dst) }
+        if got != size { d.camera = .Some(move cam); fail lab.Trouble { message: "could not read the frame back from the GPU" } }
+        cam.pixels = move raw
+    }
+    let bad = false
+    if std.mem.take(mut d.recorder) is .Some(r) {
+        for _ in 0..count { r.encoder.write_all(std.buf.slice<u8>(cam.pixels, 0, std.buf.len(cam.pixels))) catch { std.sys.IoError { .. } => { bad = true } } }
+        r.frames += count
+        d.keep(move r)
+    }
+    d.camera = .Some(move cam)
+    if bad { fail lab.Trouble { message: "ffmpeg stopped accepting frames; is the disk full?" } }
+}
+
+/// Holds the current picture for `seconds` of video.
+pub fn Desk.hold(mut d: Desk, seconds: f64) needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let fps = if d.recorder is .Some(r) { r.fps } else { return }
+    let n = (seconds * fps.to_f64() + 0.5).to_u64()
+    if n > 0 { d.film(n)? }
+}
+
+/// Runs the board. While recording, a frame is taken at every fixed step of simulated time.
+pub fn Desk.advance(mut d: Desk, goal: lab.Goal, cycles: u64) -> lab.Stop needs { std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let until = d.session.board.cpu.cycles + cycles
+    d.session.before = lab.registers(d.session.board.cpu)
+    let now = d.session.board.cpu.cycles
+    if d.recorder is .Some(_) && std.mem.take(mut d.recorder) is .Some(r) { r.from = now; r.taken = 0; d.keep(move r) }
+    loop {
+        let next = until
+        if d.recorder is .Some(r) {
+            let per = r.speed * d.session.board.plan.clock_hz.to_f64() / 12.0 / r.fps.to_f64()
+            next = std.num.min(until, r.from + ((r.taken + 1).to_f64() * per + 0.5).to_u64())
+        }
+        let stop = d.session.advance(goal, next)
+        let done = !(stop is .Time) || next >= until
+        if d.recorder is .Some(_) && std.mem.take(mut d.recorder) is .Some(r) {
+            r.taken += 1
+            d.keep(move r)
+            d.film(1)?
+        }
+        if done { return stop }
+    }
+}
+
+pub fn Recorder.finish(move r: Recorder) -> str needs { std.sys.Process } fails { lab.Trouble } {
+    let Recorder { path, encoder, .. } = r
+    encoder.close_stdin()
+    let out = encoder.close() catch { std.sys.IoError { kind, .. } => fail lab.Trouble { message: "ffmpeg failed: $kind" } }
+    if !(out.status is .Code(0)) { fail lab.Trouble { message: "ffmpeg failed: ${out.stderr.trim()}" } }
+    path
+}

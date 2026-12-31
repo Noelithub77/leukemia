@@ -1,0 +1,17 @@
+/// `studio`: the bkeil and bproteus windows, their pictures and video, and the one method table
+/// behind the command line, the JSON line API and MCP.
+Package {
+    name: "studio"
+    caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
+    // Its tests open the off-screen GPU window that `ui` provides.
+    ffi: .Some { value: Ffi {} }
+    deps: [
+        Dep { name: "mcs51" }
+        Dep { name: "board" }
+        Dep { name: "lab", caps: [.Fs, .Process, .Env, .Random, .Clock] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "mcp", source: .Blood }
+        Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
+    ]
+}

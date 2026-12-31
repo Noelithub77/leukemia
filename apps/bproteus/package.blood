@@ -1,0 +1,9 @@
+/// `bproteus`: the 8051 schematic and peripheral simulator. A thin start for `studio`, which does the work.
+Package {
+    name: "bproteus"
+    caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio]
+    deps: [
+        Dep { name: "studio", allow_ffi: true, caps: [.Fs, .Process, .Env, .Random, .Clock, .Stdio] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

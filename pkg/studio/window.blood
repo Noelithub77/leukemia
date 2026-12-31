@@ -1,0 +1,8 @@
+/// The live window.
+namespace studio
+
+pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let d = if path.is_empty() { Desk.blank(home) } else { Desk.open(path, home)? }
+    d.close()
+    0
+}

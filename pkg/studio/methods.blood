@@ -1,0 +1,123 @@
+/// The one list of everything a lab can be told to do. The command line, the JSON line API, MCP
+/// and the printed guide are all generated from it.
+namespace studio
+
+pub struct Arg { pub name: str, pub kind: str, pub about: str, pub required: bool = false }
+pub struct Method { pub name: str, pub about: str, pub args: Vec<Arg> }
+
+priv fn need(name: str, kind: str, about: str) -> Arg { Arg { name: name.clone(), kind: kind.clone(), about: about.clone(), required: true } }
+priv fn may(name: str, kind: str, about: str) -> Arg { Arg { name: name.clone(), kind: kind.clone(), about: about.clone() } }
+priv fn does(name: str, about: str, move args: Vec<Arg>) -> Method { Method { name: name.clone(), about: about.clone(), args } }
+
+pub fn methods() -> Vec<Method> {
+    let m: Vec<Method> = []
+    // Labs and schematics
+    m.push(does("new", "Create a lab folder with a schematic and a starter program, and open it.", [need("path", "string", "folder to create"), may("name", "string", "title on the sheet")]))
+    m.push(does("open", "Open another lab.", [need("path", "string", "lab.yaml, or its folder")]))
+    m.push(does("save", "Write the edited schematic back to lab.yaml.", []))
+    m.push(does("schematic", "The schematic as YAML.", []))
+    m.push(does("catalog", "Part types that can be placed, with their pins.", []))
+    m.push(does("add", "Place a part.", [need("type", "string", "type from `catalog`, such as LED-RED"), need("x", "number", "left edge, in grid units"), need("y", "number", "top edge, in grid units"), may("id", "string", "name, such as D1"), may("value", "string", "such as 330 or 12MHz"), may("rotate", "number", "0, 90, 180 or 270")]))
+    m.push(does("move", "Move or rotate a part.", [need("part", "string", "part name"), need("x", "number", "left edge"), need("y", "number", "top edge"), may("rotate", "number", "0, 90, 180 or 270")]))
+    m.push(does("remove", "Delete a part and its wires.", [need("part", "string", "part name")]))
+    m.push(does("connect", "Wire two pins together.", [need("from", "string", "pin, such as U1.P2.0"), need("to", "string", "pin, or VCC or GND")]))
+    m.push(does("disconnect", "Take a pin off its net.", [need("pin", "string", "pin, such as U1.P2.0")]))
+    m.push(does("set", "Change a lab setting.", [need("name", "string", "clock, source, title, baud, or a part's value as U1.value"), need("value", "string", "new value")]))
+    m.push(does("nets", "Every net with its pins and level now.", []))
+    // Programs
+    m.push(does("read_source", "The program's source.", []))
+    m.push(does("write_source", "Replace the program's source file.", [need("text", "string", "the whole file")]))
+    m.push(does("build", "Compile the program, load it and reset. Lists every diagnostic.", []))
+    m.push(does("load", "Load a .hex, .c or .asm file without changing the lab.", [need("path", "string", "program file")]))
+    // Running
+    m.push(does("reset", "Reset the chip and the parts.", []))
+    m.push(does("run", "Run for a simulated time, or until a line, function or address.", [may("for", "string", "such as 500ms, 2s, 100us or 1200cycles; default 1s"), may("until", "string", "line, function or 0x address")]))
+    m.push(does("step", "Step the program.", [may("kind", "string", "into, over, out or instruction; default into"), may("count", "number", "how many steps; default 1")]))
+    m.push(does("break", "Set a breakpoint.", [need("at", "string", "line, function or 0x address")]))
+    m.push(does("clear", "Remove a breakpoint, or all of them.", [may("at", "string", "line, function or 0x address")]))
+    m.push(does("breaks", "List breakpoints.", []))
+    // Reading
+    m.push(does("state", "Where the program is: time, line, address and call stack.", []))
+    m.push(does("regs", "Registers, flags and special function registers.", []))
+    m.push(does("ports", "Latch and pin levels of P0 to P3.", []))
+    m.push(does("memory", "Dump memory.", [need("at", "string", "address such as 0x30"), may("count", "number", "bytes; default 64"), may("space", "string", "D direct, I indirect, X external or C code; default D")]))
+    m.push(does("poke", "Write one byte.", [need("at", "string", "address"), need("value", "string", "0 to 0xFF"), may("space", "string", "D, I, X or C; default D")]))
+    m.push(does("disasm", "Disassemble code.", [may("at", "string", "line, function or address; default the current one"), may("count", "number", "instructions; default 16")]))
+    m.push(does("lcd", "What each LCD shows, with its cursor and memory.", []))
+    m.push(does("devices", "Every output and input: LCDs, LEDs, digits, buttons, ports, terminal.", []))
+    m.push(does("terminal", "Text the serial terminal received.", []))
+    m.push(does("problems", "Wiring and timing mistakes noticed so far.", []))
+    // Acting on parts
+    m.push(does("press", "Hold a button or key down, or close a switch.", [need("part", "string", "part name"), may("key", "string", "keypad key, such as 5")]))
+    m.push(does("release", "Let go of a button or key, or open a switch.", [need("part", "string", "part name"), may("key", "string", "keypad key")]))
+    m.push(does("tap", "Press, run, and release.", [need("part", "string", "part name"), may("key", "string", "keypad key"), may("for", "string", "how long; default 100ms")]))
+    m.push(does("type", "Type into the serial terminal.", [need("text", "string", "characters to send")]))
+    // Capturing
+    m.push(does("screenshot", "Save a PNG.", [may("path", "string", "file; default out/shot-N.png"), may("view", "string", "ide, schematic or split"), may("width", "number", "pixels; default 2560"), may("height", "number", "pixels; default 1440")]))
+    m.push(does("record_start", "Start recording. Everything you run or change is filmed until record_stop.", [may("path", "string", "file; default out/video-N.mp4"), may("view", "string", "ide, schematic or split"), may("width", "number", "pixels; default 1920"), may("height", "number", "pixels; default 1080"), may("fps", "number", "default 30"), may("speed", "number", "simulated seconds per video second; default 1"), may("pace", "number", "seconds shown after each action that takes no time; default 0.5")]))
+    m.push(does("hold", "Hold the picture still in the video.", [need("seconds", "number", "video seconds")]))
+    m.push(does("record_stop", "Finish the video.", []))
+    m.push(does("record", "Reset, then film one run.", [need("path", "string", "MP4 file"), may("for", "string", "simulated time; default 5s"), may("view", "string", "ide, schematic or split"), may("fps", "number", "default 30"), may("speed", "number", "default 1"), may("width", "number", "default 1920"), may("height", "number", "default 1080")]))
+    m.push(does("trace_start", "Start a waveform of every net.", [may("path", "string", "VCD file; default out/trace.vcd")]))
+    m.push(does("trace_stop", "Finish the waveform.", []))
+    m
+}
+
+pub fn find_method(name: str) -> Option<Method> {
+    for m in methods() { if m.name == name { return .Some(m.clone_method()) } }
+    .None
+}
+
+priv fn Method.clone_method(m: Method) -> Method {
+    Method { name: m.name.clone(), about: m.about.clone(), args: [Arg { name: a.name.clone(), kind: a.kind.clone(), about: a.about.clone(), required: a.required } for a in m.args] }
+}
+
+/// The method's JSON Schema, for MCP and other callers that want one.
+pub fn Method.schema(m: Method) -> std.json.Value {
+    let props = std.json.object()
+    let must: Vec<std.json.Value> = []
+    for a in m.args {
+        props.push(a.name, lab.object([("type", lab.text(a.kind)), ("description", lab.text(a.about))]))
+        if a.required { must.push(lab.text(a.name)) }
+    }
+    lab.object([("type", lab.text("object")), ("properties", props.finish()), ("required", lab.list(must)), ("additionalProperties", lab.yes(false))])
+}
+
+/// Arguments of one call. Numbers may arrive as text, as they do from a command line.
+pub struct Call { pub method: Method, pub args: std.json.Value }
+
+pub fn Call.new(name: str, move args: std.json.Value) -> Call fails { lab.Trouble } {
+    let .Some(method) = find_method(name) else { fail lab.Trouble { message: "there is no method `$name`; `tools` lists them" } }
+    if args is .Object { keys, .. } {
+        for i in 0..std.buf.len(keys) {
+            let known = false
+            for a in method.args { if a.name == keys.get(i) { known = true } }
+            let names = [a.name.clone() for a in method.args]
+            if !known { fail lab.Trouble { message: "`$name` has no argument `${keys.get(i)}`; it takes ${if names.len() == 0 { "none" } else { std.text.join(names, ", ") }}" } }
+        }
+    }
+    for a in method.args {
+        if a.required && args.get_view(a.name) is .None { fail lab.Trouble { message: "`$name` needs `${a.name}`: ${a.about}" } }
+    }
+    Call { method: move method, args: move args }
+}
+
+pub fn Call.text(c: Call, name: str, other: str = "") -> str {
+    match c.args.get_view(name) {
+        .Some(v) => match v { .Str { value } => value.clone(), .Null => other.clone(), _ => v.encode() }
+        .None => other.clone()
+    }
+}
+
+pub fn Call.whole(c: Call, name: str, other: u64) -> u64 fails { lab.Trouble } {
+    let t = c.text(name)
+    if t.is_empty() { return other }
+    let .Some(n) = lab.number(t) else { fail lab.Trouble { message: "`$name` must be a whole number, not `$t`" } }
+    n
+}
+
+pub fn Call.real(c: Call, name: str, other: f64) -> f64 fails { lab.Trouble } {
+    let t = c.text(name)
+    if t.is_empty() { return other }
+    std.num.parse_f64(t) catch { std.Malformed { .. } => fail lab.Trouble { message: "`$name` must be a number, not `$t`" } }
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Builds both programs into build/. Pass --release for the optimized ones.
+set -e
+cd "$(dirname "$0")/.."
+. scripts/env
+mkdir -p build
+blood build bkeil.main -o build/bkeil "$@"
+blood build bproteus.main -o build/bproteus "$@"
