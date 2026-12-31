@@ -5,7 +5,7 @@
 
 <h1 align="center">Leukemia</h1>
 
-<p align="center">An 8051 lab with a pulse, for people and for agents.</p>
+<p align="center">Keil and Proteus, but for every platform.</p>
 
 - **`beil`** takes the place of Keil µVision: a C and assembly IDE with a debugger.
 - **`broteus`** takes the place of Proteus: a schematic editor that runs the board, with LCDs, LEDs, digits, keypads, buttons and a serial terminal.

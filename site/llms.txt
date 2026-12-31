@@ -1,6 +1,6 @@
 # Leukemia
 
-> Two native 8051 lab programs over one simulator. `beil` takes the place of Keil µVision: a C and assembly IDE with a debugger. `broteus` takes the place of Proteus: a schematic editor that runs the board. Both open the same lab folder, and both can be driven without a window.
+> Keil and Proteus, but for every platform: two native programs over one simulator of AT89C51 and AT89S52 chips. `beil` takes the place of Keil µVision: a C and assembly IDE with a debugger. `broteus` takes the place of Proteus: a schematic editor that runs the board. Both open the same lab folder, and both can be driven without a window.
 
 Runs on Linux (x86-64), macOS (Apple silicon) and Windows (64-bit). SDCC compiles the programs.
 

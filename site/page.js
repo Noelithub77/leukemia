@@ -1,5 +1,5 @@
 "use strict"
-// Tabs, copying, looks and reveals. Started from Bloodcast's page.js.
+// Tabs, copying, the two looks and the keypad. Started from Bloodcast's page.js.
 
 const root = document.documentElement
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -15,24 +15,30 @@ function choose(tab, focus) {
 }
 
 for (const list of document.querySelectorAll("[role=tablist]")) {
-  const tabs = [...list.children]
-  choose(tabs[0])
+  choose(list.children[0])
   list.addEventListener("click", e => { const tab = e.target.closest("[role=tab]"); if (tab) choose(tab) })
   list.addEventListener("keydown", e => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
     if (!step) return
     e.preventDefault()
+    const tabs = [...list.children]
     choose(tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length], true)
   })
 }
 
-if (/^win/i.test(navigator.userAgentData?.platform || navigator.platform)) choose(document.getElementById("t-win"))
+// Your own system's command comes first.
+{
+  const system = navigator.userAgentData?.platform || navigator.platform || ""
+  const mine = document.getElementById(/^win/i.test(system) ? "t-win" : /^mac/i.test(system) ? "t-mac" : "t-linux")
+  mine.parentElement.prepend(mine)
+  choose(mine)
+}
 
 {
   const button = document.querySelector(".copy")
   let timer
   button.addEventListener("click", async () => {
-    const words = document.querySelector(".install [role=tabpanel]:not([hidden]) code")
+    const words = document.querySelector(".get [role=tabpanel]:not([hidden]) code")
     try { await navigator.clipboard.writeText(words.textContent) } catch {
       // Not allowed: select it, so that Ctrl+C does it.
       getSelection().selectAllChildren(words)
@@ -44,20 +50,17 @@ if (/^win/i.test(navigator.userAgentData?.platform || navigator.platform)) choos
   })
 }
 
-// Ctrl+M switches looks here too.
-const looks = document.getElementById("looks"), look = looks.querySelector(".look")
-function flip() {
-  const legacy = looks.classList.toggle("show-legacy")
-  look.setAttribute("aria-pressed", String(legacy))
-  look.querySelector("span").textContent = legacy ? "Show the modern look" : "Show the legacy look"
-  looks.classList.add("wiping")
-  setTimeout(() => looks.classList.remove("wiping"), 900)
+// Both programs change look together. Ctrl+M does it here too.
+const looks = [...document.querySelectorAll("[data-look]")]
+function wear(name) {
+  document.querySelector(".pair").classList.toggle("classic", name === "legacy")
+  for (const b of looks) b.setAttribute("aria-pressed", String(b.dataset.look === name))
 }
-look.addEventListener("click", flip)
+for (const b of looks) b.addEventListener("click", () => wear(b.dataset.look))
 addEventListener("keydown", e => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "m") return
   e.preventDefault()
-  flip()
+  wear(looks.find(b => b.getAttribute("aria-pressed") === "false").dataset.look)
 })
 
 /** Calls back each time an element comes into view or leaves it. */
@@ -65,88 +68,48 @@ function watch(element, change, threshold = .25) {
   new IntersectionObserver(([e]) => change(e.isIntersecting), { threshold }).observe(element)
 }
 
-if (!still) {
-  const eye = new IntersectionObserver(seen => {
-    for (const s of seen) if (s.isIntersecting) { s.target.classList.add("seen"); eye.unobserve(s.target) }
-  }, { rootMargin: "0px 0px -18% 0px" })
-  for (const band of document.querySelectorAll(".band")) { band.classList.add("wait"); eye.observe(band) }
+// The keypad: what `tap K1 key` and `devices` answer in labs/keypad-serial for each of the sixteen keys.
+{
+  const KEYS = "123A456B789C*0#D"
+  const P2 = [0xF9, 0xA4, 0xB0, 0x88, 0x99, 0x92, 0x82, 0x83, 0xF8, 0x80, 0x90, 0xC6, 0xBF, 0xC0, 0x89, 0xA1]
+  const rig = document.querySelector(".rig"), pad = rig.querySelector(".pad4"), typed = rig.querySelector(".typed"), latch = rig.querySelector(".latch em")
+  const lines = (svg, count, bend) => Array.from({ length: count }, (_, i) => {
+    const from = 44 + i * 33, to = bend(i)
+    const wire = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    wire.setAttribute("d", `M0 ${from}H${30 + i * 5}V${to}H100`)
+    svg.append(wire)
+    return wire
+  })
+  const into = lines(rig.querySelector(".in"), 8, i => 60 + i * 26), out = lines(rig.querySelector(".outs"), 7, i => 50 + i * 20)
+  const light = (wires, ms) => { for (const w of wires) { w.classList.add("on"); setTimeout(() => w.classList.remove("on"), ms) } }
 
-  const film = document.querySelector("video")
-  film.removeAttribute("controls")
-  film.addEventListener("click", () => { film.controls = true }, { once: true })
-  watch(film, on => { if (on) film.play().catch(() => { film.controls = true }); else film.pause() })
-}
-
-// ---- the trace: one wire from the install box to the LED at the foot
-
-const NS = "http://www.w3.org/2000/svg"
-const make = (parent, name, attributes) => {
-  const e = document.createElementNS(NS, name)
-  for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v)
-  parent.append(e)
-  return e
-}
-const trace = make(document.body, "svg", { class: "trace", "aria-hidden": "true" })
-const cold = make(trace, "path", { class: "cold" }), warm = make(trace, "path", { class: "warm" })
-let vias = [], stops = [], length = 0, at = 0, moving = false
-const bead = make(trace, "circle", { class: "bead", r: 8 })
-
-/** Right angles with rounded corners through the given points. */
-function route(points) {
-  let d = `M${points[0]}`
-  for (let i = 1; i < points.length - 1; i++) {
-    const [a, b, c] = [points[i - 1], points[i], points[i + 1]]
-    const toward = (p, r) => { const l = Math.hypot(p[0] - b[0], p[1] - b[1]) || 1, k = Math.min(r, l / 2) / l; return [b[0] + (p[0] - b[0]) * k, b[1] + (p[1] - b[1]) * k] }
-    d += `L${toward(a, 18)}Q${b} ${toward(c, 18)}`
+  const press = i => {
+    const value = P2[i], button = pad.children[i]
+    button.classList.add("down")
+    setTimeout(() => button.classList.remove("down"), 140)
+    light([into[i >> 2], into[4 + i % 4]], 260)
+    setTimeout(() => {
+      light(out.filter((_, n) => !(value >> n & 1)), 420)
+      latch.textContent = "0x" + value.toString(16).toUpperCase()
+      // Segments light when their pin is low.
+      rig.querySelectorAll(".digit path").forEach((s, n) => s.classList.toggle("on", !(value >> n & 1)))
+      typed.textContent = (typed.textContent + KEYS[i]).slice(-60)
+    }, still ? 0 : 150)
   }
-  return `${d}L${points.at(-1)}`
-}
-
-function lay() {
-  const page = document.body.getBoundingClientRect(), w = root.clientWidth
-  const y = e => e.getBoundingClientRect().top - page.top
-  const gutter = parseFloat(getComputedStyle(document.querySelector("main .band")).paddingLeft) / 2, narrow = w <= 1080
-  const points = [[gutter, y(document.querySelector(".install")) + 20]], pads = []
-  let x = gutter
-  for (const band of document.querySelectorAll(".band")) {
-    const next = band.classList.contains("flip") && !narrow ? w - gutter : gutter
-    if (next !== x) points.push([x, y(band)], [next, y(band)])
-    x = next
-    // The reveal still holds the heading a little low; count from where it will rest.
-    const h = band.querySelector("h2"), lift = new DOMMatrix(getComputedStyle(h.parentElement).transform).m42
-    const pad = y(h) - lift + h.offsetHeight / 2
-    pads.push([x, pad])
+  for (const [i, key] of [...KEYS].entries()) {
+    const b = document.createElement("button")
+    b.type = "button"
+    b.textContent = key
+    b.addEventListener("click", () => { clearInterval(show); press(i) })
+    pad.append(b)
   }
-  const led = document.querySelector(".beacon"), foot = y(led) + 24
-  points.push([x, foot], [w / 2, foot], [w / 2, y(led) + led.offsetHeight - 40])
-  trace.setAttribute("width", w)
-  trace.setAttribute("height", document.body.offsetHeight)
-  const d = route(points)
-  cold.setAttribute("d", d); warm.setAttribute("d", d)
-  length = cold.getTotalLength()
-  for (const v of vias) v.remove()
-  vias = pads.map(([cx, cy]) => { const v = make(trace, "circle", { class: "via", cx, cy, r: 6 }); trace.append(bead); return v })
-  // The wire never runs upward, so a height on the page has one place on it.
-  stops = []
-  for (let l = 0; l <= length; l += 12) stops.push([cold.getPointAtLength(l).y, l])
-  warm.style.strokeDasharray = `${length} ${length}`
-  put(still ? length : at)
+  // Shows how it works once, unless you got there first.
+  let show, shown = false
+  watch(pad, on => {
+    if (!on || shown || typed.textContent) return
+    shown = true
+    const demo = [...(still ? "8" : "2048")]
+    if (still) return press(KEYS.indexOf(demo[0]))
+    show = setInterval(() => { if (demo.length) press(KEYS.indexOf(demo.shift())); else clearInterval(show) }, 650)
+  }, .6)
 }
-function put(l) {
-  at = l
-  const p = cold.getPointAtLength(l)
-  warm.style.strokeDashoffset = length - l
-  bead.setAttribute("cx", p.x); bead.setAttribute("cy", p.y)
-  for (const v of vias) v.classList.toggle("lit", p.y >= v.cy.baseVal.value - 2)
-}
-function follow() {
-  const low = scrollY + innerHeight * (.55 + .45 * scrollY / Math.max(1, root.scrollHeight - innerHeight))
-  let to = 0
-  for (const [y, l] of stops) { if (y > low) break; to = l }
-  const gap = to - at
-  put(Math.abs(gap) < 1 ? to : at + gap * .11)
-  if (at !== to) requestAnimationFrame(follow); else moving = false
-}
-const stir = () => { if (!moving && !still) { moving = true; requestAnimationFrame(follow) } }
-new ResizeObserver(() => { lay(); stir() }).observe(document.body)
-addEventListener("scroll", stir, { passive: true })

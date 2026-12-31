@@ -119,7 +119,7 @@ choose() {
     trap - EXIT INT TERM
 }
 
-printf '\n  %s%sleukemia%s  %s8051 labs, without the virtual machine%s\n\n' "$bold" "$red" "$off" "$dim" "$off"
+printf '\n  %s%sleukemia%s  %sKeil and Proteus, but for every platform%s\n\n' "$bold" "$red" "$off" "$dim" "$off"
 if [ -n "$ask" ]; then choose; fi
 [ "$beil$broteus" != 00 ] || die "Nothing was ticked, so nothing was installed."
 

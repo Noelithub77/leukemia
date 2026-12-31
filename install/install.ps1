@@ -5,7 +5,7 @@ $ProgressPreference = 'SilentlyContinue'
 $site = 'https://github.com/Noelithub77/leukemia/releases/latest/download'
 $file = Join-Path ([IO.Path]::GetTempPath()) 'leukemia-setup.exe'
 Write-Host "`n  leukemia" -ForegroundColor Red -NoNewline
-Write-Host "  8051 labs, without the virtual machine`n" -ForegroundColor DarkGray
+Write-Host "  Keil and Proteus, but for every platform`n" -ForegroundColor DarkGray
 Write-Host '  Downloading...'
 Invoke-WebRequest "$site/leukemia-setup.exe" -OutFile $file -UseBasicParsing
 $sums = (Invoke-WebRequest "$site/SHA256SUMS" -UseBasicParsing).Content
