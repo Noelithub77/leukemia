@@ -40,16 +40,29 @@ p, h1, h2, dl, dd, figure { margin: 0 }
 /* What follows the name comes up after it, and each band as it is reached. */
 header > :not(.mark) { animation: come .7s cubic-bezier(.22, 1, .36, 1) both }
 .tagline { animation-delay: .65s !important }
-.lead { animation-delay: .75s !important }
+.swaps { animation-delay: .72s !important }
+.lead { animation-delay: .8s !important }
 .start { animation-delay: .88s !important }
 .links { animation-delay: 1s !important }
 @keyframes come { from { opacity: 0; transform: translateY(16px) } }
 .wait > * { opacity: 0; transform: translateY(22px) }
 .wait.seen > * { opacity: 1; transform: none; transition: opacity .7s, transform .7s cubic-bezier(.22, 1, .36, 1) }
 .wait.seen > :nth-child(2) { transition-delay: .1s }
-.tagline { margin-top: 30px; font-size: clamp(27px, 3.5vw, 42px); font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance }
+.tagline { margin-top: 26px; font-size: clamp(25px, 2.5vw, 32px); font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance }
 .tagline span { display: inline-block }
-.lead { margin-top: 16px; max-width: 68ch }
+/* The old name, cut through, beside what takes its place */
+s { position: relative; color: #77716c; text-decoration: none }
+s::after { content: ""; position: absolute; left: -.1em; right: -.1em; top: .68em; height: max(3px, .085em); background: var(--red); rotate: -3deg; transform-origin: 0 50%; filter: url(#stamp-a) }
+.swaps { display: flex; flex-wrap: wrap; gap: 26px clamp(36px, 5vw, 76px); margin-top: 44px }
+.swaps a { display: grid; grid-template-columns: auto auto; gap: 0 18px; align-items: center; color: var(--quiet) }
+.swaps img { grid-row: span 2; width: clamp(60px, 6vw, 84px); height: auto; transition: transform .25s cubic-bezier(.3, 1.5, .5, 1) }
+.swaps a:hover img { transform: rotate(-4deg) scale(1.08) }
+.swaps b { color: #fff; font-size: clamp(25px, min(8.2vw, 3.9vw + 8px), 54px); font-weight: 800; line-height: 1.15; letter-spacing: -.025em; white-space: nowrap }
+.swaps s { font-weight: 600; margin-right: .1em }
+.swaps s::after { animation: cut .45s 1.25s cubic-bezier(.7, 0, .2, 1) both }
+.swaps a + a s::after { animation-delay: 1.5s }
+@keyframes cut { from { transform: scaleX(0) } }
+.lead { margin-top: 36px; max-width: 68ch }
 .stamp { position: relative; z-index: 0; padding: 0 .5ch; white-space: nowrap; font-weight: 800; color: #0a0a0a !important }
 .stamp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 2px; background: var(--red); filter: url(#stamp-a) }
 .stamp:nth-of-type(odd)::before { filter: url(#stamp-b) }
@@ -116,7 +129,11 @@ figure img { display: block; width: 100%; height: auto }
 
 /* The two programs */
 .switches { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px }
-.switches s { color: #77716c; text-decoration: line-through 2px var(--red) }
+.names { gap: 12px 32px }
+.names button { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; font-size: 22px; font-weight: 700 }
+.names img { width: 40px; height: 40px }
+.names [aria-selected=false] img { opacity: .55 }
+.switches { align-items: end }
 .shot { display: grid; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: #111 }
 .shot picture { grid-area: 1 / 1 }
 .shot img { display: block; width: 100%; height: auto }
@@ -155,7 +172,9 @@ html:not(.js) .rig { display: none }
 .shell .next { margin-top: 16px }
 .shell b { font-weight: 600; color: var(--bright) }
 
-.why { margin-top: clamp(96px, 12vw, 160px); font-size: 1.1em; text-wrap: balance }
+.why p:first-child { font-size: clamp(27px, 3.7vw, 48px); font-weight: 800; line-height: 1.25; letter-spacing: -.025em; text-wrap: balance }
+.why p + p { margin-top: 26px; font-size: 1.1em; color: var(--quiet) }
+#name .rail h2 { margin-top: .5em }
 
 footer { position: relative; margin-top: clamp(40px, 6vw, 80px); overflow: hidden; padding: 0 max(clamp(20px, 4vw, 32px), calc((100vw - 1240px) / 2 + 32px)) 26px; color: #e0b8bc; touch-action: pan-y }
 footer > span { position: relative; pointer-events: none }
@@ -171,6 +190,7 @@ footer { height: 330px; display: flex; align-items: flex-end }
 .speaker[aria-pressed=true] .off, .speaker[aria-pressed=false] .on { display: none }
 
 @media (max-width: 820px) {
+  #name .rail h2 { margin-top: 0; color: var(--quiet) }
   .band { grid-template-columns: minmax(0, 1fr); gap: 20px }
   .rail p { max-width: none }
 }
@@ -186,7 +206,11 @@ footer { height: 330px; display: flex; align-items: flex-end }
 @media (max-width: 520px) {
   .start .prompt { width: 100% }
   .words { font-size: 13.5px; mask: linear-gradient(to left, #0000, #000 2rem) }
-  .lead br { display: none }
+  .names { gap: 12px 20px }
+  .names button { gap: 7px; font-size: min(17px, 4.6vw) }
+  .names img { width: 30px; height: 30px }
+  .swaps { margin-top: 34px }
+  .swaps a { gap: 0 14px }
   footer > span { font-size: 14px; line-height: 1.5 }
   body { font-size: 16px }
   .prompt { gap: 2ch; padding: 14px 16px }

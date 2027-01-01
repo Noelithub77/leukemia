@@ -18,7 +18,7 @@
 <link rel="icon" href="broteus.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css?4">
+<link rel="stylesheet" href="style.css?5">
 </head>
 <body>
 <!-- Look after https://blood-lang.org (MIT, Copyright (c) 2026 Anomaly). From Bloodcast's page. See NOTICE in the repository. -->
@@ -34,8 +34,11 @@
     <h1 class="mark" aria-label="Leukemia"><svg class="spray" viewBox="0 0 600 320" aria-hidden="true"><circle style="--d:0.66s;--f:6.0s" cx="243" cy="167" r="2.9"/><circle style="--d:0.81s;--f:3.1s" cx="-26" cy="295" r="1.5"/><circle style="--d:0.80s;--f:3.5s" cx="46" cy="279" r="1.5"/><circle style="--d:0.64s;--f:3.1s" cx="255" cy="227" r="3.5"/><circle style="--d:0.73s;--f:3.6s" cx="152" cy="234" r="2.1"/><circle style="--d:0.41s;--f:3.0s" cx="498" cy="115" r="2.3"/><circle style="--d:0.84s;--f:6.5s" cx="5" cy="370" r="1.3"/><circle style="--d:0.69s;--f:3.8s" cx="237" cy="217" r="3.1"/><circle style="--d:0.80s;--f:4.2s" cx="63" cy="287" r="1.3"/><circle style="--d:0.38s;--f:4.2s" cx="524" cy="108" r="5.0"/><circle style="--d:0.52s;--f:4.2s" cx="387" cy="146" r="2.5"/><circle style="--d:0.59s;--f:5.8s" cx="362" cy="210" r="1.3"/><circle style="--d:0.72s;--f:6.4s" cx="212" cy="250" r="1.7"/><circle style="--d:0.64s;--f:3.0s" cx="264" cy="215" r="3.6"/><circle style="--d:0.45s;--f:6.0s" cx="488" cy="121" r="2.9"/><circle style="--d:0.53s;--f:5.1s" cx="370" cy="158" r="4.1"/></svg><button class="fire" title="Piercing Blood" aria-label="Fire the drop"><svg class="drop" viewBox="10 8 82 82" aria-hidden="true"><path transform="rotate(45 50 50)" d="M50 2A24 24 0 0 1 74 26C74 44 63 60 60.5 78A3 3 0 0 1 54.5 78V46A4.5 4.5 0 0 0 45.5 46V96A3 3 0 0 1 39.5 96C39.5 72 26 46 26 26A24 24 0 0 1 50 2Z"/></svg></button><span aria-hidden="true"><i style="--n:0">L</i><i style="--n:1">e</i><i style="--n:2">u</i><i style="--n:3">k</i><i style="--n:4">e</i><i style="--n:5">m</i><i style="--n:6">i</i><i style="--n:7">a</i></span></h1>
 
     <p class="tagline">Keil and Proteus, <span>but for every platform</span></p>
-    <p class="lead"><b>beil</b> writes and debugs your C. <b>broteus</b> wires and runs the board.<br>
-    Each is <a class="stamp" href="#numbers">4 MB</a> and needs <a class="stamp" href="#numbers">no virtual machine</a>.</p>
+    <div class="swaps">
+      <a href="#programs" data-open="t-beil"><img src="beil.svg" width="72" height="72" alt=""><b><s>Keil</s> beil</b><span>Write and debug C</span></a>
+      <a href="#programs" data-open="t-broteus"><img src="broteus.svg" width="72" height="72" alt=""><b><s>Proteus</s> broteus</b><span>Wire and run the board</span></a>
+    </div>
+    <p class="lead">Each is <a class="stamp" href="#numbers">4 MB</a> and needs <a class="stamp" href="#numbers">no virtual machine</a>.</p>
 
     <section class="start" aria-label="Install">
       <div class="tabs systems" role="tablist" aria-label="Your system">
@@ -71,9 +74,9 @@
     <div class="rail"><h2>Two programs, one lab</h2><p>A clean modern look, or the classic one you know from the lab.</p></div>
     <div class="stage">
       <div class="switches">
-        <div class="tabs" role="tablist" aria-label="Program">
-          <button role="tab" id="t-beil" aria-controls="p-beil" aria-selected="true"><s>Keil</s> beil</button>
-          <button role="tab" id="t-broteus" aria-controls="p-broteus" aria-selected="false" tabindex="-1"><s>Proteus</s> broteus</button>
+        <div class="tabs names" role="tablist" aria-label="Program">
+          <button role="tab" id="t-beil" aria-controls="p-beil" aria-selected="true"><img src="beil.svg" width="40" height="40" alt=""><s>Keil</s> beil</button>
+          <button role="tab" id="t-broteus" aria-controls="p-broteus" aria-selected="false" tabindex="-1"><img src="broteus.svg" width="40" height="40" alt=""><s>Proteus</s> broteus</button>
         </div>
         <div class="tabs looks" role="group" aria-label="Look">
           <button type="button" data-look="modern" aria-pressed="true">modern</button>
@@ -118,10 +121,16 @@
     </div>
   </section>
 
-  <p class="why">Leukemia is a cancer of the blood. These programs are written in <a href="https://blood-lang.org/">Blood</a>.<br>The illness is no joke: if you can, give blood.</p>
+  <section class="band" id="name">
+    <div class="rail"><h2>Why the name?</h2></div>
+    <div class="stage why">
+      <p>Leukemia is a cancer of the&nbsp;blood.<br>This is Keil and Proteus in&nbsp;<a href="https://blood-lang.org/">Blood</a>.</p>
+      <p>The illness itself is no joke. If you can, <a class="stamp" href="https://www.who.int/campaigns/world-blood-donor-day">give blood</a>.</p>
+    </div>
+  </section>
 </main>
 <footer><canvas class="pool" aria-hidden="true"></canvas><span>Free software under GPL-3.0. Simulates AT89C51 and AT89S52 chips. Not affiliated with Arm Keil, Labcenter or Blood.</span></footer>
-<script src="page.js?4"></script>
-<script src="play.js?4"></script>
+<script src="page.js?5"></script>
+<script src="play.js?5"></script>
 </body>
 </html>

@@ -58,6 +58,9 @@ if ("IntersectionObserver" in window && !still) {
   for (const band of document.querySelectorAll(".band")) { band.classList.add("wait"); eye.observe(band) }
 }
 
+// A name in the first screen opens its own picture.
+for (const link of document.querySelectorAll("[data-open]")) link.addEventListener("click", () => choose(document.getElementById(link.dataset.open)))
+
 // Both programs change look together. Ctrl+M does it here too.
 const looks = [...document.querySelectorAll("[data-look]")]
 function wear(name) {
