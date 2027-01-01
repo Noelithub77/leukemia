@@ -32,7 +32,7 @@ Run `blood pkg lock` after changing a `package.blood`.
 - **Swapping looks keeps everything.** Both looks draw the same `Desk`; never keep lab state in one look.
 - **Schematic edits** go through `Desk.apply`, which keeps the old plan for undo.
 - **Windows paths:** Blood's `std.path` splits on `/` only. Pass paths from outside through `lab.slashes`.
-- **Two looks:** `legacy*.blood` follows the lab programs; `modern*.blood`, `finder*.blood` and `assist*.blood` are our own design. Light is the default theme. Its keys are in `modern_shortcut`, its commands in `commands`, and new colours belong in `Hue`, for dark and light.
+- **Two looks:** `legacy*.blood` follows the lab programs; `modern*.blood`, `finder*.blood` and `assist*.blood` are our own design. Light is the default theme. Modern beil shows no board (`Desk.only_code`); modern broteus shows both. Its keys are in `modern_shortcut`, its commands in `commands`, and new colours belong in `Hue`, for dark and light.
 - **Zoom:** event positions are shrunk by `Desk.size` before `handle`, so drawing code never needs to know it.
 - **Captures are legacy only.** `Camera` always paints the legacy look, without pointer or open menu.
 - **Captures must repeat exactly.** Nothing drawn may depend on wall-clock time. Only `window.blood` reads the real clock.

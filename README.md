@@ -40,7 +40,7 @@ Set `LEUKEMIA_UPDATE=off` in your environment to stop the automatic checks. Copi
 
 ## Use
 
-`beil LAB` or `broteus LAB` opens a lab. Either program can edit the code, build it and run the board beside it, so one window is enough.
+`beil LAB` or `broteus LAB` opens a lab. `beil` is the code and the debugger alone. `broteus` has the same editor beside the board, so there one window does everything.
 
 The modern editor suggests names, registers and whole blocks as you type, shows what a call expects, and marks mistakes before you build. Rest the pointer on a word to see what it means, and its value while stopped.
 

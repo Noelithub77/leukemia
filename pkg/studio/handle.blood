@@ -370,6 +370,8 @@ priv fn Desk.typed(mut d: Desk, text: str) needs { std.sys.Env, std.sys.Fs, std.
         .Second => d.second.push(text)
         .Disasm => {}
         .Find => { d.shell.query.push(text); d.shell.pick = 0; d.try_theme() }
+        // No board is in view, so its letters mean nothing.
+        .None if d.only_code() => {}
         .None if d.look is .Modern => {
             let c: Option<Cmd> = match std.text.ascii_lower_str(text) { "a" => .Some(.FindPart), "w" => .Some(.Wire), "r" => .Some(.Rotate), "e" => .Some(.EditPart), "f" => .Some(.Fit), _ => .None }
             if c is .Some(x) && d.can(x) { d.perform(x) catch { lab.Trouble { message } => { d.note = message } } }
@@ -437,7 +439,7 @@ pub fn shortcut(view: View, key: ui.KeyIn, shift: bool, ctrl: bool) -> Option<Cm
 }
 
 priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
-    let chosen = if d.look is .Modern { modern_shortcut(key, shift, ctrl, !(d.focus is .Editor)) } else { shortcut(d.home, key, shift, ctrl) }
+    let chosen = if d.look is .Modern { modern_shortcut(key, shift, ctrl, !(d.focus is .Editor) && !d.only_code()) } else { shortcut(d.home, key, shift, ctrl) }
     if d.hello {
         if key is .Enter | .Escape { d.perform(.GotIt)? } else if key is .Left { d.perform(.Modern)? } else if key is .Right { d.perform(.Legacy)? } else if chosen is .Some(.SwapLook) { d.perform(.SwapLook)? }
         return

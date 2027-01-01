@@ -8,6 +8,7 @@ In this order. Settled choices are marked **[chosen]**.
 - **[chosen]** Code and inspector are sidebars that open and close. The inspector holds registers, memory, serial and disassembly.
 - **[chosen]** `Ctrl+K` reaches everything: commands, labs, parts, and any method line. It shows each command's key.
 - **[chosen]** Light by default, with a dark mode in matte black, blood red and muted gold. Remembered.
+- **[chosen]** Modern beil is the code and the inspector, without the board.
 - **[chosen]** broteus opens as one full workspace, with the code editor beside the board.
 - **[chosen]** The code editor suggests, explains and checks as you type.
 - Keyboard first, with the keys below. `Ctrl+M` switches looks **[chosen]**.

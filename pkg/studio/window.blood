@@ -115,7 +115,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Clock, std.sys.E
     d.look = .Modern
     d.hello = kept.is_empty()
     d.recall(kept)
-    d.focus = if home is .Schematic || d.look is .Modern && !d.shell.code { .None } else { .Editor }
+    d.focus = if home is .Schematic || !d.code_open() && d.look is .Modern { .None } else { .Editor }
     if path.is_empty() {
         try {
             d.perform(.Welcome)?

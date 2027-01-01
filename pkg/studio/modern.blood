@@ -11,18 +11,23 @@ pub fn modern(d: Desk, mut p: Paper, room: Area) {
     let info: f64 = if d.shell.info && room.w > 900.0 { 272.0 } else { 0.0 }
     // broteus leaves more room for the board.
     let usual = std.num.min(std.num.max(std.f64.floor(room.w * (if d.home is .Schematic { 0.36 } else { 0.42 })), 320.0), 640.0)
-    let code: f64 = if !d.shell.code { 0.0 } else if d.shell.wide > 0.0 { std.f64.floor(std.num.max(260.0, std.num.min(d.shell.wide, room.w - info - 300.0))) } else { usual }
-    if code > 0.0 { code_side(d, mut p, area(body.x, body.y, code, body.h - 12.0), h) }
+    let alone = d.only_code()
+    let code: f64 = if alone { room.w - info } else if !d.shell.code { 0.0 } else if d.shell.wide > 0.0 { std.f64.floor(std.num.max(260.0, std.num.min(d.shell.wide, room.w - info - 300.0))) } else { usual }
+    // Without a board, the run bar has a strip of its own below the code.
+    let low: f64 = if alone { 74.0 } else { 12.0 }
+    if code > 0.0 { code_side(d, mut p, area(body.x, body.y, code, body.h - low), h) }
     if info > 0.0 { inspector(d, mut p, area(body.right() - info, body.y, info, body.h), h) }
-    let left: f64 = if code > 0.0 { 4.0 } else { 12.0 }
-    let right: f64 = if info > 0.0 { 0.0 } else { 12.0 }
-    board_card(d, mut p, area(body.x + code + left, body.y, body.w - code - info - left - right, body.h - 12.0), h)
-    if code > 0.0 {
+    if alone { run_bar(d, mut p, area(body.x, body.y, code, body.h), h) } else {
+        let left: f64 = if code > 0.0 { 4.0 } else { 12.0 }
+        let right: f64 = if info > 0.0 { 0.0 } else { 12.0 }
+        board_card(d, mut p, area(body.x + code + left, body.y, body.w - code - info - left - right, body.h - 12.0), h)
+    }
+    if code > 0.0 && !alone {
         let edge = area(body.x + code - 2.0, body.y, 7.0, body.h - 12.0)
         if edge.holds(d.pointer_x, d.pointer_y) || d.drag is .Splitter { .. } { p.box(area(edge.x + 2.0, edge.y + edge.h / 2.0 - 22.0, 3.0, 44.0), h.red, 1.5) }
         p.hit(edge, .Splitter { at: 3 })
     }
-    if code > 0.0 { draw_assist(d, mut p, area(body.x, body.y + 38.0, code, body.h - 50.0), room, h) }
+    if code > 0.0 { draw_assist(d, mut p, area(body.x, body.y + 38.0, code, body.h - 38.0 - low), room, h) }
     p.over()
     top_bar(d, mut p, bar, h)
 }
@@ -61,8 +66,9 @@ pub fn caps_width(keys: str) -> f64 {
 
 priv fn top_bar(d: Desk, mut p: Paper, a: Area, h: Hue) {
     let m = a.y + a.h / 2.0
-    let left = a.x + 8.0 + d.corner
-    key_button(d, mut p, area(left, m - 16.0, 32.0, 32.0), "code-side", .CodeSide, if d.shell.code { "Hide code (Ctrl+B)" } else { "Show code (Ctrl+B)" }, h)
+    // The name moves into the place of the button that hides the code.
+    let left = a.x + d.corner + (if d.only_code() { -22.0 } else { 8.0 })
+    if !d.only_code() { key_button(d, mut p, area(left, m - 16.0, 32.0, 32.0), "code-side", .CodeSide, if d.shell.code { "Hide code (Ctrl+B)" } else { "Show code (Ctrl+B)" }, h) }
     key_button(d, mut p, area(a.right() - 40.0, m - 16.0, 32.0, 32.0), "info-side", .InfoSide, if d.shell.info { "Hide inspector (Ctrl+I)" } else { "Show inspector (Ctrl+I)" }, h)
     key_button(d, mut p, area(a.right() - 74.0, m - 16.0, 32.0, 32.0), if d.dark() { "light" } else { "dark" }, .Dark, if d.dark() { "Light colours (Ctrl+Shift+D)" } else { "Dark colours (Ctrl+Shift+D)" }, h)
     let name = fit(d.session.board.plan.name, .Bold, 14.0, a.w * 0.3)

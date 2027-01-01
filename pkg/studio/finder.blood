@@ -45,7 +45,7 @@ priv fn commands(d: Desk) -> Vec<Found> {
         ])
         ("Program", [("update", if d.update.stage is .Ready { "Restart to update" } else { "Check for updates" }, "", if d.update.stage is .Ready { .Restart } else { .CheckUpdate }), ("about", "About", "", .About), ("quit", "Quit", "", .Quit)])
     ]
-    for g in all { for c in g.1 { if d.can(c.3) { out.push(Found { label: c.1.clone(), keys: c.2.clone(), goal: .Do(c.3), icon: c.0.clone(), group: g.0.clone() }) } } }
+    for g in all { if g.0 == "Board" && d.only_code() { continue }; for c in g.1 { if d.can(c.3) { out.push(Found { label: c.1.clone(), keys: c.2.clone(), goal: .Do(c.3), icon: c.0.clone(), group: g.0.clone() }) } } }
     out
 }
 
@@ -66,7 +66,7 @@ pub fn Desk.results(d: Desk) -> Vec<Found> {
     if !q.trim().is_empty() {
         for i in 0..THEMES { all.push(Found { label: "Theme ${theme_name(i)}", keys: "", goal: .Do(.Theme { at: i }), icon: "theme", group: "Look" }) }
         let kinds = board.catalogue()
-        for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}", keys: "", goal: .Part(i), icon: "part", group: "Board", about: kinds[i].about.clone() }) }
+        if !d.only_code() { for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}", keys: "", goal: .Part(i), icon: "part", group: "Board", about: kinds[i].about.clone() }) } }
     }
     let out: Vec<Found> = []
     for rank in [3u64, 2, 1] { for x in all { if fits("${x.label} ${x.about}", q) == rank { out.push(x.twin()) } } }

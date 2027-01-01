@@ -85,6 +85,10 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             shoot(mut d, mut cam, "$tone-broteus")?
             d.home = .Ide
             helping(mut d, mut cam, tone)?
+            d.perform(.Find)?
+            shoot(mut d, mut cam, "$tone-find-code")?
+            d.perform(.Close)?
+            d.home = .Schematic
             d.shell.code = false
             d.bench.selected = .Some(0)
             shoot(mut d, mut cam, "$tone-board")?
@@ -94,6 +98,7 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             shoot(mut d, mut cam, "$tone-find")?
             d.shell.query = "add l"
             shoot(mut d, mut cam, "$tone-find-parts")?
+            d.home = .Ide
             d.perform(.New)?
             d.shell.finding = false
             shoot(mut d, mut cam, "$tone-new")?

@@ -98,6 +98,7 @@ pub fn Desk.can(d: Desk, c: Cmd) -> bool {
     let debug = d.ide.debugging && d.session.program.ok
     match c {
         .Absent => false
+        .CodeSide => !d.only_code()
         .Save => d.ide.editor.dirty || d.session.unsaved
         .Undo => d.ide.editor.can_undo(false)
         .Redo => d.ide.editor.can_undo(true)
