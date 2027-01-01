@@ -6,117 +6,122 @@
 <title>Leukemia: Keil and Proteus, but for every platform</title>
 <meta name="description" content="Keil and Proteus, but for every platform. beil writes and debugs your C, broteus wires and runs the board, on Linux, macOS and Windows. 4 MB each, no virtual machine.">
 <meta name="theme-color" content="#0a0a0a">
-<meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://leukemia.allpyq.in/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Keil and Proteus, but for every platform">
 <meta property="og:description" content="4 MB each, no virtual machine. For Linux, macOS and Windows.">
 <meta property="og:url" content="https://leukemia.allpyq.in/">
-<meta property="og:image" content="https://leukemia.allpyq.in/card.jpg?3">
+<meta property="og:image" content="https://leukemia.allpyq.in/card.jpg?4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="broteus.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css?3">
+<link rel="stylesheet" href="style.css?4">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="./">Leukemia</a>
-  <a href="https://github.com/Noelithub77/leukemia">GitHub</a>
-</header>
+<!-- Look after https://blood-lang.org (MIT, Copyright (c) 2026 Anomaly). From Bloodcast's page. See NOTICE in the repository. -->
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <filter id="ink" x="-6%" y="-6%" width="112%" height="112%"><feTurbulence type="fractalNoise" baseFrequency=".025 .0325" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.9" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="stamp-a" x="-12%" y="-25%" width="124%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".055 .085" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="stamp-b" x="-12%" y="-25%" width="124%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".055 .085" numOctaves="2" seed="31" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G"/></filter>
+</svg>
 
+<button class="speaker" aria-label="Sound" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.2h2.2L8 3.4v9.2L4.7 9.8H2.5z"/><path class="on" d="M10.3 6a2.9 2.9 0 0 1 0 4M12.2 4.2a5.4 5.4 0 0 1 0 7.6"/><path class="off" d="M10.8 6.3l3.4 3.4M14.2 6.3l-3.4 3.4"/></svg></button>
 <main>
-<section class="hero">
-  <h1>Keil and Proteus, <span>but for <em>every platform</em></span></h1>
-  <div class="get">
-    <div class="head">
-      <div class="tabs" role="tablist" aria-label="Your system">
+  <header>
+    <h1 class="mark" aria-label="Leukemia"><svg class="spray" viewBox="0 0 600 320" aria-hidden="true"><circle style="--d:0.66s;--f:6.0s" cx="243" cy="167" r="2.9"/><circle style="--d:0.81s;--f:3.1s" cx="-26" cy="295" r="1.5"/><circle style="--d:0.80s;--f:3.5s" cx="46" cy="279" r="1.5"/><circle style="--d:0.64s;--f:3.1s" cx="255" cy="227" r="3.5"/><circle style="--d:0.73s;--f:3.6s" cx="152" cy="234" r="2.1"/><circle style="--d:0.41s;--f:3.0s" cx="498" cy="115" r="2.3"/><circle style="--d:0.84s;--f:6.5s" cx="5" cy="370" r="1.3"/><circle style="--d:0.69s;--f:3.8s" cx="237" cy="217" r="3.1"/><circle style="--d:0.80s;--f:4.2s" cx="63" cy="287" r="1.3"/><circle style="--d:0.38s;--f:4.2s" cx="524" cy="108" r="5.0"/><circle style="--d:0.52s;--f:4.2s" cx="387" cy="146" r="2.5"/><circle style="--d:0.59s;--f:5.8s" cx="362" cy="210" r="1.3"/><circle style="--d:0.72s;--f:6.4s" cx="212" cy="250" r="1.7"/><circle style="--d:0.64s;--f:3.0s" cx="264" cy="215" r="3.6"/><circle style="--d:0.45s;--f:6.0s" cx="488" cy="121" r="2.9"/><circle style="--d:0.53s;--f:5.1s" cx="370" cy="158" r="4.1"/></svg><button class="fire" title="Piercing Blood" aria-label="Fire the drop"><svg class="drop" viewBox="10 8 82 82" aria-hidden="true"><path transform="rotate(45 50 50)" d="M50 2A24 24 0 0 1 74 26C74 44 63 60 60.5 78A3 3 0 0 1 54.5 78V46A4.5 4.5 0 0 0 45.5 46V96A3 3 0 0 1 39.5 96C39.5 72 26 46 26 26A24 24 0 0 1 50 2Z"/></svg></button><span aria-hidden="true"><i style="--n:0">L</i><i style="--n:1">e</i><i style="--n:2">u</i><i style="--n:3">k</i><i style="--n:4">e</i><i style="--n:5">m</i><i style="--n:6">i</i><i style="--n:7">a</i></span></h1>
+
+    <p class="tagline">Keil and Proteus, <span>but for every platform</span></p>
+    <p class="lead"><b>beil</b> writes and debugs your C. <b>broteus</b> wires and runs the board.<br>
+    Each is <a class="stamp" href="#numbers">4 MB</a> and needs <a class="stamp" href="#numbers">no virtual machine</a>.</p>
+
+    <section class="start" aria-label="Install">
+      <div class="tabs systems" role="tablist" aria-label="Your system">
         <button role="tab" id="t-linux" aria-controls="p-linux" aria-selected="true">Linux</button>
         <button role="tab" id="t-mac" aria-controls="p-mac" aria-selected="false" tabindex="-1">macOS</button>
         <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
       </div>
-      <button class="copy" type="button" aria-label="Copy the install command">Copy</button>
-    </div>
-    <div class="box">
-      <code role="tabpanel" id="p-linux" aria-labelledby="t-linux">curl -fsSL https://leukemia.allpyq.in/install.sh <span>| sh</span></code>
-      <code role="tabpanel" id="p-mac" aria-labelledby="t-mac">curl -fsSL https://leukemia.allpyq.in/install.sh <span>| sh</span></code>
-      <code role="tabpanel" id="p-win" aria-labelledby="t-win">irm https://leukemia.allpyq.in/install.ps1 <span>| iex</span></code>
-    </div>
-    <dl class="big">
-      <div><dt>per program</dt><dd>4 <small>MB</small></dd></div>
-      <div><dt>virtual machines</dt><dd>0</dd></div>
-    </dl>
-  </div>
+      <button class="prompt" role="tabpanel" id="p-linux" aria-label="Copy the command for Linux"><span class="words">curl -fsSL <b>https://leukemia.allpyq.in/install.sh</b> | sh</span><span class="copy" aria-live="polite">copy</span></button>
+      <button class="prompt" role="tabpanel" id="p-mac" aria-label="Copy the command for macOS" hidden><span class="words">curl -fsSL <b>https://leukemia.allpyq.in/install.sh</b> | sh</span><span class="copy" aria-live="polite">copy</span></button>
+      <button class="prompt" role="tabpanel" id="p-win" aria-label="Copy the command for Windows" hidden><span class="words">irm <b>https://leukemia.allpyq.in/install.ps1</b> | iex</span><span class="copy" aria-live="polite">copy</span></button>
+      <p class="hint">Installs both. Paste it in a terminal.</p>
+    </section>
 
-  <div class="pair">
-    <figure>
-      <figcaption><img src="beil.svg" width="40" height="40" alt=""><b><s>Keil</s> beil</b><span>Write and debug C</span></figcaption>
-      <div class="shot">
-        <picture class="modern"><source media="(max-width: 720px)" srcset="pictures/modern-beil-close.avif" width="940" height="692"><img src="pictures/modern-beil.avif" width="2080" height="1300" alt="beil in the modern look, stopped at a breakpoint"></picture>
-        <picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-beil-close.avif" width="940" height="692"><img src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil in the classic look, stopped at the same breakpoint"></picture>
-      </div>
-    </figure>
-    <figure>
-      <figcaption><img src="broteus.svg" width="40" height="40" alt=""><b><s>Proteus</s> broteus</b><span>Wire and run the board</span></figcaption>
-      <div class="shot">
-        <picture class="modern"><source media="(max-width: 720px)" srcset="pictures/modern-broteus-close.avif" width="940" height="692"><img src="pictures/modern-broteus.avif" width="2080" height="1300" alt="broteus in the modern look, running a board with a display"></picture>
-        <picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-broteus-close.avif" width="940" height="692"><img src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus in the classic look, running the same board"></picture>
-      </div>
-    </figure>
-  </div>
-  <div class="looks" role="group" aria-label="Look">
-    <button type="button" data-look="modern" aria-pressed="true">Modern</button><button type="button" data-look="legacy" aria-pressed="false">Classic, like the lab</button>
-  </div>
-</section>
+    <p class="links"><a href="https://github.com/Noelithub77/leukemia">GitHub ↗</a><a href="https://github.com/Noelithub77/leukemia/releases">Releases ↗</a></p>
+  </header>
 
-<section class="band" id="board">
-  <div class="words">
-    <h2>Press a key</h2>
-    <p>Boards react as they do in the lab. This one answers like the keypad lab in broteus.</p>
-  </div>
-  <noscript><img class="plain" src="pictures/keypad.avif" width="1600" height="900" alt="The keypad lab in broteus, with 5 on its digit and in its terminal"></noscript>
-  <div class="rig">
-    <div class="pad4" role="group" aria-label="Keypad"></div>
-    <svg class="bus in" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
-    <div class="chip" aria-hidden="true"><i></i><b>AT89S52</b><span class="latch">P2 <em>0xFF</em></span></div>
-    <svg class="bus outs" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
-    <div class="results">
-      <svg class="digit" viewBox="0 0 100 150" role="img" aria-label="Seven segment digit">
+  <section class="band" id="numbers">
+    <div class="rail"><h2>Really light</h2><p>Native on your own system, so there is no Windows to keep around.</p></div>
+    <div class="stage">
+      <dl class="big">
+        <div><dt>per program</dt><dd>4<small>MB</small></dd></div>
+        <div><dt>virtual machines</dt><dd>0</dd></div>
+      </dl>
+      <div class="bars">
+        <p>Megabytes to download, on Windows.</p>
+        <div class="bar us" style="--w:1%"><span>beil + broteus</span><i></i><b>8</b></div>
+        <div class="bar" style="--w:100%"><span><a href="https://www.labcenter.com/free-trial/">Proteus trial</a></span><i></i><b>800</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="programs">
+    <div class="rail"><h2>Two programs, one lab</h2><p>A clean modern look, or the classic one you know from the lab.</p></div>
+    <div class="stage">
+      <div class="switches">
+        <div class="tabs" role="tablist" aria-label="Program">
+          <button role="tab" id="t-beil" aria-controls="p-beil" aria-selected="true"><s>Keil</s> beil</button>
+          <button role="tab" id="t-broteus" aria-controls="p-broteus" aria-selected="false" tabindex="-1"><s>Proteus</s> broteus</button>
+        </div>
+        <div class="tabs looks" role="group" aria-label="Look">
+          <button type="button" data-look="modern" aria-pressed="true">modern</button>
+          <button type="button" data-look="legacy" aria-pressed="false">classic</button>
+        </div>
+      </div>
+      <figure role="tabpanel" id="p-beil" aria-labelledby="t-beil"><figcaption>Write C or assembly, stop at a line, and read every register.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-beil-close.avif" width="940" height="692"><img loading="lazy" src="pictures/modern-beil.avif" width="2080" height="1300" alt="beil stopped at a breakpoint, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-beil-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil stopped at a breakpoint, classic look"></picture></div></figure>
+      <figure role="tabpanel" id="p-broteus" aria-labelledby="t-broteus" hidden><figcaption>Draw the board, press run, and watch it work.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-broteus-close.avif" width="940" height="692"><img loading="lazy" src="pictures/modern-broteus.avif" width="2080" height="1300" alt="broteus running a board with a display, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-broteus-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus running a board with a display, classic look"></picture></div></figure>
+    </div>
+  </section>
+
+  <section class="band" id="board">
+    <div class="rail"><h2>Press a key</h2><p>This one answers like the keypad lab in broteus.</p></div>
+    <div class="stage">
+      <noscript><img class="plain" src="pictures/keypad.avif" width="1600" height="900" alt="The keypad lab in broteus, with 5 on its digit and in its terminal"></noscript>
+      <div class="rig">
+        <div class="pad4" role="group" aria-label="Keypad"></div>
+        <svg class="bus in" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="chip" aria-hidden="true"><i></i><b>AT89S52</b><span class="latch">P2 <em>0xFF</em></span></div>
+        <svg class="bus outs" viewBox="0 0 100 320" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="results">
+          <svg class="digit" viewBox="0 0 100 150" role="img" aria-label="Seven segment digit">
         <g transform="translate(6 0)skewX(-5)"><path data-s="A" d="M27 14h48l-8 9H35z"/><path data-s="B" d="M79 17v52l-5 4-5-4V27z"/><path data-s="C" d="M74 77l5 4v52l-10-10V81z"/><path data-s="D" d="M27 136l8-9h32l8 9z"/><path data-s="E" d="M28 77l5 4v42l-10 10V81z"/><path data-s="F" d="M23 17l10 10v42l-5 4-5-4z"/><path data-s="G" d="M31 75l5-5h30l5 5-5 5H36z"/></g>
       </svg>
-      <div class="term"><span>Ready: </span><span class="typed" aria-live="polite"></span><i></i></div>
+          <div class="term"><span>Ready: </span><span class="typed" aria-live="polite"></span><i></i></div>
+        </div>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="band" id="agents">
-  <div class="words">
-    <h2>Your agent can use it too</h2>
-    <p>Everything the window does also works from a command line, a JSON API or MCP.</p>
-    <a class="more" href="llms.txt">llms.txt</a>
-  </div>
-  <div class="ways">
-    <div class="tabs" role="tablist" aria-label="Way in">
-      <button role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true">Command line</button>
-      <button role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1">JSON API</button>
-      <button role="tab" id="t-mcp" aria-controls="p-mcp" aria-selected="false" tabindex="-1">MCP</button>
+  <section class="band" id="agents">
+    <div class="rail"><h2>Your agent can use it too</h2><p>Everything the window does also works without one.</p><a href="llms.txt">llms.txt ↗</a></div>
+    <div class="stage">
+      <div class="tabs" role="tablist" aria-label="Way in">
+        <button role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true">command line</button>
+        <button role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1">JSON API</button>
+        <button role="tab" id="t-mcp" aria-controls="p-mcp" aria-selected="false" tabindex="-1">MCP</button>
+      </div>
+      <div class="shell" role="tabpanel" id="p-cli" aria-labelledby="t-cli"><p class="in">broteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal</p><p class="cut">…</p><p>{"step":"terminal","ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p><p class="in next">broteus do labs/lab2-lcd-16x2 "run 2s" "screenshot lcd.png"</p><p class="cut">…</p><p>{"step":"screenshot lcd.png","ok":true,"result":{"path":"lcd.png","width":2560,"height":1440}}</p></div>
+      <div hidden class="shell" role="tabpanel" id="p-api" aria-labelledby="t-api"><p class="in">beil api labs/keypad-serial</p><p class="ask">{"id":1,"method":"run","args":{"for":"50ms"}}</p><p class="ask">{"id":2,"method":"tap","args":{"part":"K1","key":"5"}}</p><p class="ask">{"id":3,"method":"terminal"}</p><p class="cut">…</p><p>{"id":3,"ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p></div>
+      <div hidden class="shell" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp"><p>{ "mcpServers": {</p><p>&nbsp;&nbsp;"leukemia": {</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"command": "<b>beil</b>",</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"args": ["mcp", "/path/to/lab"]</p><p>&nbsp;&nbsp;}</p><p>} }</p></div>
     </div>
-    <div class="shell" role="tabpanel" id="p-cli" aria-labelledby="t-cli"><p class="in">broteus do labs/keypad-serial "run 50ms" "tap K1 5" terminal</p><p class="cut">…</p><p>{"step":"terminal","ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p><p class="in next">broteus do labs/lab2-lcd-16x2 "run 2s" "screenshot lcd.png"</p><p class="cut">…</p><p>{"step":"screenshot lcd.png","ok":true,"result":{"path":"lcd.png","width":2560,"height":1440}}</p></div>
-    <div class="shell" role="tabpanel" id="p-api" aria-labelledby="t-api"><p class="in">beil api labs/keypad-serial</p><p class="ask">{"id":1,"method":"run","args":{"for":"50ms"}}</p><p class="ask">{"id":2,"method":"tap","args":{"part":"K1","key":"5"}}</p><p class="ask">{"id":3,"method":"terminal"}</p><p class="cut">…</p><p>{"id":3,"ok":true,"result":{"text":"<b>Ready: 5</b>"}}</p></div>
-    <div class="shell" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp"><p>{ "mcpServers": {</p><p>&nbsp;&nbsp;"leukemia": {</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"command": "<b>beil</b>",</p><p>&nbsp;&nbsp;&nbsp;&nbsp;"args": ["mcp", "/path/to/lab"]</p><p>&nbsp;&nbsp;}</p><p>} }</p></div>
-  </div>
-</section>
+  </section>
+
+  <p class="why">Leukemia is a cancer of the blood. These programs are written in <a href="https://blood-lang.org/">Blood</a>.<br>The illness is no joke: if you can, give blood.</p>
 </main>
-
-<footer>
-  <p class="why">Leukemia is a cancer of the blood. These programs are written in <a href="https://github.com/anomalyco/blood">Blood</a>. The illness is no joke: if you can, give blood.</p>
-  <div class="base">
-    <nav><a href="https://github.com/Noelithub77/leukemia">Source</a><a href="https://github.com/Noelithub77/leukemia/blob/master/NOTICE">Credits</a><a href="https://github.com/Noelithub77/leukemia/blob/master/LICENSE">GPL-3.0</a></nav>
-    <p>Simulates AT89C51 and AT89S52 chips. An independent project, not made by or connected with Arm Keil or Labcenter Electronics.</p>
-  </div>
-</footer>
-<script src="page.js?2"></script>
+<footer><canvas class="pool" aria-hidden="true"></canvas><span>Free software under GPL-3.0. Simulates AT89C51 and AT89S52 chips. Not affiliated with Arm Keil, Labcenter or Blood.</span></footer>
+<script src="page.js?4"></script>
+<script src="play.js?4"></script>
 </body>
 </html>

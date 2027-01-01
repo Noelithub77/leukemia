@@ -1,7 +1,6 @@
 "use strict"
 // Tabs, copying, the two looks and the keypad. Started from Bloodcast's page.js.
 
-const root = document.documentElement
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches
 
 function choose(tab, focus) {
@@ -15,7 +14,6 @@ function choose(tab, focus) {
 }
 
 for (const list of document.querySelectorAll("[role=tablist]")) {
-  choose(list.children[0])
   list.addEventListener("click", e => { const tab = e.target.closest("[role=tab]"); if (tab) choose(tab) })
   list.addEventListener("keydown", e => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
@@ -34,32 +32,43 @@ for (const list of document.querySelectorAll("[role=tablist]")) {
   choose(mine)
 }
 
-{
-  const button = document.querySelector(".copy")
+for (const prompt of document.querySelectorAll(".prompt")) {
+  const words = prompt.querySelector(".words"), said = prompt.querySelector(".copy")
   let timer
-  button.addEventListener("click", async () => {
-    const words = document.querySelector(".get [role=tabpanel]:not([hidden])")
-    try { await navigator.clipboard.writeText(words.textContent) } catch {
+  prompt.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(words.textContent)
+      said.textContent = "copied"
+      prompt.dataset.copied = ""
+    } catch {
       // Not allowed: select it, so that Ctrl+C does it.
       getSelection().selectAllChildren(words)
       return
     }
-    button.textContent = "Copied"
     clearTimeout(timer)
-    timer = setTimeout(() => { button.textContent = "Copy" }, 1600)
+    timer = setTimeout(() => { said.textContent = "copy"; delete prompt.dataset.copied }, 1600)
   })
+}
+
+// Bands come up as they are reached. Without this they are simply there.
+if ("IntersectionObserver" in window && !still) {
+  const eye = new IntersectionObserver(seen => {
+    for (const s of seen) if (s.isIntersecting) { s.target.classList.add("seen"); eye.unobserve(s.target) }
+  }, { rootMargin: "0px 0px -12% 0px" })
+  for (const band of document.querySelectorAll(".band")) { band.classList.add("wait"); eye.observe(band) }
 }
 
 // Both programs change look together. Ctrl+M does it here too.
 const looks = [...document.querySelectorAll("[data-look]")]
 function wear(name) {
-  document.querySelector(".pair").classList.toggle("classic", name === "legacy")
+  document.querySelector("#programs").classList.toggle("classic", name === "legacy")
   for (const b of looks) b.setAttribute("aria-pressed", String(b.dataset.look === name))
 }
 for (const b of looks) b.addEventListener("click", () => wear(b.dataset.look))
 addEventListener("keydown", e => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "m") return
   e.preventDefault()
+  say("tab", 4)
   wear(looks.find(b => b.getAttribute("aria-pressed") === "false").dataset.look)
 })
 
@@ -100,7 +109,7 @@ function watch(element, change, threshold = .25) {
     const b = document.createElement("button")
     b.type = "button"
     b.textContent = key
-    b.addEventListener("click", () => { clearInterval(show); press(i) })
+    b.addEventListener("click", () => { clearInterval(show); say("key", i); press(i) })
     pad.append(b)
   }
   // Shows how it works once, unless you got there first.
