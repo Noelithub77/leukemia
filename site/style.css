@@ -172,9 +172,32 @@ html:not(.js) .rig { display: none }
 .shell .next { margin-top: 16px }
 .shell b { font-weight: 600; color: var(--bright) }
 
-.why p:first-child { font-size: clamp(27px, 3.7vw, 48px); font-weight: 800; line-height: 1.25; letter-spacing: -.025em; text-wrap: balance }
-.why p + p { margin-top: 26px; font-size: 1.1em; color: var(--quiet) }
-#name .rail h2 { margin-top: .5em }
+.why p { max-width: 46ch; font-size: 1.1em }
+.why p:first-child { max-width: none; font-size: clamp(25px, 2.6vw, 34px); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance }
+.why p + p { margin-top: 14px; color: var(--quiet) }
+/* The first letter turns into another one */
+.mutants { display: flex; flex-wrap: wrap; gap: 8px clamp(32px, 6vw, 84px); margin: 30px 0 34px }
+.mutant { display: inline-flex; font-size: clamp(64px, 9vw, 124px); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; cursor: default }
+.mutant > :first-child { display: inline-grid; justify-items: end }
+.mutant i { grid-area: 1 / 1; font-style: normal; transform-origin: 50% 80% }
+.mutant i:first-child { color: #77716c; opacity: 0 }
+.mutant i:last-child { color: var(--red) }
+.wait:not(.seen) .mutant i:first-child { opacity: 1 }
+.wait:not(.seen) .mutant i:last-child { opacity: 0 }
+.wait.seen .mutant i:first-child { animation: dies 1.5s .7s linear both }
+.wait.seen .mutant i:last-child { animation: lives 1.5s .7s linear both }
+.wait.seen .mutant + .mutant i { animation-delay: 1.25s }
+@keyframes dies {
+  0%, 20% { opacity: 1; transform: none; color: #77716c }
+  28% { transform: translate(-.03em, .02em) skewX(-9deg) } 36% { transform: translate(.04em, -.02em) skewX(8deg) scaleY(1.06) }
+  44% { transform: translate(-.04em, 0) skewX(-14deg) scaleY(.94); color: var(--red) } 52% { opacity: 1; transform: skewX(12deg) scale(1.1, .9) }
+  60%, 100% { opacity: 0; transform: scale(.5, 1.2); color: var(--red) }
+}
+@keyframes lives {
+  0%, 48% { opacity: 0; transform: scale(1.4, .3) }
+  62% { opacity: 1; transform: scale(.86, 1.18) } 74% { transform: scale(1.07, .93) } 86% { transform: scale(.98, 1.02) } 100% { opacity: 1; transform: none }
+}
+#name .rail h2 { margin-top: .25em }
 
 footer { position: relative; margin-top: clamp(40px, 6vw, 80px); overflow: hidden; padding: 0 max(clamp(20px, 4vw, 32px), calc((100vw - 1240px) / 2 + 32px)) 26px; color: #e0b8bc; touch-action: pan-y }
 footer > span { position: relative; pointer-events: none }

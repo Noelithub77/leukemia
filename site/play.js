@@ -60,6 +60,7 @@ const play = {
   tab(n) { const f = NOTES[n % NOTES.length]; tone(f, f * .98, .14, .13, { type: "triangle" }); air(2600, 1500, .07, .02) },
   letter(n) { const f = NOTES[n % NOTES.length] * 2; tone(f, f, .07, .34, { type: "triangle" }); tone(f * 2, f * 2, .02, .2) },
   key(n) { const f = NOTES[n % NOTES.length] * (n > 8 ? 2 : 1); tone(f, f, .12, .16, { type: "triangle" }); tone(f * 1.5, f * 1.5, .05, .12); air(3000, 1800, .1, .02) },
+  mutate(n) { const f = n ? 196 : 146.83; tone(f, f * .7, .09, .5, { type: "sawtooth", attack: .2, wait: .2 }); air(700, 2600, .1, .4, { attack: .25, wait: .25 }); tone(f * 2, f * 2, .12, .35, { type: "triangle", wait: .85 }) },
   copy() { tone(293.66, 293.66, .13, .12, { type: "triangle" }); tone(440, 440, .13, .24, { type: "triangle", wait: .07 }); air(4200, 2600, .06, .03) },
   fire() { air(500, 5200, .22, .34, { attack: .12, q: .9 }); tone(90, 520, .16, .3, { attack: .1, type: "triangle" }); tone(150, 42, .34, .4, { wait: .26 }); air(1800, 240, .24, .3, { wait: .26 }) },
   plop(size) { const f = 520 - size * 30; tone(f * .55, f * 1.5, .1, .09); air(1400, 500, .03, .05) }
@@ -88,6 +89,14 @@ document.addEventListener("click", e => {
   } else say(hit.classList.contains("prompt") ? "copy" : "tick")
 })
 document.querySelectorAll(".mark i").forEach((letter, n) => letter.addEventListener("pointerenter", () => say("letter", n)))
+
+// Point at a name to see it mutate again.
+document.querySelectorAll(".mutant").forEach((name, n) => name.addEventListener("pointerenter", () => {
+  const moves = name.getAnimations({ subtree: true })
+  if (!moves.length || moves.some(m => m.playState !== "finished")) return
+  for (const m of moves) { m.currentTime = m.effect.getTiming().delay; m.play() }
+  say("mutate", n)
+}))
 
 // ---- the drop in the name can be fired
 

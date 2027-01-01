@@ -134,7 +134,7 @@ Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a ne
 
 ## Why the name
 
-Leukemia is a cancer of the blood. Both programs are written in [Blood](https://github.com/anomalyco/blood), and they mean to spread through every lab still tied to heavy, Windows-only 8051 tools. They leave the rest of your system alone.
+Blood cancer starts with a mutation. So did these: Keil became **b**eil and Proteus became **b**roteus. One letter changed, every line written anew in [Blood](https://github.com/anomalyco/blood), and now they survive on every platform.
 
 The illness itself is no joke. If you can, give blood.
 
