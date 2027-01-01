@@ -1,8 +1,8 @@
-# Installs from the public one-line command as a person would: through the setup's own pages, by
-# keyboard. Then uses the programs and removes them.
+# Installs from the public one-line command as a person would, through the setup's own pages. Then
+# uses the programs and removes them.
 param([string]$Want)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 $out = "$pwd\build\try"
 New-Item -ItemType Directory -Force $out | Out-Null
 $app = "$env:LOCALAPPDATA\Programs\leukemia"
@@ -21,60 +21,52 @@ function Fail($why) {
     exit 1
 }
 function Wizard { Get-Process | Where-Object { $_.MainWindowTitle -like 'Setup - Leukemia*' } | Select-Object -First 1 }
-Add-Type -Namespace Seen -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
-$shell = New-Object -ComObject WScript.Shell
-function InFront {
-    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep -Milliseconds 700
-    $owner = [uint32]0
-    [void][Seen.Screen]::GetWindowThreadProcessId([Seen.Screen]::GetForegroundWindow(), [ref]$owner)
+# Presses one button by its name. Keys would go to whatever covers the setup, and a late Enter
+# would press Cancel while it installs.
+function Press($name) {
     $w = Wizard
-    $w -and $w.Id -eq $owner
-}
-# A fresh Windows 11 may show its own first pages or the Start menu over the setup. Escape closes
-# the menu and Enter accepts the pages; neither may reach the setup, where Escape cancels.
-function Front {
-    for ($i = 0; $i -lt 30 -and (Wizard); $i++) {
-        if (InFront) { return $true }
-        [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
-        if (InFront) { return $true }
-        Picture 'covered'
-        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
-    }
-    return $false
+    if (-not $w) { return $false }
+    $button = New-Object System.Windows.Automation.AndCondition @(
+        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name),
+        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)),
+        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::IsEnabledProperty), $true))
+    try {
+        $found = [System.Windows.Automation.AutomationElement]::FromHandle($w.MainWindowHandle).FindFirst('Descendants', $button)
+        if (-not $found) { return $false }
+        $found.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        return $true
+    } catch { return $false }  # The page changed meanwhile.
 }
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://leukemia.allpyq.in/install.ps1 | iex"
 for ($i = 0; $i -lt 60 -and -not (Wizard); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Wizard)) { Fail 'the setup did not open' }
 "ok    the command opens the setup"
-# GitHub's ARM computers open a prompt of their own, which would take the keys.
-Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
-# Programs, extras, summary: Enter is Next, then Install.
-for ($page = 1; $page -le 12 -and -not (Test-Path "$app\bin"); $page++) {
-    if (-not (Front)) { Fail 'the setup stays behind another window' }
-    Picture $page
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 1300
+# Programs, extras, summary.
+for ($i = 0; $i -lt 60; $i++) {
+    Picture 'pages'
+    if (Press 'Install') { break }
+    [void](Press 'Next'); Start-Sleep -Milliseconds 500
 }
+if ($i -eq 60) { Fail 'the setup never offers to install' }
 # The setup also gets the compiler and ffmpeg, and then waits on its last page.
 $started = Get-Date
 while (-not ((Test-Path "$app\bin\broteus.exe") -and (Get-Command sdcc, 'C:\Program Files\SDCC\bin\sdcc.exe' -ErrorAction SilentlyContinue))) {
-    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep 1
     Picture 'working'
     if (((Get-Date) - $started).TotalSeconds -gt 420) { Fail 'the setup did not finish' }
     Start-Sleep 2
 }
 # Its last page offers to open broteus. Take it up on that.
-for ($i = 0; $i -lt 120 -and (Wizard); $i++) {
-    if (-not (Front)) { break }
-    Picture 'last'
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
+for ($i = 0; $i -lt 240 -and (Wizard); $i++) {
+    if (-not (Press 'Finish')) { Picture 'last' }
+    Start-Sleep 1
 }
 if (Wizard) { Fail 'the setup stays open' }
 Start-Sleep 4
 Picture 'opened'
 if (-not (Get-Process broteusw -ErrorAction SilentlyContinue)) { Fail 'broteus did not open at the end' }
 Get-Process broteusw | Stop-Process
-'ok    it installs by keyboard and opens broteus'
+'ok    it installs through its pages and opens broteus'
 
 $got = "$(& "$app\bin\beil.exe" --version)".Trim()
 if ($Want -and $got -ne "beil $Want") { Fail "it gave $got, not $Want" }
