@@ -2,7 +2,7 @@
 # uses the programs and removes them.
 param([string]$Want)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $out = "$pwd\build\try"
 New-Item -ItemType Directory -Force $out | Out-Null
 $app = "$env:LOCALAPPDATA\Programs\leukemia"
@@ -21,21 +21,39 @@ function Fail($why) {
     exit 1
 }
 function Wizard { Get-Process | Where-Object { $_.MainWindowTitle -like 'Setup - Leukemia*' } | Select-Object -First 1 }
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Buttons {
+    delegate bool Each(IntPtr window, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr what, IntPtr from);
+    public static Dictionary<string, IntPtr> In(IntPtr parent) {
+        var found = new Dictionary<string, IntPtr>();
+        EnumChildWindows(parent, (window, extra) => {
+            var text = new StringBuilder(200);
+            GetWindowText(window, text, 200);
+            if (text.Length > 0 && IsWindowVisible(window) && IsWindowEnabled(window)) found[text.ToString().Replace("&", "")] = window;
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+    // WM_COMMAND with BN_CLICKED, which a button sends its parent when pressed.
+    public static void Press(IntPtr button) { PostMessage(GetParent(button), 0x111, IntPtr.Zero, button); }
+}
+'@
 # Presses one button by its name. Keys would go to whatever covers the setup, and a late Enter
 # would press Cancel while it installs.
 function Press($name) {
     $w = Wizard
     if (-not $w) { return $false }
-    $button = New-Object System.Windows.Automation.AndCondition @(
-        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name),
-        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)),
-        (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::IsEnabledProperty), $true))
-    try {
-        $found = [System.Windows.Automation.AutomationElement]::FromHandle($w.MainWindowHandle).FindFirst('Descendants', $button)
-        if (-not $found) { return $false }
-        $found.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        return $true
-    } catch { return $false }  # The page changed meanwhile.
+    $all = [Buttons]::In($w.MainWindowHandle)
+    if (-not $all.ContainsKey($name)) { return $false }
+    [Buttons]::Press($all[$name])
+    return $true
 }
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://leukemia.allpyq.in/install.ps1 | iex"
@@ -43,12 +61,12 @@ for ($i = 0; $i -lt 60 -and -not (Wizard); $i++) { Start-Sleep -Milliseconds 500
 if (-not (Wizard)) { Fail 'the setup did not open' }
 "ok    the command opens the setup"
 # Programs, extras, summary.
-for ($i = 0; $i -lt 60; $i++) {
+for ($i = 0; $i -lt 60 -and -not (Test-Path "$app\bin"); $i++) {
     Picture 'pages'
     if (Press 'Install') { break }
     [void](Press 'Next'); Start-Sleep -Milliseconds 500
 }
-if ($i -eq 60) { Fail 'the setup never offers to install' }
+if ($i -eq 60) { [Buttons]::In((Wizard).MainWindowHandle).Keys; Fail 'the setup never offers to install' }
 # The setup also gets the compiler and ffmpeg, and then waits on its last page.
 $started = Get-Date
 while (-not ((Test-Path "$app\bin\broteus.exe") -and (Get-Command sdcc, 'C:\Program Files\SDCC\bin\sdcc.exe' -ErrorAction SilentlyContinue))) {
