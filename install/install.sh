@@ -7,6 +7,9 @@
 # The programs run `--update VERSION` by themselves; see pkg/studio/update.blood.
 set -eu
 
+# The braces make the shell read all of it first, so a download cut short runs nothing.
+{
+
 releases=https://github.com/Noelithub77/leukemia/releases
 site=$releases/latest/download
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -252,3 +255,4 @@ esac
 if [ "$broteus" = 1 ]; then first=broteus; else first=beil; fi
 say "Open ${bold}$first${off} from your apps, or run ${bold}$first lab2${off}"
 printf '\n'
+}
