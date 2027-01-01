@@ -10,6 +10,7 @@ if [ "$(uname)" = Linux ] && [ ! -e /usr/local/include/webgpu/wgpu.h ]; then
         cp -R "$wgpu/include/webgpu" "$root/build/toolchain/include/"
         echo "$wgpu/lib" > "$root/build/toolchain/wgpu-lib"
         cp "$root/scripts/wgpu-clang" "$root/build/toolchain/bin/leukemia-clang"
+        clang -O2 -c "$root/scripts/older-linux.c" -o "$root/build/toolchain/older-linux.o"
         export BLOOD_CC="$root/build/toolchain/bin/leukemia-clang"
     fi
 fi

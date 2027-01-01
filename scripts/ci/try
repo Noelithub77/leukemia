@@ -8,6 +8,11 @@ beil="$1/beil$end" broteus="$1/broteus$end"
 out=build/try
 mkdir -p $out
 is() { if printf '%s' "$2" | grep -qF -- "$3"; then echo "ok    $1"; else echo "FAIL  $1: $2"; exit 1; fi; }
+if [ "$(uname)" = Linux ]; then
+    newest=$(objdump -T "$beil" "$broteus" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+    [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "FAIL  it needs $newest, newer than Ubuntu 22.04 has; see scripts/older-linux.c"; exit 1; }
+    echo "ok    it starts on systems from 2022 on ($newest)"
+fi
 is 'it says its version' "$(ask "$beil" --version)" "$(scripts/version)"
 shown=$(ask "$broteus" do labs/lab2-lcd-16x2 "run 1s" lcd "screenshot $out/lcd.png")
 is 'the LCD lab shows its text' "$shown" 'Hello, 8051!'

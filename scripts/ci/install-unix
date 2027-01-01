@@ -15,7 +15,8 @@ got=$(beil --version) || { ldd "$home/bin/beil" 2>/dev/null | grep 'not found' |
 ok "it installs $got"
 command -v sdcc > /dev/null || [ -x /opt/homebrew/bin/sdcc ] || [ -x /usr/libexec/sdcc/sdas8051 ] || bad 'the compiler is missing'
 cd "$HOME"
-broteus "do" lab2 'run 1s' lcd | grep -q 'Hello, 8051!' || bad 'lab 2 does not build and run'
+shown=$(broteus "do" lab2 'run 1s' lcd 2>&1 || true)
+case $shown in *'Hello, 8051!'*) ;; *) echo "$shown"; bad 'lab 2 does not build and run' ;; esac
 ok 'lab 2 builds, runs and shows its text'
 
 # A lab of one's own survives both an update and a removal.
