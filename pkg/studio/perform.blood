@@ -173,7 +173,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .Fit => { d.bench.zoom = 1.0; d.bench.pan_x = 0.0; d.bench.pan_y = 0.0 }
         .Legacy => { d.look = .Legacy; d.draw_covers() }
         .Modern => { d.look = .Modern; d.draw_covers() }
-        .SwapLook => { d.look = if d.look is .Modern { .Legacy } else { .Modern }; d.draw_covers() }
+        .SwapLook => { d.look = if d.look is .Modern { .Legacy } else { .Modern }; if d.only_code() && d.focus is .None { d.focus = .Editor }; d.draw_covers() }
         .Dark => { d.flip(); d.draw_covers() }
         .Theme { at } => { d.shell.theme = at }
         .Themes => { d.perform(.Find)?; d.shell.query = "theme "; d.try_theme() }

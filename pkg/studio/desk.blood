@@ -98,8 +98,8 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     Desk { session: move session, home, opened_as: home, update: Update {}, ide: Ide.new(source), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
-/// beil is the code alone in the modern look; the board is for broteus.
-pub fn Desk.only_code(d: Desk) -> bool { d.look is .Modern && d.opened_as is .Ide && d.home is .Ide }
+/// beil is the code alone in the modern look, whatever view legacy was left in; the board is for broteus.
+pub fn Desk.only_code(d: Desk) -> bool { d.look is .Modern && d.opened_as is .Ide }
 pub fn Desk.code_open(d: Desk) -> bool { d.shell.code || d.only_code() }
 
 /// A desk with nothing on it but a chip.

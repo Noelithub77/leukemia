@@ -128,6 +128,28 @@ test "modern beil has no board to see, to search for or to change by a stray key
     }
 }
 
+test "modern beil stays the code alone after legacy beil showed the board, and legacy keeps its view" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let seen = ""
+        let m: u32 = 'm'
+        for view in [View.Schematic, View.Split] {
+            let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+            d.look = .Legacy
+            d.home = view
+            d.focus = .None
+            d.handle(.Key { key: .Char { ch: m }, shift: false, ctrl: true }, d.picture(1280.0, 800.0))
+            let p = d.picture(1280.0, 800.0)
+            let sheet = for h in p.hits { if h.act is .Sheet { break true } } else { false }
+            let typing = d.focus is .Editor
+            d.handle(.Key { key: .Char { ch: m }, shift: false, ctrl: true }, p)
+            let kept = d.look is .Legacy && !(d.home is .Ide)
+            d.close()
+            seen.push("$sheet $typing $kept, ")
+        }
+        assert seen == "false true true, false true true, "
+    }
+}
+
 test "closing the search gives the keys back to the code or the board, whichever had them" {
     provide { std.sys.Host, ui.WindowHost } {
         let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?

@@ -80,15 +80,15 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             for tab in 0..4u64 { d.shell.tab = tab; shoot(mut d, mut cam, "$tone-tab$tab")? }
             d.shell.code = false
             d.shell.info = false
-            d.home = .Schematic
+            d.become(.Schematic)
             d.shell.code = true
             shoot(mut d, mut cam, "$tone-broteus")?
-            d.home = .Ide
+            d.become(.Ide)
             helping(mut d, mut cam, tone)?
             d.perform(.Find)?
             shoot(mut d, mut cam, "$tone-find-code")?
             d.perform(.Close)?
-            d.home = .Schematic
+            d.become(.Schematic)
             d.shell.code = false
             d.bench.selected = .Some(0)
             shoot(mut d, mut cam, "$tone-board")?
@@ -98,7 +98,7 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             shoot(mut d, mut cam, "$tone-find")?
             d.shell.query = "add l"
             shoot(mut d, mut cam, "$tone-find-parts")?
-            d.home = .Ide
+            d.become(.Ide)
             d.perform(.New)?
             d.shell.finding = false
             shoot(mut d, mut cam, "$tone-new")?
@@ -143,6 +143,9 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
     d.close()
     if !worked.is_empty() { fail lab.Trouble { message: worked } }
 }
+
+/// Turns the desk into the one that program would open.
+priv fn studio.Desk.become(mut d: studio.Desk, home: studio.View) { d.home = home; d.opened_as = home }
 
 /// beil stopped at a line, and broteus running, as the modern look opens them.
 priv fn draw_site(at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
