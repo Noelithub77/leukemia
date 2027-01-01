@@ -38,7 +38,7 @@ for (const list of document.querySelectorAll("[role=tablist]")) {
   const button = document.querySelector(".copy")
   let timer
   button.addEventListener("click", async () => {
-    const words = document.querySelector(".get [role=tabpanel]:not([hidden]) code")
+    const words = document.querySelector(".get [role=tabpanel]:not([hidden])")
     try { await navigator.clipboard.writeText(words.textContent) } catch {
       // Not allowed: select it, so that Ctrl+C does it.
       getSelection().selectAllChildren(words)

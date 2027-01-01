@@ -19,7 +19,7 @@
 <link rel="icon" href="broteus.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?2">
 </head>
 <body>
 <header class="top">
@@ -54,15 +54,15 @@
     <figure>
       <figcaption><img src="beil.svg" width="40" height="40" alt=""><b><s>Keil</s> beil</b><span>Write and debug C</span></figcaption>
       <div class="shot">
-        <img class="modern" src="pictures/modern-beil.avif" width="2080" height="1300" alt="beil in the modern look, stopped at a breakpoint">
-        <img class="legacy" src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil in the classic look, stopped at the same breakpoint">
+        <picture class="modern"><source media="(max-width: 720px)" srcset="pictures/modern-beil-close.avif" width="940" height="692"><img src="pictures/modern-beil.avif" width="2080" height="1300" alt="beil in the modern look, stopped at a breakpoint"></picture>
+        <picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-beil-close.avif" width="940" height="692"><img src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil in the classic look, stopped at the same breakpoint"></picture>
       </div>
     </figure>
     <figure>
       <figcaption><img src="broteus.svg" width="40" height="40" alt=""><b><s>Proteus</s> broteus</b><span>Wire and run the board</span></figcaption>
       <div class="shot">
-        <img class="modern" src="pictures/modern-broteus.avif" width="2080" height="1300" alt="broteus in the modern look, running a board with a display">
-        <img class="legacy" src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus in the classic look, running the same board">
+        <picture class="modern"><source media="(max-width: 720px)" srcset="pictures/modern-broteus-close.avif" width="940" height="692"><img src="pictures/modern-broteus.avif" width="2080" height="1300" alt="broteus in the modern look, running a board with a display"></picture>
+        <picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-broteus-close.avif" width="940" height="692"><img src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus in the classic look, running the same board"></picture>
       </div>
     </figure>
   </div>
@@ -117,6 +117,6 @@
     <p>Simulates AT89C51 and AT89S52 chips. An independent project, not made by or connected with Arm Keil or Labcenter Electronics.</p>
   </div>
 </footer>
-<script src="page.js"></script>
+<script src="page.js?2"></script>
 </body>
 </html>

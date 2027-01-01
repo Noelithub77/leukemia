@@ -34,7 +34,7 @@ h1 { font-size: clamp(2.7rem, 5.7vw, 6.6rem); font-weight: 600; line-height: 1.0
 h1 span { display: block }
 h1 em { font-style: normal; color: var(--red) }
 .tabs { display: flex; gap: 1.6rem }
-.tabs button { position: relative; padding: .3rem 0 .5rem; color: var(--soft); transition: color .15s }
+.tabs button { position: relative; white-space: nowrap; padding: .3rem 0 .5rem; color: var(--soft); transition: color .15s }
 .tabs button:hover, .tabs [aria-selected=true] { color: var(--text) }
 .tabs button::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--red); transform: scaleX(0); transform-origin: 0 50%; transition: transform .35s var(--ease) }
 .tabs [aria-selected=true]::after { transform: none }
@@ -47,7 +47,7 @@ h1 em { font-style: normal; color: var(--red) }
 .copy:active { background: #c0182f }
 .big { display: flex; gap: 2.6rem; margin-top: 1.5rem }
 .big div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: .55rem }
-.big dd { font-size: 2.1rem; font-weight: 600; line-height: 1; letter-spacing: -.02em }
+.big dd { white-space: nowrap; font-size: 2.1rem; font-weight: 600; line-height: 1; letter-spacing: -.02em }
 .big dt { color: var(--soft) }
 
 .pair { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 2rem }
@@ -57,7 +57,8 @@ figcaption b { font-size: 1.5rem; font-weight: 600; letter-spacing: -.015em }
 figcaption s { color: #85817b; font-weight: 400; text-decoration: line-through 2px var(--red); margin-right: .25em }
 figcaption span { margin-left: auto; color: var(--soft) }
 .shot { display: grid; border: 1px solid var(--edge); border-radius: .8rem; overflow: hidden; background: #111 }
-.shot img { grid-area: 1 / 1; display: block; width: 100%; height: auto }
+.shot picture { grid-area: 1 / 1 }
+.shot img { display: block; width: 100%; height: auto }
 .legacy { clip-path: inset(0 100% 0 0); transition: clip-path .7s var(--ease) }
 .classic .legacy { clip-path: inset(0) }
 .looks { grid-column: 1 / -1; justify-self: center; display: flex; gap: .3rem; margin-top: -1.4rem; padding: .3rem; border: 1px solid var(--edge); border-radius: 99px; background: var(--plate) }
@@ -68,7 +69,7 @@ figcaption span { margin-left: auto; color: var(--soft) }
 
 /* The two bands below */
 .band { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 3rem 6rem; align-items: center; padding: 8.5rem var(--side) 0 }
-h2 { font-size: clamp(2rem, 3vw, 3.3rem); font-weight: 600; line-height: 1.08; letter-spacing: -.028em }
+h2 { text-wrap: balance; font-size: clamp(2rem, 3vw, 3.3rem); font-weight: 600; line-height: 1.08; letter-spacing: -.028em }
 .words p { margin-top: 1rem; color: var(--soft); font-size: 1.2rem; text-wrap: pretty }
 .more { display: inline-block; margin-top: 1.1rem; color: var(--hot) }
 .more:hover { color: #fff }
@@ -114,16 +115,41 @@ footer { margin-top: 9rem; padding: 2.4rem var(--side) 2.6rem; border-top: 1px s
   .words { max-width: 36rem }
 }
 @media (max-width: 720px) {
-  .hero { padding-top: 1.4rem; gap: 2.4rem }
-  .pair { grid-template-columns: minmax(0, 1fr) }
-  .looks { margin-top: -.6rem }
-  .band { padding-top: 6rem }
-  .big { gap: 1.8rem }
-  .rig { grid-template-columns: minmax(0, 1fr); gap: 1rem }
+  .top { padding-block: 1.1rem }
+  .hero { padding-top: 1.6rem; gap: 2.2rem }
+  h1 { font-size: min(11.7vw, 4.6rem); line-height: 1.04 }
+  h1 em { display: block }
+  /* The command stays on one line and slides, with Copy joined to its end. */
+  .get { display: grid; grid-template-columns: minmax(0, 1fr) auto; max-width: none }
+  .head { display: contents }
+  .tabs { gap: min(1.6rem, 5vw) }
+  .get .tabs { grid-column: 1 / -1 }
+  .box { padding: 0; border-right: 0; border-radius: .7rem 0 0 .7rem; overflow: hidden }
+  .box code { padding: 1rem 2rem 1rem 1rem; font-size: .84rem; white-space: nowrap; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(to left, #0000 .4rem, #000 2rem) }
+  html:not(.js) .box { grid-column: 1 / -1; border-right: 1px solid var(--edge); border-radius: .7rem }
+  .copy { grid-area: 2 / 2; margin-top: .9rem; min-width: 5rem; border-radius: 0 .7rem .7rem 0 }
+  .big { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem }
+  .big div { flex-direction: column-reverse; gap: .3rem }
+  .big dd { font-size: 2.5rem }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 2.6rem }
+  figcaption { display: grid; grid-template-columns: auto 1fr; gap: 0 .9rem }
+  figcaption img { grid-row: span 2; width: 3rem; height: 3rem }
+  figcaption b { line-height: 1.2 }
+  figcaption span { margin: 0; line-height: 1.35 }
+  /* Above the pictures, where you can see them change. */
+  .looks { order: 1; justify-self: stretch; margin: 0 }
+  .looks button { flex: 1 1 auto; padding-inline: .6rem }
+  .pair { order: 2 }
+  .band { padding-top: 5.5rem; gap: 1.8rem }
+  .words p { font-size: 1.125rem }
+  .rig { grid-template-columns: minmax(0, 1fr); gap: .8rem }
   .rig :is(.bus, .chip) { display: none }
-  .results { grid-template-columns: 7rem 1fr }
-  .shell { padding: 1.1rem; font-size: .8rem }
-  footer { margin-top: 6rem }
+  /* The answer sits above the keys, so your hand does not cover it. */
+  .results { order: -1; grid-template-columns: 6rem 1fr; gap: .8rem }
+  .pad4 button { aspect-ratio: 1.45 }
+  .shell { min-height: 0; padding: 1.1rem; font-size: .84rem; white-space: nowrap; overflow-x: auto; scrollbar-width: none }
+  .shell p { width: max-content; padding-right: 1.1rem }
+  footer { margin-top: 5.5rem }
   .base { flex-direction: column }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important } }
