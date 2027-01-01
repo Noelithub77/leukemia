@@ -16,17 +16,37 @@ function Picture($what) {
 }
 function Fail($why) { Picture 'failed'; "FAIL  $why"; exit 1 }
 function Wizard { Get-Process | Where-Object { $_.MainWindowTitle -like 'Setup - Leukemia*' } | Select-Object -First 1 }
+Add-Type -Namespace Seen -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+$shell = New-Object -ComObject WScript.Shell
+function InFront {
+    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep -Milliseconds 700
+    $owner = [uint32]0
+    [void][Seen.Screen]::GetWindowThreadProcessId([Seen.Screen]::GetForegroundWindow(), [ref]$owner)
+    $w = Wizard
+    $w -and $w.Id -eq $owner
+}
+# A fresh Windows 11 may show its own first pages or the Start menu over the setup. Escape closes
+# the menu and Enter accepts the pages; neither may reach the setup, where Escape cancels.
+function Front {
+    for ($i = 0; $i -lt 30 -and (Wizard); $i++) {
+        if (InFront) { return $true }
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
+        if (InFront) { return $true }
+        Picture 'covered'
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
+    }
+    return $false
+}
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://leukemia.allpyq.in/install.ps1 | iex"
 for ($i = 0; $i -lt 60 -and -not (Wizard); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Wizard)) { Fail 'the setup did not open' }
 "ok    the command opens the setup"
-$shell = New-Object -ComObject WScript.Shell
 # GitHub's ARM computers open a prompt of their own, which would take the keys.
 Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
 # Programs, extras, summary: Enter is Next, then Install.
 for ($page = 1; $page -le 12 -and -not (Test-Path "$app\bin"); $page++) {
-    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep -Milliseconds 700
+    if (-not (Front)) { Fail 'the setup stays behind another window' }
     Picture $page
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 1300
 }
@@ -39,7 +59,7 @@ while (-not ((Test-Path "$app\bin\broteus.exe") -and (Get-Command sdcc, 'C:\Prog
 }
 # Its last page offers to open broteus. Take it up on that.
 for ($i = 0; $i -lt 120 -and (Wizard); $i++) {
-    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep 1
+    if (-not (Front)) { break }
     Picture 'last'
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
 }
