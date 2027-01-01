@@ -22,6 +22,8 @@ OutputBaseFilename=leukemia-setup
 SetupIconFile=..\apps\broteus\broteus.ico
 UninstallDisplayIcon={app}\bin\broteus.ico
 WizardStyle=modern
+; Kept in the temporary folder, to see why an installation went wrong.
+SetupLogging=yes
 Compression=lzma2
 
 [Types]

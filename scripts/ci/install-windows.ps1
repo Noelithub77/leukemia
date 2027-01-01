@@ -14,7 +14,12 @@ function Picture($what) {
     $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $i.Save("$out\setup-$what.png"); $g.Dispose(); $i.Dispose()
 }
-function Fail($why) { Picture 'failed'; "FAIL  $why"; exit 1 }
+function Fail($why) {
+    Picture 'failed'
+    Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | ForEach-Object { Copy-Item $_.FullName $out; Get-Content $_.FullName -Tail 25 }
+    "FAIL  $why"
+    exit 1
+}
 function Wizard { Get-Process | Where-Object { $_.MainWindowTitle -like 'Setup - Leukemia*' } | Select-Object -First 1 }
 Add-Type -Namespace Seen -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
 $shell = New-Object -ComObject WScript.Shell
@@ -53,6 +58,7 @@ for ($page = 1; $page -le 12 -and -not (Test-Path "$app\bin"); $page++) {
 # The setup also gets the compiler and ffmpeg, and then waits on its last page.
 $started = Get-Date
 while (-not ((Test-Path "$app\bin\broteus.exe") -and (Get-Command sdcc, 'C:\Program Files\SDCC\bin\sdcc.exe' -ErrorAction SilentlyContinue))) {
+    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep 1
     Picture 'working'
     if (((Get-Date) - $started).TotalSeconds -gt 420) { Fail 'the setup did not finish' }
     Start-Sleep 2
