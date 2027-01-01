@@ -1,5 +1,6 @@
 /// Draws the live windows, in both looks, to `build/looks/`. Agents changing the interface use
-/// this to see it without opening a window. Usage: `preview LAB [step...]`.
+/// this to see it without opening a window. Usage: `preview LAB [step...]`, or `preview site LAB`
+/// for the pictures of the landing page and README.
 namespace preview
 
 pub fn main() -> u8 {
@@ -12,6 +13,7 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
     let args = std.os.args()
     if args.len() == 0 { fail lab.Trouble { message: "name a lab" } }
     std.sys.Fs.make_dir_all("build/looks") catch { e => fail lab.io_trouble("build/looks", e) }
+    if args[0] == "site" && args.len() > 1 { draw_site(args[1])?; return }
     let cam = studio.Camera.open(2160, 1350)?
     let d = studio.Desk.open(studio.lab_path(args[0]), .Ide)?
     let worked = try {
@@ -78,6 +80,12 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             for tab in 0..4u64 { d.shell.tab = tab; shoot(mut d, mut cam, "$tone-tab$tab")? }
             d.shell.code = false
             d.shell.info = false
+            d.home = .Schematic
+            d.shell.code = true
+            shoot(mut d, mut cam, "$tone-broteus")?
+            d.home = .Ide
+            helping(mut d, mut cam, tone)?
+            d.shell.code = false
             d.bench.selected = .Some(0)
             shoot(mut d, mut cam, "$tone-board")?
             d.bench.selected = .None
@@ -118,6 +126,54 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
     } catch { lab.Trouble { message } => message }
     d.close()
     if !worked.is_empty() { fail lab.Trouble { message: worked } }
+}
+
+/// beil stopped at a line, and broteus running, as the modern look opens them.
+priv fn draw_site(at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let cam = studio.Camera.open(2080, 1300)?
+    for home in [studio.View.Ide, studio.View.Schematic] {
+        let d = studio.Desk.open(studio.lab_path(at), home)?
+        let ide = home is .Ide
+        let worked = try {
+            d.look = .Modern
+            d.shell.info = ide
+            if ide { let _ = d.call(studio.call_from_words("break", ["38"])?)? }
+            let _ = d.call(studio.call_from_words("run", ["1s"])?)?
+            let _ = d.picture(1040.0, 650.0, 2.0)
+            let _ = cam.draw(d.picture(1040.0, 650.0, 2.0))
+            cam.save("build/looks/site-${if ide { "beil" } else { "broteus" }}.png")?
+            ""
+        } catch { lab.Trouble { message } => message }
+        d.close()
+        if !worked.is_empty() { fail lab.Trouble { message: worked } }
+    }
+}
+
+/// The editor's help: suggestions, the values of a call, and the meaning of a word.
+priv fn helping(mut d: studio.Desk, mut cam: studio.Camera, tone: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let was = d.ide.editor.text()
+    let debug = d.ide.debugging
+    d.ide.debugging = false
+    d.focus = .Editor
+    let text = "$was\nvoid again(void)\n{\n    \n}"
+    let end = text.split("\n").len() - 2
+    for (typed, name) in [("de", "suggest"), ("T", "chip"), ("send(0x80, ", "call")] {
+        d.ide.editor = studio.Editor.new(text)
+        d.ide.editor.go(studio.Spot { line: end, col: 4 }, false)
+        d.ide.editor.show(d.ide.rows - 14.0)
+        d.handle(.Text { text: typed.clone() }, d.picture(1440.0, 900.0, 1.5))
+        if name == "chip" { d.perform(.Suggest)? }
+        if name == "call" { d.ide.editor.insert("total"); d.check_code() }
+        shoot(mut d, mut cam, "$tone-$name")?
+    }
+    d.ide.editor = studio.Editor.new(was)
+    d.ide.debugging = debug
+    // A still pointer over TH0 on line 15.
+    d.ide.editor.show_line(0, d.ide.rows)
+    d.handle(.Move { x: 146.0, y: 386.0 }, d.picture(1440.0, 900.0, 1.5))
+    d.ide.rest = true
+    shoot(mut d, mut cam, "$tone-hover")?
+    d.ide.rest = false
 }
 
 /// One picture of the window as it stands.

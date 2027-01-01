@@ -36,6 +36,10 @@ pub fn draw_editor(d: Desk, mut p: Paper, room: Area, skin: Skin, classic: bool)
     let has: Vec<bool> = Vec.filled(e.lines.len() + 2, false)
     let ran: Vec<bool> = Vec.filled(e.lines.len() + 2, false)
     if debug { for l in d.session.program.lines { if l.line < has.len() { has[l.line] = true; if d.session.visited[l.at] { ran[l.line] = true } } } }
+    let bad = d.mistakes()
+    // The same name elsewhere is marked while the caret rests on it.
+    let (wa, wb) = e.word(e.at)
+    let same = if !classic && d.focus is .Editor && e.at == e.mark && is_name(e.lines[e.at.line][wa.col..wb.col]) { e.lines[e.at.line][wa.col..wb.col].clone() } else { "" }
     let open = false
     let done: u64 = 0
     let (from, to) = e.range()
@@ -61,16 +65,28 @@ pub fn draw_editor(d: Desk, mut p: Paper, room: Area, skin: Skin, classic: bool)
         for b in d.ide.off { if b.line == line { p.disc(a.x + (if classic { 12.0 } else { 8.0 }), m, 5.0, skin.gutter, 1.5, skin.stop) } }
         for l in e.marks { if l == i { p.box(area(a.x + (if classic { 8.0 } else { 4.0 }), m - 6.0, 8.0, 9.0), 0x40A0E0, 1.0); p.tri(a.x + (if classic { 8.0 } else { 4.0 }), m + 3.0, a.x + (if classic { 16.0 } else { 12.0 }), m + 3.0, a.x + (if classic { 12.0 } else { 8.0 }), m + 0.0, skin.gutter) } }
         if line == now { if classic { p.tri(a.x + 7.0, m - 5.5, a.x + 7.0, m + 5.5, a.x + 17.0, m, 0x806000); p.tri(a.x + 8.0, m - 3.5, a.x + 8.0, m + 3.5, a.x + 14.5, m, skin.now) } else { p.tri(a.x + 6.0, m - 5.0, a.x + 6.0, m + 5.0, a.x + 15.0, m, skin.now) } }
-        for x in d.session.program.diagnostics { if x.line == line && !debug { p.box(area(a.x + 3.0, m - 4.0, 8.0, 8.0), if x.severity == "error" { skin.stop } else { 0xF0A000 }, 2.0) } }
+        for x in bad { if x.line == line && !debug { p.box(area(a.x + 3.0, m - 4.0, 8.0, 8.0), if x.severity == "error" { skin.stop } else { 0xF0A000 }, 2.0) } }
         p.text_end(a.x + gut - (if classic { 4.0 } else { 10.0 }), m, "$line", skin.number, .Mono, size)
         let (runs, still) = colour(e.lines[i], asm, open)
         open = still
         for r in runs {
             let ink = match r.word { .Plain => skin.plain, .Key => skin.key, .Number => skin.digits, .Text => skin.quote, .Note => skin.note, .Rule => if classic { 0x7F7F00 } else { skin.key }, .Rare => if classic { 0xB00040 } else { skin.key } }
             let s = e.lines[i][r.from..r.to].clone()
+            if !same.is_empty() && s == same && !(r.word is .Key | .Rare) { p.box(area(text_x + columns(e.lines[i], r.from).to_f64() * col - 1.0, y + 2.0, s.len().to_f64() * col + 2.0, high - 4.0), skin.picked, 3.0, 0.0, 0, 0.45) }
             if !s.trim().is_empty() { p.text(text_x + columns(e.lines[i], r.from).to_f64() * col, m, s, ink, .Mono, size) }
         }
     }
+    if !classic && !debug { for x in bad {
+        if x.line == 0 || x.line > e.lines.len() || e.row_of(x.line - 1) < first { continue }
+        let l = e.lines[x.line - 1]
+        // Under the name the message quotes, or the whole line.
+        let (f, t) = misplaced(l, x.message)
+        let y = a.y + (e.row_of(x.line - 1) - first).to_f64() * high + high - 3.0
+        let end = text_x + columns(l, t).to_f64() * col
+        let px = text_x + columns(l, f).to_f64() * col
+        let up = true
+        while px < end { p.line(px, if up { y } else { y - 2.5 }, px + 3.0, if up { y - 2.5 } else { y }, if x.severity == "error" { skin.stop } else { 0xD08A00 }, 1.1); px += 3.0; up = !up }
+    } }
     // Fold boxes, and a guide along the open block.
     for row in first..std.num.min(first + rows.to_u64() + 1, shown.len()) {
         let i = shown[row]

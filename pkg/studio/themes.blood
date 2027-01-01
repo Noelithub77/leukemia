@@ -60,7 +60,7 @@ const CODE_DARK: Skin = Skin {
 /// A theme's own colours. Everything else is mixed from these.
 priv struct Seed { name: str, page: u32, ink: u32, blood: u32, bright: u32, warm: u32, gold: u32, green: u32, blue: u32 }
 
-/// The first is the usual one, the last is light.
+/// The first is the usual dark one. The last is light, and what everyone starts with.
 priv fn seeds() -> [Seed; 6] {
     [
         Seed { name: "Convergence", page: 0x111112, ink: 0xECE8E1, blood: 0xC4122F, bright: 0xE8607A, warm: 0xD9B071, gold: 0xC9A164, green: 0x9DBB84, blue: 0x5474BC }
@@ -73,7 +73,7 @@ priv fn seeds() -> [Seed; 6] {
 }
 
 pub const THEMES: u64 = 6
-const BONE: u64 = 5
+pub const BONE: u64 = 5
 
 pub fn theme_name(at: u64) -> str { seeds()[at].name.clone() }
 

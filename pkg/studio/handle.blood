@@ -34,6 +34,7 @@ pub fn Event.shrink(e: Event, by: f64) -> Event {
 
 /// Applies one event against the frame it was aimed at. Mistakes become the status line.
 pub fn Desk.handle(mut d: Desk, e: Event, p: Paper) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
+    if d.focus is .Editor { d.shell.typing = true } else if d.focus is .None { d.shell.typing = false }
     try {
         match e {
             .Down { x, y, clicks, shift } => { d.pointer_x = x; d.pointer_y = y; d.note = ""; d.down(p, x, y, clicks, shift)? }
@@ -54,6 +55,8 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
     d.menu = .None
     d.sub = .None
     let popped = d.context is .Some(_)
+    let helped = d.ide.help
+    d.ide.help = false
     d.context = .None
     let .Some(i) = p.find(x, y) else { d.focus = .None; return }
     let at = p.hits[i].at
@@ -71,6 +74,8 @@ priv fn Desk.down(mut d: Desk, p: Paper, x: f64, y: f64, clicks: u64, shift: boo
         .Flip { at: k } => d.flip_break(k)
         .Unbreak { at: k } => { let b = d.break_at(k); if k < d.session.breaks.len() { let _ = d.session.toggle_break(b) } else { d.ide.off = [q for q in d.ide.off if q.at != b.at] } }
         .Issue { at: k } => { if clicks >= 2 { d.show_output_line(k) } }
+        .Mistake { at: k } => d.show_issue(k)
+        .Offer { at: k } => { d.ide.help = helped; d.take(k) }
         .Register { at: k } => {
             if k == 99 { d.ide.flags_open = !d.ide.flags_open }
             else if clicks >= 2 { d.path = register_rows(d)[k].1.replace("C:", ""); d.dialog = .Register { at: k }; d.focus = .Path }
@@ -246,6 +251,7 @@ priv fn Desk.click_pin(mut d: Desk, r: board.PinRef) fails { lab.Trouble } {
 }
 
 priv fn Desk.moved(mut d: Desk, p: Paper, x: f64, y: f64) {
+    d.ide.rest = false
     d.pointer_x = x
     d.pointer_y = y
     d.bench.mouse_x = x
@@ -276,6 +282,7 @@ priv fn Desk.moved(mut d: Desk, p: Paper, x: f64, y: f64) {
         .Splitter { at, x: x0, y: y0 } => {
             match at {
                 0 => { d.ide.side_wide = std.num.max(110.0, std.num.min(d.ide.side_wide + x - x0, 500.0)) }
+                3 => { d.shell.wide = std.num.max(260.0, std.num.min(p.w - 300.0, x)) }
                 1 => { d.ide.disasm_high = std.num.max(60.0, std.num.min(d.ide.disasm_high + y - y0, 500.0)) }
                 _ => {
                     if d.ide.debugging { d.ide.foot_high = std.num.max(80.0, std.num.min(d.ide.foot_high - y + y0, 400.0)) }
@@ -323,6 +330,11 @@ priv fn Desk.up(mut d: Desk, p: Paper, x: f64, y: f64) fails { lab.Trouble } {
 }
 
 priv fn Desk.wheel(mut d: Desk, p: Paper, x: f64, y: f64, by: f64) {
+    if d.shell.finding {
+        let n = d.results().len()
+        if n > 0 && by != 0.0 { d.shell.pick = if by > 0.0 { std.num.min(d.shell.pick + 1, n - 1) } else if d.shell.pick > 0 { d.shell.pick - 1 } else { 0 }; d.try_theme() }
+        return
+    }
     for h in p.hits {
         if !h.at.holds(x, y) { continue }
         if h.act is .Editor { let rows = d.ide.rows; d.ide.editor.scroll(by / 16.0, rows); return }
@@ -343,7 +355,15 @@ pub fn Desk.zoom_at(mut d: Desk, room: Area, x: f64, y: f64, by: f64) {
 
 priv fn Desk.typed(mut d: Desk, text: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } {
     match d.focus {
-        .Editor => { d.ide.editor.insert(text); let rows = d.ide.rows; d.ide.editor.show(rows) }
+        .Editor => {
+            d.ide.editor.insert(text)
+            let rows = d.ide.rows
+            d.ide.editor.show(rows)
+            let c = if text.is_empty() { ' ' } else { text.byte(text.len() - 1) }
+            d.ide.help = letter(c) || digit(c) || c == '#' || c == '<'
+            d.ide.asked = false
+            d.ide.offer = 0
+        }
         .Command => d.ide.command.push(text)
         .Address => d.ide.address.push(text)
         .Path => { d.path.push(text); d.bench.result = 0 }
@@ -434,6 +454,22 @@ priv fn Desk.key(mut d: Desk, key: ui.KeyIn, shift: bool, ctrl: bool) needs { st
         return
     }
     if d.shell.finding { d.find_key(key)?; if d.shell.finding { d.try_theme() }; return }
+    let offers = d.offers().len()
+    if offers > 0 {
+        let at = std.num.min(d.ide.offer, offers - 1)
+        match key {
+            .Down => { d.ide.offer = (at + 1) % offers; return }
+            .Up => { d.ide.offer = (at + offers - 1) % offers; return }
+            .Enter | .Tab => { d.take(at); return }
+            .Escape => { d.ide.help = false; return }
+            _ => {}
+        }
+    }
+    if key is .Space && ctrl && d.look is .Modern && d.focus is .Editor { d.perform(.Suggest)?; return }
+    // Going on deleting keeps narrowing the word; anything else moves on.
+    d.ide.help = d.ide.help && key is .Backspace
+    d.ide.asked = false
+    d.ide.offer = 0
     if key is .Escape {
         if d.menu is .Some(_) || d.context is .Some(_) { d.menu = .None; d.sub = .None; d.context = .None }
         else if !(d.dialog is .None) || d.bench.picking || d.bench.messages { d.perform(.Close)? }

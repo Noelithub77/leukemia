@@ -1,0 +1,101 @@
+/// How the search box looks: a card over the dimmed window, its rows in named groups.
+namespace studio
+
+const ROW: f64 = 38.0
+const HEAD: f64 = 60.0
+const TALL: f64 = 408.0
+const GAP: f64 = 36.0
+
+pub fn draw_finder(d: Desk, mut p: Paper, room: Area) {
+    if !d.shell.finding { return }
+    let h = d.hue()
+    let all = d.results()
+    let grouped = d.shell.query.trim().is_empty()
+    // Where each row starts. The first of a group leaves room for its name.
+    let tops: Vec<f64> = []
+    let whole = 0.0
+    for i in 0..all.len() {
+        if grouped && (i == 0 || all[i].group != all[i - 1].group) { whole += GAP - (if i == 0 { 10.0 } else { 0.0 }) }
+        tops.push(whole)
+        whole += ROW
+    }
+    let shown = if all.len() == 0 { 52.0 } else { std.num.min(whole, std.num.min(TALL, std.num.max(room.h * 0.8 - HEAD, ROW * 3.0))) }
+    let w = std.num.min(600.0, room.w - 40.0)
+    let a = area(std.f64.floor(room.x + (room.w - w) / 2.0), std.f64.floor(room.y + room.h * 0.13), w, std.f64.floor(HEAD + shown + 17.0))
+
+    p.over()
+    p.box(room, 0x000000, 0.0, 0.0, 0, if d.dark() { 0.5 } else { 0.2 })
+    p.hit(room, .Do(.Close))
+    for i in 0..7u64 {
+        let out = i.to_f64() * 5.0
+        p.box(area(a.x - out, a.y + 16.0 - out, a.w + 2.0 * out, a.h + 2.0 * out), 0x000000, 18.0 + out, 0.0, 0, if d.dark() { 0.07 } else { 0.022 })
+    }
+    p.over()
+    p.box(a, h.card, 18.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+
+    let mid = a.y + HEAD / 2.0
+    p.icon("find", a.x + 22.0, mid - 9.0, 18.0, h.soft, 1.7)
+    let at = a.x + 54.0
+    let empty = d.shell.query.is_empty()
+    p.text(at + (if empty { 4.0 } else { 0.0 }), mid, if empty { "Find a command, lab or part" } else { d.shell.query.clone() }, if empty { h.faint } else { h.ink }, .Sans, 17.0)
+    p.box(area(at + (if empty { 0.0 } else { width(d.shell.query, .Sans, 17.0) + 1.0 }), mid - 10.0, 2.0, 20.0), h.red, 1.0)
+    let _ = quiet_caps(mut p, a.right() - 20.0, mid, "Esc", h.wash, h)
+    p.box(area(a.x + 1.0, a.y + HEAD, a.w - 2.0, 1.0), h.rule)
+
+    let list = area(a.x, a.y + HEAD + 9.0, a.w, shown)
+    if all.len() == 0 { p.text_mid(a.x + a.w / 2.0, list.y + 25.0, "Nothing matches", h.soft, .Sans, 14.0); return }
+    // The marked row stays in the middle until an end is reached.
+    let spare = std.num.max(whole - shown, 0.0)
+    let from = std.f64.floor(std.num.max(0.0, std.num.min(tops[std.num.min(d.shell.pick, all.len() - 1)] + ROW / 2.0 - shown / 2.0, spare)))
+    let old = p.clip_to(list)
+    for i in 0..all.len() {
+        let y = list.y + tops[i] - from
+        if y > list.bottom() || y + ROW < list.y - 30.0 { continue }
+        if grouped && (i == 0 || all[i].group != all[i - 1].group) { p.text(a.x + 22.0, y - 12.0, all[i].group, h.faint, .Bold, 11.0) }
+        finder_row(d, mut p, area(a.x + 9.0, y, a.w - 18.0, ROW), all[i], i, h)
+    }
+    p.unclip(old)
+    if spare > 0.0 {
+        let long = std.num.max(shown * shown / whole, 28.0)
+        p.box(area(a.right() - 6.0, list.y + (shown - long) * from / spare, 3.0, long), h.off, 1.5, 0.0, 0, 0.7)
+    }
+}
+
+priv fn finder_row(d: Desk, mut p: Paper, r: Area, x: Found, at: u64, h: Hue) {
+    let on = at == d.shell.pick
+    let mid = r.y + r.h / 2.0
+    if on { p.box(r, h.rose, 10.0) } else if r.holds(d.pointer_x, d.pointer_y) { p.box(r, h.wash, 10.0) }
+    let tint = if on { h.rose_ink } else { h.soft }
+    if x.goal is .Do(.Theme { at: k }) {
+        // A theme shows its own colours.
+        let s = seeds()[k]
+        p.disc(r.x + 22.0, mid, 8.5, s.page, 1.0, if on { h.rose_ink } else { h.off })
+        p.disc(r.x + 22.0, mid, 4.0, s.blood)
+    } else { p.icon(x.icon, r.x + 13.0, mid - 9.0, 18.0, tint, 1.6) }
+    let end = r.right() - 13.0
+    if !x.keys.is_empty() { end = quiet_caps(mut p, r.right() - 11.0, mid, x.keys, if on { h.card } else { h.wash }, h) - 8.0 }
+    else if on { p.icon("enter", r.right() - 28.0, mid - 7.5, 15.0, h.rose_ink, 1.7); end = r.right() - 38.0 }
+    let from = r.x + 45.0
+    let label = fit(x.label, .Sans, 14.0, end - from)
+    p.text(from, mid, label, if on { h.rose_ink } else { h.ink }, .Sans, 14.0)
+    let next = from + width(label, .Sans, 14.0) + 10.0
+    if !x.about.is_empty() && end - next > 40.0 { p.text(next, mid, fit(x.about, .Sans, 13.0, end - next), if on { mix(h.rose_ink, h.rose, 0.3) } else { h.soft }, .Sans, 13.0) }
+    p.hit(r, .Found { at })
+}
+
+/// Keys without borders, for a list full of them. Returns where they start.
+priv fn quiet_caps(mut p: Paper, right: f64, mid: f64, keys: str, fill: u32, h: Hue) -> f64 {
+    let x = right
+    let words = [w.clone() for w in key_names(keys).split(" ")]
+    for i in 0..words.len() {
+        let w = words[words.len() - 1 - i].clone()
+        if w.is_empty() { continue }
+        let wide = std.num.max(width(w, .Sans, 11.5) + 12.0, 21.0)
+        x -= wide
+        p.box(area(x, mid - 10.5, wide, 21.0), fill, 6.0)
+        p.text_mid(x + wide / 2.0, mid, w, h.soft, .Sans, 11.5)
+        x -= 4.0
+    }
+    x
+}

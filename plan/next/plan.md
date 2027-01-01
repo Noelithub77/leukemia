@@ -7,7 +7,9 @@ In this order. Settled choices are marked **[chosen]**.
 - **[chosen]** Code on the left, board on the right, one floating run bar, nothing else.
 - **[chosen]** Code and inspector are sidebars that open and close. The inspector holds registers, memory, serial and disassembly.
 - **[chosen]** `Ctrl+K` reaches everything: commands, labs, parts, and any method line. It shows each command's key.
-- Dark mode in matte black, blood red and muted gold, beside the light one. Remembered.
+- **[chosen]** Light by default, with a dark mode in matte black, blood red and muted gold. Remembered.
+- **[chosen]** broteus opens as one full workspace, with the code editor beside the board.
+- **[chosen]** The code editor suggests, explains and checks as you type.
 - Keyboard first, with the keys below. `Ctrl+M` switches looks **[chosen]**.
 - `Ctrl` with `+`, `-` and `0` zooms the whole interface, in both looks.
 - The first-run note follows the same style.
@@ -17,6 +19,7 @@ In this order. Settled choices are marked **[chosen]**.
 | Ctrl+K | Find a command, lab or part |
 | Ctrl+Enter, Space on the board | Run or pause |
 | F10, F11, Shift+F11 | Step over, into, out |
+| Ctrl+Space, F12 | Suggest, go to declaration |
 | Ctrl+B or Alt+S, Ctrl+I or Alt+D | Code, inspector |
 | Ctrl+1, 2, 3, 4 | Registers, memory, serial, disassembly |
 | A, W, R, Del on the board | Add, wire, rotate, delete |

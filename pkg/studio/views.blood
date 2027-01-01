@@ -36,12 +36,21 @@ pub struct Ide {
     pub command: str = ""
     pub output: Vec<str>
     pub log: Vec<str>
+    /// Suggestions: open, asked for by key, and the marked one.
+    pub help: bool = false
+    pub asked: bool = false
+    pub offer: u64 = 0
+    /// The pointer has rested long enough to explain the word under it.
+    pub rest: bool = false
+    /// Mistakes found while typing, and the edit they belong to.
+    pub found: Vec<lab.Diagnostic>
+    pub checked: u64 = 0
     /// Rows the editor showed last, to keep the caret in view.
     pub rows: f64 = 20.0
     pub row_high: f64 = 16.0
 }
 
-pub fn Ide.new(source: str) -> Ide { Ide { editor: Editor.new(source), output: [], log: [], tools: [], off: [], watch: [] } }
+pub fn Ide.new(source: str) -> Ide { Ide { editor: Editor.new(source), output: [], log: [], tools: [], off: [], watch: [], found: [] } }
 
 /// Build output in the wording the classic tool uses.
 pub fn Ide.report(mut e: Ide, s: lab.Session) {

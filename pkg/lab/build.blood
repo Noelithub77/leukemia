@@ -97,9 +97,11 @@ pub fn parse_diagnostics(text: str) -> Vec<Diagnostic> {
         let .Some((word, severity)) = kind else { continue }
         let after = rest[word.len()..rest.len()].trim().clone()
         let n = starts_number(after)
-        let code = if n > 0 { after[0..n].clone() } else if word == "syntax error" { "syntax" } else { "" }
+        let code = if n > 0 { after[0..n].clone() } else { "" }
         after = after[n..after.len()].clone()
         if after.starts_with(":") { after = after[1..after.len()].trim().clone() }
+        // "token -> '}' ; column 1" reads better as "syntax error near '}'".
+        if word == "syntax error" && after.starts_with("token -> ") { after = "syntax error near ${after["token -> ".len()..after.find(" ; column") ?? after.len()]}" }
         out.push(Diagnostic { file: std.path.file_name(l[0..at]) ?? "", line, severity, code, message: move after })
     }
     out
@@ -267,6 +269,26 @@ priv fn compile(path: str, out: str, model: mcs51.Model) -> Program needs { std.
         p.diagnostics.push(Diagnostic { file: p.file.clone(), line: 0, severity: "error", code: "size", message: "the program needs ${p.image.end} bytes but ${model.name()} has ${model.flash()}" })
     }
     p
+}
+
+/// Mistakes in `source` as if it were saved at `path`, without building or writing there.
+pub fn check(path: str, source: str) -> Vec<Diagnostic> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let file = std.path.file_name(path) ?? ""
+    let low = std.text.ascii_lower_str(path)
+    if low.ends_with(".a51") || low.ends_with(".asm") && !source.contains(".area") && !source.contains(".module") {
+        return [Diagnostic { file: file.clone(), line: e.line, severity: "error", code: "", message: e.message.clone() } for e in mcs51.assemble(source).errors]
+    }
+    if !low.ends_with(".c") { return [] }
+    let work = std.r#test.TempDir.with_prefix("leukemia") catch { e => fail io_trouble("the temporary folder", e) }
+    defer std.r#test.TempDir.close_quiet(move work)
+    let out = slashes(work.path())
+    write_file(std.path.join(out, "check.c"), "#line 1 \"$file\"\n${if is_keil(source) { from_keil(source) } else { source.clone() }}")?
+    write_file(std.path.join(out, "intrins.h"), INTRINS)?
+    let from = std.path.parent(slashes(std.path.resolve(path) ?? path.clone())) ?? "."
+    let args: Vec<str> = ["-mmcs51", "--syntax-only", "-I.", "-I$from", "check.c"]
+    if is_keil(source) { args.push("--disable-warning"); args.push("357") }
+    let (_, log) = run_tool("sdcc", args, out)?
+    parse_diagnostics(log)
 }
 
 priv fn load_image(mut p: Program, text: str) {

@@ -1,0 +1,131 @@
+/// Suggestions, a call's parameters, and what a word means, drawn over the modern editor.
+namespace studio
+
+const ROW_H: f64 = 21.0
+const COL_W: f64 = 7.8
+const OFFERED: u64 = 8
+
+/// The part of a line a message is about: the name it quotes, else all of it.
+pub fn misplaced(l: str, message: str) -> (u64, u64) {
+    let from: u64 = 0
+    while from < l.len() && (l.byte(from) == ' ' || l.byte(from) == '\t') { from += 1 }
+    let bits = [w.clone() for w in message.split("'")]
+    if bits.len() > 2 && !bits[1].is_empty() { let k = l.find(bits[1]) ?? l.len(); if k < l.len() { return (k, k + bits[1].len()) } }
+    (from, std.num.max(l.len(), from + 1))
+}
+
+priv fn kind_icon(kind: str) -> str { if kind == "sfr" { "regs" } else { "kind-$kind" } }
+
+/// A raised card for small help.
+priv fn help_card(mut p: Paper, a: Area, d: Desk, h: Hue) {
+    p.over()
+    for i in 0..4u64 { let o = i.to_f64() * 3.0; p.box(area(a.x - o, a.y + 5.0 - o, a.w + 2.0 * o, a.h + 2.0 * o), 0x000000, 10.0 + o, 0.0, 0, if d.dark() { 0.09 } else { 0.022 }) }
+    p.over()
+    p.box(a, h.card, 10.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+}
+
+/// `at` is the editor's text area, `room` the whole window.
+pub fn draw_assist(d: Desk, mut p: Paper, at: Area, room: Area, h: Hue) {
+    if d.shell.finding || !(d.dialog is .None) { return }
+    let e = d.ide.editor
+    let text_x = at.x + 74.0
+    let first = std.f64.floor(e.top)
+    let y = at.y + (e.row_of(e.at.line).to_f64() - first) * ROW_H
+    let inside = y >= at.y - 1.0 && y + ROW_H <= at.bottom()
+    let all = d.offers()
+    if inside && all.len() > 0 { offered(d, mut p, all, text_x, y, room, h) }
+    if inside { if d.calling() is .Some((about, k)) { parameters(d, mut p, about, k, text_x, y, at, room, h) } }
+    if d.ide.rest && all.len() == 0 && d.drag is .None && at.holds(d.pointer_x, d.pointer_y) && d.pointer_x > text_x { explained(d, mut p, at, text_x, room, h) }
+}
+
+priv fn offered(d: Desk, mut p: Paper, all: Vec<Term>, text_x: f64, y: f64, room: Area, h: Hue) {
+    let e = d.ide.editor
+    let pick = std.num.min(d.ide.offer, all.len() - 1)
+    let rows = std.num.min(all.len(), OFFERED)
+    let first = if pick >= rows { pick + 1 - rows } else { 0 }
+    let more = !all[pick].about.is_empty()
+    let w = std.num.min(380.0, room.w - 20.0)
+    let high = rows.to_f64() * 27.0 + 10.0 + (if more { 31.0 } else { 0.0 })
+    let x = std.num.max(room.x + 6.0, std.num.min(text_x + columns(e.lines[e.at.line], e.stem()).to_f64() * COL_W - 38.0, room.right() - w - 8.0))
+    let a = area(std.f64.floor(x), if y + ROW_H + 4.0 + high > room.bottom() - 6.0 { y - high - 4.0 } else { y + ROW_H + 4.0 }, w, high)
+    help_card(mut p, a, d, h)
+    for i in first..first + rows {
+        let r = area(a.x + 5.0, a.y + 5.0 + (i - first).to_f64() * 27.0, a.w - 10.0, 27.0)
+        let on = i == pick
+        if on { p.box(r, h.rose, 7.0) } else if r.holds(d.pointer_x, d.pointer_y) { p.box(r, h.wash, 7.0) }
+        let m = r.y + r.h / 2.0
+        p.icon(kind_icon(all[i].kind), r.x + 9.0, m - 7.5, 15.0, if on { h.rose_ink } else if all[i].kind == "word" { h.faint } else { h.soft }, 1.7)
+        let label = fit(all[i].label, .Mono, 13.0, r.w - 50.0)
+        p.text(r.x + 33.0, m, label, if on { h.rose_ink } else { h.ink }, .Mono, 13.0)
+        p.hit(r, .Offer { at: i })
+    }
+    if all.len() > rows { let part = rows.to_f64() * 27.0; p.box(area(a.right() - 4.0, a.y + 5.0 + part * first.to_f64() / all.len().to_f64(), 2.5, part * rows.to_f64() / all.len().to_f64()), h.off, 1.0, 0.0, 0, 0.7) }
+    if more {
+        let foot = a.bottom() - 31.0
+        p.box(area(a.x + 1.0, foot, a.w - 2.0, 1.0), h.rule)
+        p.text(a.x + 14.0, foot + 15.5, fit(all[pick].about, .Sans, 12.5, a.w - 28.0), h.soft, .Sans, 12.5)
+    }
+}
+
+/// The call being typed, above its line, with the value to fill in next picked out.
+priv fn parameters(d: Desk, mut p: Paper, about: str, k: u64, text_x: f64, y: f64, at: Area, room: Area, h: Hue) {
+    let open = about.find("(") ?? 0
+    let shut = about.find(")") ?? about.len()
+    let parts = [w.trim().clone() for w in about[std.num.min(open + 1, shut)..shut].clone().split(",")]
+    let size = 12.5
+    let one = size * 0.6
+    let w = about.len().to_f64() * one + 26.0
+    let e = d.ide.editor
+    let x = std.num.max(room.x + 6.0, std.num.min(text_x + columns(e.lines[e.at.line], e.at.col).to_f64() * COL_W - 60.0, room.right() - w - 8.0))
+    let a = area(std.f64.floor(x), if y - 32.0 < at.y - 30.0 { y + ROW_H + 4.0 } else { y - 32.0 }, w, 28.0)
+    help_card(mut p, a, d, h)
+    let px = a.x + 13.0
+    let m = a.y + 14.0
+    let head = about[0..std.num.min(open + 1, about.len())].clone()
+    p.text(px, m, head, h.soft, .Mono, size)
+    px += head.len().to_f64() * one
+    for i in 0..parts.len() {
+        let s = if i + 1 < parts.len() { "${parts[i]}, " } else { parts[i].clone() }
+        let now = i == std.num.min(k, parts.len() - 1)
+        if now { p.box(area(px - 3.0, m - 9.0, parts[i].len().to_f64() * one + 6.0, 18.0), h.rose, 5.0) }
+        p.text(px, m, s, if now { h.rose_ink } else { h.soft }, .Mono, size)
+        px += s.len().to_f64() * one
+    }
+    p.text(px, m, ")", h.soft, .Mono, size)
+}
+
+/// The word under a resting pointer: a mistake, its value in a stopped program, and its declaration.
+priv fn explained(d: Desk, mut p: Paper, at: Area, text_x: f64, room: Area, h: Hue) {
+    let e = d.ide.editor
+    let row = std.f64.floor(e.top) + std.f64.floor((d.pointer_y - at.y) / ROW_H)
+    let shown = e.shown()
+    if row < 0.0 || row.to_u64() >= shown.len() { return }
+    let line = shown[row.to_u64()]
+    let l = e.lines[line]
+    let col = (d.pointer_x - text_x) / COL_W
+    if col > columns(l, l.len()).to_f64() { return }
+    let s = Spot { line, col: byte_at(l, std.num.max(col - 0.5, 0.0)) }
+    let rows: Vec<(str, str, u32)> = []
+    if !(d.ide.debugging && !e.dirty) { for x in d.mistakes() { if x.line == line + 1 { let (f, t) = misplaced(l, x.message); if s.col >= f && s.col < t { rows.push(("warn", x.message.clone(), if x.severity == "error" { h.red } else { h.note })) } } } }
+    let (a0, b0) = e.word(s)
+    let w = l[a0.col..b0.col].clone()
+    if d.meaning(s) is .Some(x) {
+        if x.kind != "func" && x.kind != "macro" && d.ide.debugging && !e.dirty { if d.session.evaluate(w) is .Some((v, _)) { rows.push(("kind-var", "$w = $v", h.rose_ink)) } }
+        rows.push((kind_icon(x.kind), if x.about.is_empty() { w.clone() } else { x.about.clone() }, h.ink))
+    }
+    if rows.len() == 0 { return }
+    let wide = 0.0
+    for r in rows { wide = std.num.max(wide, width(r.1, .Sans, 12.5)) }
+    let cw = std.num.min(wide + 50.0, std.num.min(460.0, room.w - 16.0))
+    let ch = rows.len().to_f64() * 24.0 + 10.0
+    let top = at.y + (row - std.f64.floor(e.top)) * ROW_H
+    let x0 = std.num.min(text_x + columns(l, a0.col).to_f64() * COL_W - 12.0, room.right() - cw - 8.0)
+    let a = area(std.f64.floor(x0), if top - ch - 4.0 < at.y - 34.0 { top + ROW_H + 4.0 } else { top - ch - 4.0 }, cw, ch)
+    help_card(mut p, a, d, h)
+    for i in 0..rows.len() {
+        let m = a.y + 17.0 + i.to_f64() * 24.0
+        p.icon(rows[i].0, a.x + 11.0, m - 7.5, 15.0, if rows[i].0 == "warn" { rows[i].2 } else { h.soft }, 1.7)
+        p.text(a.x + 36.0, m, fit(rows[i].1, .Sans, 12.5, a.w - 46.0), if rows[i].0 == "warn" { h.ink } else { rows[i].2 }, .Sans, 12.5)
+    }
+}

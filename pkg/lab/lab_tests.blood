@@ -14,7 +14,7 @@ test "every SDCC message shape becomes a diagnostic" {
     // Copied from sdcc 4.6.0, sdcpp, sdas8051 and the linker.
     let d = parse_diagnostics("bad.c:6: syntax error: token -> '}' ; column 1\nbad.c:4: error 20: Undefined identifier 'x'\nm.c:1:10: fatal error: no.h: No such file or directory\nm.c:9: warning 85: in function main unreferenced local variable : 'i'\na.asm:4: Error: <o> .org in REL area or directive / mnemonic error\n\n?ASlink-Warning-Undefined Global _foo referenced by module link\nremoving a.rel")
     assert d.len() == 6
-    assert d[0] == Diagnostic { file: "bad.c", line: 6, severity: "error", code: "syntax", message: "token -> '}' ; column 1" }
+    assert d[0] == Diagnostic { file: "bad.c", line: 6, severity: "error", code: "", message: "syntax error near '}'" }
     assert d[1].code == "20" && d[1].message == "Undefined identifier 'x'"
     assert d[2].line == 1 && d[2].message == "no.h: No such file or directory"
     assert d[3].severity == "warning"

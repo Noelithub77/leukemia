@@ -14,13 +14,18 @@ pub fn View.parse(s: str) -> Option<View> {
 
 /// What the modern look shows around the board.
 pub struct Shell {
-    pub theme: u64 = 0
+    /// Light, until another one is chosen.
+    pub theme: u64 = BONE
     /// The dark theme to come back to from the light one.
     pub night: u64 = 0
     /// The theme under the marker in the search, shown before it is chosen.
     pub trying: Option<u64> = .None
     pub code: bool = true
     pub info: bool = true
+    /// Width of the code panel once its edge was dragged; 0 follows the window.
+    pub wide: f64 = 0.0
+    /// Whether keys were going to the code, to return there when a question closes.
+    pub typing: bool = false
     /// Inspector page: 0 registers, 1 memory, 2 serial, 3 assembly.
     pub tab: u64 = 0
     pub finding: bool = false
@@ -87,14 +92,14 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
+    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { code: !(home is .Schematic), info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
+    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

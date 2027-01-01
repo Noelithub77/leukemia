@@ -12,6 +12,8 @@ pub struct Editor {
     pub mark: Spot
     pub top: f64 = 0.0
     pub dirty: bool = false
+    /// Counts edits, so others can tell when the text changed.
+    pub turn: u64 = 0
     /// Lines with a bookmark, and lines whose block is folded away.
     pub marks: Vec<u64>
     pub folds: Vec<u64>
@@ -61,6 +63,7 @@ priv fn Editor.remember(mut e: Editor) {
     if e.past.len() > 200 { let _ = e.past.remove(0) ?? Past { lines: [], at: e.at } }
     e.future = []
     e.dirty = true
+    e.turn += 1
 }
 
 pub fn Editor.insert(mut e: Editor, text: str) {
@@ -165,6 +168,7 @@ pub fn Editor.undo(mut e: Editor, forward: bool) {
         e.go(last, false)
         if forward { e.past.push(move now) } else { e.future.push(move now) }
         e.dirty = true
+        e.turn += 1
     }
     if forward { e.future = move from } else { e.past = move from }
 }

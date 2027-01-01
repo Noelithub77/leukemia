@@ -108,6 +108,26 @@ test "board letters act only when nothing is being typed" {
     }
 }
 
+test "closing the search gives the keys back to the code or the board, whichever had them" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?
+        d.look = .Modern
+        d.focus = .None
+        let p = d.picture(1280.0, 800.0)
+        let open: Event = .Key { key: .Char { ch: 107 }, shift: false, ctrl: true }
+        let shut: Event = .Key { key: .Escape, shift: false, ctrl: false }
+        d.handle(open, p)
+        d.handle(shut, p)
+        let board_first = d.focus is .None
+        d.focus = .Editor
+        d.handle(open, p)
+        d.handle(shut, p)
+        let code_next = d.focus is .Editor
+        d.close()
+        assert board_first && code_next
+    }
+}
+
 test "a zoomed window still sends a click to what is drawn under it" {
     provide { std.sys.Host, ui.WindowHost } {
         let d = Desk.open(lab_path("labs/lab1-led-blink"), .Schematic)?

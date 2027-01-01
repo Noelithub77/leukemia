@@ -22,6 +22,10 @@ pub enum Act {
     Watch { at: u64 }
     /// A line of the build output.
     Issue { at: u64 }
+    /// A mistake listed under the modern code panel.
+    Mistake { at: u64 }
+    /// A suggestion beside the caret.
+    Offer { at: u64 }
     Page { at: u64 }
     /// A row of the breakpoint list: on or off, and removed.
     Flip { at: u64 }
@@ -62,7 +66,7 @@ pub enum Cmd {
     Break, ClearBreaks
     PaneCommand, PaneDisasm, PaneSerial, PaneRegs, PaneProject, PaneOutput, PaneStack, PaneWatch, PaneMemory, StatusBar
     Port0, Port1, Port2, Port3, Interrupts, SerialPort, Timer0, Timer1
-    Seek, Swap, SwapOne, SwapAll, SeekNext, SeekBack, GoLine, Mark, NextMark, LastMark, ClearMarks, NextIssue, LastIssue
+    Seek, Swap, SwapOne, SwapAll, SeekNext, SeekBack, GoLine, Declared, Suggest, Mark, NextMark, LastMark, ClearMarks, NextIssue, LastIssue
     Indent, Unindent, Comment, Uncomment, BreakList, BreakOff, BreaksOff, Rebuild, Options
     /// In the menus of the original, but with nothing to do here. Always grey.
     Absent

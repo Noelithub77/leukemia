@@ -83,7 +83,16 @@ pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     paint(d, mut p, d.home, d.look, false)
     if d.hello { d.hello_card(mut p) }
     draw_tip(d, mut p)
-    for x in p.hits { if x.act is .Editor { d.ide.rows = x.at.h / d.ide.row_high }; if x.act is .Sheet { d.bench.room = x.at } }
+    let top = d.ide.editor.top
+    for x in p.hits { if x.act is .Editor {
+        // A list of mistakes opening below must not cover the line being written.
+        let was = d.ide.rows
+        let now = x.at.h / d.ide.row_high
+        let row = d.ide.editor.row_of(d.ide.editor.at.line).to_f64() - d.ide.editor.top
+        d.ide.rows = now
+        if now < was && row >= 0.0 && row < was { d.ide.editor.show(now) }
+    };  if x.act is .Sheet { d.bench.room = x.at } }
+    if d.ide.editor.top != top { return d.picture(w, h, scale) }
     p
 }
 
@@ -105,7 +114,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     d.look = .Modern
     d.hello = kept.is_empty()
     d.recall(kept)
-    d.focus = if d.look is .Modern && !d.shell.code || d.look is .Legacy && home is .Schematic { .None } else { .Editor }
+    d.focus = if home is .Schematic || d.look is .Modern && !d.shell.code { .None } else { .Editor }
     if path.is_empty() {
         try {
             d.perform(.Welcome)?
@@ -128,6 +137,9 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
     let focused = false
     let said = ""
     let said_at = then
+    let turn = d.ide.editor.turn
+    let typed_at = then
+    let moved_at = then
     while open && !d.quit {
         open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 64)
@@ -138,6 +150,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
         for e in events { d.handle(e.shrink(d.shown_size(w)), live.paper) }
         // The look, its colours and size are remembered for next time.
         if !d.hello && kept != d.choices() { kept = d.choices(); keep(kept) }
+        if changed { moved_at = std.perf.now_ns() }
         if d.copied is .Some(s) { let _ = sh.clipboard_write(s); d.copied = .None }
         if d.wants_paste { d.wants_paste = false; if sh.clipboard_read() is .Some(s) { d.paste(s) }; changed = true }
         let now = std.perf.now_ns()
@@ -158,6 +171,12 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
                 busy = 0
             }
             changed = true
+        }
+        // Once typing pauses, the compiler looks the code over. A still pointer asks about its word.
+        if d.ide.editor.turn != turn { turn = d.ide.editor.turn; typed_at = now }
+        if d.look is .Modern && !d.running {
+            if d.ide.editor.dirty && d.ide.checked != turn && now - typed_at > 700000000 { d.check_code(); changed = true }
+            if !d.ide.rest && now - moved_at > 350000000 { d.ide.rest = true; changed = true }
         }
         // A message floats over the modern look for four seconds; the legacy status bar keeps it.
         if d.note != said { said = d.note.clone(); said_at = now; changed = true }

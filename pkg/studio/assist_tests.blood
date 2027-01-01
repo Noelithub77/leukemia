@@ -1,0 +1,104 @@
+namespace studio
+
+/// The declaration of `name` that line `at` can see.
+priv fn seen(all: Vec<Term>, name: str, at: u64) -> str {
+    let out = ""
+    for x in all { if x.label == name && at >= x.from && at <= x.to { out = "${x.kind}: ${x.about}" } }
+    out
+}
+
+/// Opens a lab with its program replaced by `text`, and the caret at the `|` in it.
+priv fn editing(text: str) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+    let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+    d.look = .Modern
+    d.focus = .Editor
+    // A new editor trims line ends, so the caret holds its place with a letter until it is there.
+    d.ide.editor = Editor.new(text.replace("|", "~"))
+    let row: u64 = 0
+    for l in text.split("\n") {
+        let col = l.find("|") ?? l.len()
+        if col < l.len() { d.ide.editor.go(Spot { line: row, col }, false); d.ide.editor.erase(false) }
+        row += 1
+    }
+    d
+}
+
+priv fn type_in(mut d: Desk, text: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } { let p = d.picture(1280.0, 800.0); d.handle(.Text { text: text.clone() }, p) }
+priv fn hit_enter(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } { let p = d.picture(1280.0, 800.0); d.handle(.Key { key: .Enter, shift: false, ctrl: false }, p) }
+
+test "a name is seen only where its function can see it, whatever type Keil code made up for it" {
+    let text = "#define uchar unsigned char\nsbit LED = P1^0;\nuchar code font[3] = {1, 2, 3}, total;\nvoid wait(uchar ms);\nvoid wait(uchar ms)\n{\n\tuchar i, j;\n\tfor (i = 0; i < ms; i++);\n}\nvoid main(void)\n{\n\tint i;\n}"
+    let all = c_terms([l.clone() for l in text.split("\n")])
+    assert seen(all, "LED", 0) == "bit: sbit LED = P1^0"
+    assert seen(all, "font", 11) == "var: uchar code font[3]"
+    assert seen(all, "total", 11).starts_with("var: uchar")
+    assert seen(all, "wait", 11) == "func: void wait(uchar ms)"
+    assert seen(all, "ms", 7) == "var: uchar ms" && seen(all, "ms", 11) == ""
+    assert seen(all, "j", 7) == "var: uchar j" && seen(all, "j", 11) == ""
+    assert seen(all, "i", 7) == "var: uchar i" && seen(all, "i", 11) == "var: int i"
+}
+
+test "Enter takes the suggestion, and the caret lands between the call's brackets" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = editing("void wait(int ms)\n{\n}\nvoid main(void)\n{\n\t|\n}")?
+        type_in(mut d, "wa")
+        hit_enter(mut d)
+        type_in(mut d, "5")
+        let line = d.ide.editor.lines[5].clone()
+        let rows = d.ide.editor.lines.len()
+        d.close()
+        assert line == "\twait(5)"
+        assert rows == 7
+    }
+}
+
+test "a block keeps the indentation of the line it is typed on" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = editing("void main(void)\n{\n\t|\n}")?
+        type_in(mut d, "whi")
+        hit_enter(mut d)
+        type_in(mut d, "1")
+        let text = d.ide.editor.text()
+        d.close()
+        assert text.contains("\n\twhile (1)\n\t{\n\t}\n}")
+    }
+}
+
+test "nothing is offered in a comment, in quotes, for a new name or after a finished word" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let busy = ""
+        for (text, typed) in [("// |", "wh"), ("/* a\n|\n*/", "wh"), ("x = \"|\";", "wh"), ("int |", "wh"), ("|", "break"), ("x = 0|", "x4")] {
+            let d = editing(text)?
+            type_in(mut d, typed)
+            if d.offers().len() > 0 { busy.push("[$text$typed]") }
+            d.close()
+        }
+        assert busy == ""
+    }
+}
+
+test "the value being typed is counted past inner calls" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = editing("int add(int a, int b)\n{\n}\nvoid main(void)\n{\n\tadd(add(1, 2), |\n}")?
+        let now = d.calling()
+        d.close()
+        let .Some((about, k)) = now else { assert false; return }
+        assert about == "int add(int a, int b)" && k == 1
+    }
+}
+
+test "mistakes show while typing, and go once the code is right" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = editing("#include <reg51.h>\nsbit LED = P1^0;\nvoid main(void)\n{\n\tLED = 0|\n}")?
+        d.ide.editor.insert(" + nope;")
+        d.check_code()
+        let bad = [x.line for x in d.mistakes()]
+        for _ in 0..8 { d.ide.editor.erase(true) }
+        d.ide.editor.insert(";")
+        d.check_code()
+        let left = d.mistakes().len()
+        d.close()
+        assert bad == [5]
+        assert left == 0
+    }
+}

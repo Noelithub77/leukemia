@@ -34,13 +34,16 @@ The programs are not signed, so Windows and macOS may ask before the first start
 
 ## Use
 
-`beil LAB` or `broteus LAB` opens a lab. Either program can show the code, the board, or both.
+`beil LAB` or `broteus LAB` opens a lab. Either program can edit the code, build it and run the board beside it, so one window is enough.
+
+The modern editor suggests names, registers and whole blocks as you type, shows what a call expects, and marks mistakes before you build. Rest the pointer on a word to see what it means, and its value while stopped.
 
 | Key | Does |
 | --- | --- |
 | Ctrl+K | Find a command, lab or part |
 | Ctrl+Enter | Run or pause |
 | F10, F11 | Step over, into |
+| Ctrl+Space, F12 | Suggest, go to declaration |
 | Ctrl+B or Alt+S, Ctrl+I or Alt+D | Code, inspector |
 | Ctrl+Shift+T, Ctrl+Shift+D | Pick a theme, dark or light |
 | Ctrl with +, - or 0 | Zoom everything |
@@ -49,6 +52,8 @@ The programs are not signed, so Windows and macOS may ask before the first start
 On the board: `A` adds a part, `W` wires, `R` rotates, `E` edits, `F` fits, Space runs. On a Mac, Cmd works for all but Ctrl+M.
 
 Both programs open in the modern look and remember your choice. `Ctrl+M` changes only the look: the lab, unsaved code, breakpoints and the running board stay as they are. The legacy look follows the menus, windows and keys students know from the lab. Pictures and videos always use it, so they match lab manuals.
+
+Each program is a 4 MB file. With a lab open it uses about 23 MB of memory: two `broteus` windows on Linux measured 21 and 23 MB (proportional set size, which shares common libraries fairly between programs).
 
 ## Use it from a script or an agent
 
@@ -134,7 +139,7 @@ Clang 23.1.0 to 23.1.7 can miscompile loops. The build works around it, and a ne
 
 ## Why the name
 
-Blood cancer starts with a mutation. So did these: Keil became **b**eil and Proteus became **b**roteus. One letter changed, every line written anew in [Blood](https://github.com/anomalyco/blood), and now they survive on every platform.
+Blood cancer starts with a mutation. So did these: Keil became **b**eil and Proteus became **b**roteus. Rewritten in [Blood](https://github.com/anomalyco/blood), they survive anything.
 
 The illness itself is no joke. If you can, give blood.
 

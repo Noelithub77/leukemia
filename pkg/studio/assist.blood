@@ -1,0 +1,370 @@
+/// What the editor knows while you type: the names in a file, what fits at the caret, and what a
+/// word means. Reads the text alone, so it also works while a program does not build.
+namespace studio
+
+/// Something that can be typed. `kind` names its icon: func, var, bit, type, word, block, file, macro, sfr.
+pub struct Term {
+    pub label: str
+    pub kind: str
+    /// Its declaration or meaning.
+    pub about: str
+    /// Where the file declares it, and the lines that can see it.
+    pub line: Option<u64> = .None
+    pub from: u64 = 0
+    pub to: u64 = EVERYWHERE
+    /// What is typed when it differs from the label. `|` is where the caret goes.
+    pub text: str = ""
+}
+
+const EVERYWHERE: u64 = 1000000000
+
+const SFR_ABOUT: [(str, str); 27] = [
+    ("P0", "Port 0, needs pull-ups as outputs"), ("P1", "Port 1"), ("P2", "Port 2"), ("P3", "Port 3, shared with serial, interrupts and timers"), ("SP", "Stack pointer")
+    ("DPL", "Data pointer, low byte"), ("DPH", "Data pointer, high byte"), ("PCON", "Power control, and SMOD to double the baud rate"), ("TCON", "Timer control: TF1 TR1 TF0 TR0 IE1 IT1 IE0 IT0")
+    ("TMOD", "Timer modes: high four bits timer 1, low four timer 0"), ("TL0", "Timer 0, low byte"), ("TL1", "Timer 1, low byte"), ("TH0", "Timer 0, high byte"), ("TH1", "Timer 1, high byte")
+    ("SCON", "Serial control: SM0 SM1 SM2 REN TB8 RB8 TI RI"), ("SBUF", "Serial data: write to send, read what arrived"), ("IE", "Interrupt enable: EA ET2 ES ET1 EX1 ET0 EX0"), ("IP", "Interrupt priority")
+    ("T2CON", "Timer 2 control"), ("T2MOD", "Timer 2 mode"), ("RCAP2L", "Timer 2 reload, low byte"), ("RCAP2H", "Timer 2 reload, high byte"), ("TL2", "Timer 2, low byte"), ("TH2", "Timer 2, high byte")
+    ("PSW", "Program status: CY AC F0 RS1 RS0 OV P"), ("ACC", "Accumulator"), ("B", "B register")
+]
+
+const BIT_ABOUT: [(str, str); 35] = [
+    ("EA", "All interrupts on"), ("ET0", "Timer 0 interrupt on"), ("ET1", "Timer 1 interrupt on"), ("ET2", "Timer 2 interrupt on"), ("EX0", "External interrupt 0 on"), ("EX1", "External interrupt 1 on"), ("ES", "Serial interrupt on")
+    ("TR0", "Timer 0 runs"), ("TR1", "Timer 1 runs"), ("TR2", "Timer 2 runs"), ("TF0", "Timer 0 overflowed"), ("TF1", "Timer 1 overflowed"), ("TF2", "Timer 2 overflowed")
+    ("IT0", "External interrupt 0 on a falling edge"), ("IT1", "External interrupt 1 on a falling edge"), ("IE0", "External interrupt 0 is waiting"), ("IE1", "External interrupt 1 is waiting")
+    ("RI", "A byte arrived; clear it yourself"), ("TI", "The byte was sent; clear it yourself"), ("REN", "Serial receiving on"), ("SM0", "Serial mode, first bit"), ("SM1", "Serial mode, second bit"), ("SM2", "Serial multiprocessor mode"), ("TB8", "Ninth bit to send"), ("RB8", "Ninth bit received")
+    ("PT0", "Timer 0 first in line"), ("PT1", "Timer 1 first in line"), ("PX0", "External 0 first in line"), ("PX1", "External 1 first in line"), ("PS", "Serial first in line")
+    ("CY", "Carry"), ("AC", "Half carry"), ("OV", "Overflow"), ("RS0", "Register bank, first bit"), ("RS1", "Register bank, second bit")
+]
+
+const LIBRARY: [(str, str, str); 13] = [
+    ("intrins.h", "_nop_", "void _nop_(void)"), ("intrins.h", "_crol_", "unsigned char _crol_(unsigned char value, unsigned char by)"), ("intrins.h", "_cror_", "unsigned char _cror_(unsigned char value, unsigned char by)")
+    ("stdio.h", "printf", "int printf(const char *format, ...)"), ("stdio.h", "sprintf", "int sprintf(char *to, const char *format, ...)"), ("stdio.h", "puts", "int puts(const char *text)")
+    ("string.h", "strlen", "int strlen(const char *text)"), ("string.h", "strcpy", "char *strcpy(char *to, const char *from)"), ("string.h", "strcmp", "int strcmp(const char *a, const char *b)")
+    ("string.h", "memset", "void *memset(void *to, unsigned char value, int count)"), ("string.h", "memcpy", "void *memcpy(void *to, const void *from, int count)")
+    ("stdlib.h", "atoi", "int atoi(const char *text)"), ("stdlib.h", "rand", "int rand(void)")
+]
+
+const HEADERS: [str; 7] = ["reg51.h", "reg52.h", "intrins.h", "stdio.h", "string.h", "stdlib.h", "math.h"]
+
+/// Whole constructs, one line of text a line. Steps of indentation are tabs.
+const BLOCKS: [(str, str, str); 7] = [
+    ("for", "Count with a loop", "for (|; ; )\n{\n}"), ("while", "Loop while something holds", "while (|)\n{\n}"), ("if", "Only when something holds", "if (|)\n{\n}"), ("switch", "Choose by value", "switch (|)\n{\n\tdefault:\n\t\tbreak;\n}")
+    ("main", "Where the program starts", "void main(void)\n{\n\t|\n\twhile (1)\n\t{\n\t}\n}"), ("timer0", "Timer 0 interrupt handler", "void timer0(void) interrupt 1\n{\n\t|\n}"), ("serial", "Serial interrupt handler", "void serial(void) interrupt 4\n{\n\tif (RI)\n\t{\n\t\tRI = 0;\n\t\t|\n\t}\n}")
+]
+
+const TYPES: str = " char int long short float double void signed unsigned bit bool struct union enum uint8_t uint16_t uint32_t int8_t int16_t int32_t __bit "
+const QUALIFIERS: str = " static const extern register volatile code data idata xdata pdata bdata __code __data __idata __xdata "
+
+priv fn sfr_about(name: str) -> str {
+    for x in SFR_ABOUT { if x.0 == name { return x.1.clone() } }
+    for x in BIT_ABOUT { if x.0 == name { return x.1.clone() } }
+    ""
+}
+
+/// The words and marks of one line, without comments. The second result says a comment stays open.
+priv fn pieces(l: str, asm: bool, open: bool) -> (Vec<(u64, str)>, bool) {
+    let (runs, still) = colour(l, asm, open)
+    let out: Vec<(u64, str)> = []
+    for r in runs { let s = l[r.from..r.to].clone(); if !(r.word is .Note) && !s.trim().is_empty() { out.push((r.from, s)) } }
+    (move out, still)
+}
+
+priv fn is_name(s: str) -> bool { !s.is_empty() && letter(s.byte(0)) }
+
+/// Every name a C file declares, in order.
+pub fn c_terms(lines: Vec<str>) -> Vec<Term> {
+    let out: Vec<Term> = []
+    let types: str = TYPES.clone()
+    let open = false
+    let deep: u64 = 0
+    let round: u64 = 0
+    // The function being read, and its first name in `out`.
+    let start: u64 = 0
+    let mine: u64 = 0
+    let kind = ""
+    let named = false
+    let naming = false
+    let typedef = false
+    let base: u64 = 0
+    // Braces that hold first values rather than code.
+    let filling: u64 = 0
+    for n in 0..lines.len() {
+        let l = lines[n].clone()
+        let (words, still) = pieces(l, false, open)
+        open = still
+        if words.len() == 0 { continue }
+        if words[0].1 == "#define" {
+            if words.len() > 1 && is_name(words[1].1) {
+                let value = l[words[1].0 + words[1].1.len()..l.len()].trim().clone()
+                out.push(Term { label: words[1].1.clone(), kind: "macro", about: "#define ${words[1].1} $value", line: .Some(n) })
+                if words.len() > 2 && types.contains(" ${words[2].1} ") { types.push("${words[1].1} ") }
+            }
+            continue
+        }
+        if words[0].1.starts_with("#") { continue }
+        let at: u64 = 0
+        while at < words.len() {
+            let w = words[at].1.clone()
+            let next = if at + 1 < words.len() { words[at + 1].1.clone() } else { "" }
+            at += 1
+            if (w == "sbit" || w == "sfr" || w == "sfr16") && is_name(next) {
+                let end = l.find(";") ?? l.len()
+                out.push(Term { label: next.clone(), kind: if w == "sbit" { "bit" } else { "sfr" }, about: l[0..end].trim().clone(), line: .Some(n) })
+                break
+            }
+            if w == "typedef" { typedef = true; continue }
+            if QUALIFIERS.contains(" $w ") { if !named { kind = if kind.is_empty() { w } else { "$kind $w" } }; continue }
+            if types.contains(" $w ") && !named {
+                if w == "struct" || w == "union" || w == "enum" { naming = true }
+                kind = if kind.is_empty() { w } else { "$kind $w" }
+                base = round
+                continue
+            }
+            if is_name(w) {
+                if naming { naming = false; kind = "$kind $w"; continue }
+                let real = false
+                for t in kind.split(" ") { if !t.is_empty() && types.contains(" $t ") { real = true } }
+                if !real || named { continue }
+                named = true
+                if typedef { types.push("$w "); out.push(Term { label: w.clone(), kind: "type", about: "typedef $kind $w", line: .Some(n) }); continue }
+                if next == "(" && deep == 0 && round == 0 {
+                    let shut = l.find(")") ?? l.len() - 1
+                    out.push(Term { label: w.clone(), kind: "func", about: l[0..shut + 1].trim().clone(), line: .Some(n) })
+                    start = n
+                    mine = out.len()
+                } else {
+                    let size = if next == "[" { let shut = l[words[at].0..l.len()].find("]") ?? 0; l[words[at].0..words[at].0 + shut + 1].clone() } else { "" }
+                    let own = deep > 0 || round > 0
+                    out.push(Term { label: w.clone(), kind: "var", about: "$kind $w$size", line: .Some(n), from: if own { start } else { 0 } })
+                }
+                continue
+            }
+            match w {
+                "*" => { if !named && !kind.is_empty() { kind.push(" *") } }
+                "(" => { round += 1; if named && round == 1 && deep == 0 { kind = ""; named = false } }
+                ")" => { if round > 0 { round -= 1 }; if !named || round <= base { kind = ""; named = false; naming = false } }
+                "," => { if round <= base { if round > 0 { kind = "" }; named = false } }
+                "{" if named || filling > 0 => { filling += 1; round += 1 }
+                "}" if filling > 0 => { filling -= 1; if round > 0 { round -= 1 } }
+                "{" => { deep += 1; kind = ""; named = false; naming = false }
+                "}" => {
+                    if deep > 0 { deep -= 1 }
+                    if deep == 0 { for k in mine..out.len() { if out[k].kind == "var" && out[k].from == start && start > 0 { out[k].to = n } }; mine = out.len() }
+                    kind = ""
+                    named = false
+                }
+                ";" => {
+                    // A declaration without a body: its parameters are seen nowhere else.
+                    if deep == 0 && round == 0 { for k in mine..out.len() { if out[k].from == start && start > 0 && out[k].line == .Some(start) { out[k].to = start } }; mine = out.len() }
+                    if round == 0 { base = 0 }
+                    kind = ""
+                    named = false
+                    naming = false
+                    typedef = false
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Labels and constants of an assembly file.
+pub fn asm_terms(lines: Vec<str>) -> Vec<Term> {
+    let out: Vec<Term> = []
+    for n in 0..lines.len() {
+        let (words, _) = pieces(lines[n], true, false)
+        if words.len() < 2 || !is_name(words[0].1) { continue }
+        let second = std.text.ascii_upper_str(words[1].1)
+        if second == ":" { out.push(Term { label: words[0].1.clone(), kind: "func", about: "label", line: .Some(n) }) }
+        else if second == "EQU" || second == "SET" || second == "BIT" || second == "DATA" { out.push(Term { label: words[0].1.clone(), kind: if second == "BIT" { "bit" } else { "macro" }, about: lines[n].trim().clone(), line: .Some(n) }) }
+    }
+    out
+}
+
+pub fn Desk.in_c(d: Desk) -> bool { std.text.ascii_lower_str(d.session.board.plan.source).ends_with(".c") }
+
+/// Names the chip and the included headers bring along.
+priv fn Desk.given(d: Desk) -> Vec<Term> {
+    let out: Vec<Term> = []
+    for x in mcs51.SFRS { out.push(Term { label: x.name.clone(), kind: "sfr", about: sfr_about(x.name) }) }
+    for x in mcs51.BITS { out.push(Term { label: x.name.clone(), kind: "bit", about: sfr_about(x.name) }) }
+    if d.in_c() { for x in LIBRARY { for l in d.ide.editor.lines { if l.contains("#include") && l.contains(x.0) { out.push(Term { label: x.1.clone(), kind: "func", about: x.2.clone() }); break } } } }
+    out
+}
+
+pub fn Desk.terms(d: Desk) -> Vec<Term> { if d.in_c() { c_terms(d.ide.editor.lines) } else { asm_terms(d.ide.editor.lines) } }
+
+/// Whether a spot lies in a comment or in quotes.
+priv fn Editor.quiet_at(e: Editor, s: Spot, asm: bool) -> bool {
+    let open = false
+    for i in 0..s.line { open = colour(e.lines[i], asm, open).1 }
+    for r in colour(e.lines[s.line], asm, open).0 { if r.from < s.col && s.col <= r.to && (r.word is .Note || (r.word is .Text && e.lines[s.line].byte(r.from) != '<')) { return !(r.word is .Text) || s.col < r.to || r.to - r.from < 2 } }
+    false
+}
+
+/// The start of the word that ends at the caret.
+pub fn Editor.stem(e: Editor) -> u64 {
+    let l = e.lines[e.at.line]
+    let a = e.at.col
+    while a > 0 && (letter(l.byte(a - 1)) || digit(l.byte(a - 1)) || l.byte(a - 1) == '#') { a -= 1 }
+    a
+}
+
+/// What could be typed at the caret, best first. Empty when there is nothing useful to offer.
+pub fn Desk.offers(d: Desk) -> Vec<Term> {
+    let none: Vec<Term> = []
+    if !d.ide.help || !(d.look is .Modern) || !(d.focus is .Editor) { return none }
+    let e = d.ide.editor
+    if e.at != e.mark || e.quiet_at(e.at, !d.in_c()) { return none }
+    let from = e.stem()
+    let l = e.lines[e.at.line].clone()
+    let typed = l[from..e.at.col].clone()
+    if !typed.is_empty() && digit(typed.byte(0)) { return none }
+    let head = l[0..from].trim().clone()
+    let all: Vec<Term> = []
+    if d.in_c() && head.starts_with("#include") {
+        for x in HEADERS { all.push(Term { label: x.clone(), kind: "file", about: "", text: if head.ends_with("<") || head.ends_with("\"") { "" } else { "<$x>" } }) }
+    } else if d.in_c() && typed.starts_with("#") {
+        for x in [("#include", "Use a header"), ("#define", "Name a value")] { all.push(Term { label: x.0.clone(), kind: "word", about: x.1.clone(), text: "${x.0} " }) }
+    } else {
+        // Nothing to suggest where a new name is being made up.
+        let (before_it, _) = pieces(head, !d.in_c(), false)
+        let last = if before_it.len() > 0 { before_it[before_it.len() - 1].1.clone() } else { "" }
+        if d.in_c() && (TYPES.contains(" $last ") && last != "unsigned" && last != "signed" || last == "sbit" || last == "#define") { return none }
+        if typed.len() < 2 && !d.ide.asked { return none }
+        let names = d.terms()
+        // Nearest first: what this function declares, then the rest of the file.
+        for own in [true, false] { for x in names { if (x.from > 0) == own && e.at.line >= x.from && e.at.line <= x.to && x.line != .Some(e.at.line) { all.push(x.twin()) } } }
+        for x in d.given() { all.push(x.twin()) }
+        if d.in_c() {
+            if head.is_empty() { for x in BLOCKS { all.push(Term { label: x.0.clone(), kind: "block", about: x.1.clone(), text: x.2.clone() }) } }
+            for w in C_WORDS.split(" ") { if !w.is_empty() && !w.starts_with("__") { all.push(Term { label: w.clone(), kind: "word", about: "" }) } }
+        } else { for w in A_WORDS.split(" ") { if !w.is_empty() { all.push(Term { label: w.clone(), kind: "word", about: "" }) } } }
+    }
+    let q = std.text.ascii_lower_str(typed)
+    let out: Vec<Term> = []
+    for rank in 0..3u64 {
+        for x in all {
+            let low = std.text.ascii_lower_str(x.label)
+            let fit = if x.label.starts_with(typed) { 0u64 } else if low.starts_with(q) { 1 } else if q.len() > 2 && low.contains(q) { 2 } else { 3 }
+            if fit != rank { continue }
+            let twice = false
+            for y in out { if y.label == x.label && (y.kind == x.kind || x.kind == "word" || x.kind == "sfr" || x.kind == "bit") { twice = true } }
+            if !twice { out.push(x.twin()) }
+        }
+    }
+    // A finished word needs no help, and Enter should then start a new line.
+    if !d.ide.asked { for x in out { if x.label == typed && x.kind != "block" && x.kind != "func" { return none } } }
+    if out.len() > 50 { out.truncate(50) }
+    out
+}
+
+priv fn Term.twin(x: Term) -> Term { Term { label: x.label.clone(), kind: x.kind.clone(), about: x.about.clone(), line: x.line, from: x.from, to: x.to, text: x.text.clone() } }
+
+/// Types the chosen offer in place of the word so far.
+pub fn Desk.take(mut d: Desk, pick: u64) {
+    let all = d.offers()
+    d.ide.help = false
+    d.ide.asked = false
+    if pick >= all.len() { return }
+    let x = all[pick].twin()
+    let e = std.mem.replace(mut d.ide.editor, Editor.new(""))
+    let l = e.lines[e.at.line].clone()
+    let from = e.stem()
+    let pad: u64 = 0
+    while pad < from && (l.byte(pad) == ' ' || l.byte(pad) == '\t') { pad += 1 }
+    let text = if x.text.is_empty() { x.label.clone() } else { x.text.replace("\t", e.step()).replace("\n", "\n${l[0..pad]}") }
+    let after = l[e.at.col..l.len()].trim_start().clone()
+    if x.kind == "func" && d.in_c() && !after.starts_with("(") { text.push(if x.about.contains("(void)") || x.about.contains("()") { "()" } else { "(|)" }) }
+    // Assembly is usually written in one case; follow the letters typed so far.
+    if !d.in_c() && x.kind == "word" && from < e.at.col && l.byte(from) >= 'a' { text = std.text.ascii_lower_str(text) }
+    let to = e.at
+    e.go(Spot { line: to.line, col: from }, false)
+    e.go(to, true)
+    let hole = (try text.find("|")).ok()
+    e.insert(text.replace("|", ""))
+    if hole is .Some(h) {
+        let row: u64 = 0
+        let col = from
+        for i in 0..h { if text.byte(i) == '\n' { row += 1; col = 0 } else { col += 1 } }
+        e.go(Spot { line: to.line + row, col }, false)
+    }
+    let rows = d.ide.rows
+    e.show(rows)
+    d.ide.editor = move e
+}
+
+/// The function whose brackets the caret is in, and which of its values comes next.
+pub fn Desk.calling(d: Desk) -> Option<(str, u64)> {
+    if !(d.look is .Modern) || !(d.focus is .Editor) || !d.in_c() { return .None }
+    let e = d.ide.editor
+    let l = e.lines[e.at.line][0..e.at.col].clone()
+    let (words, _) = pieces(l, false, false)
+    let deep: u64 = 0
+    let at: u64 = 0
+    for k in 0..words.len() {
+        let i = words.len() - 1 - k
+        match words[i].1 {
+            ")" => { deep += 1 }
+            "," => { if deep == 0 { at += 1 } }
+            "(" => {
+                if deep > 0 { deep -= 1; continue }
+                if i == 0 || !is_name(words[i - 1].1) { return .None }
+                let name = words[i - 1].1.clone()
+                // Not where the function itself is written.
+                for x in d.terms() { if x.kind == "func" && x.label == name && x.line != .Some(e.at.line) { return .Some((x.about.clone(), at)) } }
+                for x in d.given() { if x.kind == "func" && x.label == name { return .Some((x.about.clone(), at)) } }
+                return .None
+            }
+            _ => {}
+        }
+    }
+    .None
+}
+
+/// What the word at a spot means, from the place that can see it best.
+pub fn Desk.meaning(d: Desk, s: Spot) -> Option<Term> {
+    let e = d.ide.editor
+    if s.line >= e.lines.len() || e.quiet_at(Spot { line: s.line, col: std.num.min(s.col + 1, e.lines[s.line].len()) }, !d.in_c()) { return .None }
+    let (a, b) = e.word(s)
+    if a == b { return .None }
+    let w = e.lines[s.line][a.col..b.col].clone()
+    let best: Option<Term> = .None
+    for x in d.terms() {
+        if x.label != w || s.line < x.from || s.line > x.to { continue }
+        // A later function of the same name is the one with the body; a nearer variable hides a farther one.
+        if best is .Some(y) { if y.from > x.from { continue } }
+        best = .Some(x.twin())
+    }
+    if best is .Some(_) { return best }
+    for x in d.given() { if x.label == w { return .Some(x.twin()) } }
+    .None
+}
+
+/// Goes to where the word at the caret is declared.
+pub fn Desk.declared(mut d: Desk) {
+    let here = d.ide.editor.at
+    let found = d.meaning(here)
+    if found is .Some(x) { if x.line is .Some(n) {
+        let col = d.ide.editor.lines[n].find(x.label) ?? 0
+        d.ide.editor.go(Spot { line: n, col }, false)
+        let rows = d.ide.rows
+        d.ide.editor.show(rows)
+        d.focus = .Editor
+        return
+    } }
+    d.note = if found is .Some(x) { "${x.label} comes with the chip or a header" } else { "Nothing in this file declares that" }
+}
+
+/// Mistakes to show: the last build's, or while typing the ones found since.
+pub fn Desk.mistakes(d: Desk) -> Vec<lab.Diagnostic> {
+    let from = if d.look is .Modern && d.ide.editor.dirty { d.ide.found } else { d.session.program.diagnostics }
+    [x.clone() for x in from]
+}
+
+/// Asks the compiler about the text on screen without building it.
+pub fn Desk.check_code(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    d.ide.checked = d.ide.editor.turn
+    d.ide.found = lab.check(d.session.source_path(), d.ide.editor.text()) catch { lab.Trouble { .. } => [] }
+}

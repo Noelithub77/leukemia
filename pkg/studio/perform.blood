@@ -22,7 +22,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .Welcome => { d.found = numbered_first(find_labs()); d.titles = [lab_title(n) for n in d.found]; d.dialog = .Start; d.focus = .Path; d.path = ""; d.start = std.num.min(d.found.len(), 1); d.draw_covers() }
         .Open if d.look is .Modern => d.perform(.FindLab)?
         .Open => { d.dialog = .Open; d.path = ""; d.focus = .Path; d.found = find_labs() }
-        .Close => { d.dialog = .None; d.note = ""; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
+        .Close => { d.dialog = .None; d.note = ""; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code && d.shell.typing { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
         .Save => d.save()?
         .About => { d.dialog = .About }
         .Quit => { d.quit = true }
@@ -42,7 +42,7 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
             if d.look is .Legacy && !before && p.ok { d.ide.debugging = false; d.ide.left = 0 }
             d.note = if p.ok { "Built ${p.file}: ${p.image.used} bytes" } else { "Build failed: ${p.count("error")} error(s)" }
             d.ide.issue = .None
-            if !p.ok { d.ide.debugging = false; d.show_issue(0) }
+            if !p.ok { d.ide.debugging = false; d.shell.code = true; d.show_issue(0) }
         }
         .Debug => { d.ide.debugging = !d.ide.debugging; d.running = false; d.ide.left = if d.ide.debugging { 1 } else { 0 }; d.follow() }
         .Reset => { d.session.reset(); d.running = false; d.follow() }
@@ -79,6 +79,8 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .SeekNext | .SeekBack => { let text = d.ide.sought.clone(); d.look_for(text, c is .SeekBack) }
         .SwapOne => { let (a, b) = (d.path.clone(), d.second.clone()); d.ide.sought = a.clone(); if !d.ide.editor.replace(a, b) { d.note = "Cannot find the string '$a'" }; let rows = d.ide.rows; d.ide.editor.show(rows) }
         .SwapAll => { let (a, b) = (d.path.clone(), d.second.clone()); d.ide.sought = a.clone(); d.note = "${d.ide.editor.replace_all(a, b)} occurrence(s) replaced" }
+        .Declared => d.declared()
+        .Suggest => { d.focus = .Editor; d.ide.help = true; d.ide.asked = true; d.ide.offer = 0 }
         .GoLine => { d.dialog = .GoLine; d.path = ""; d.focus = .Path }
         .Mark => d.ide.editor.toggle_mark()
         .NextMark | .LastMark => { d.ide.editor.next_mark(c is .LastMark); let rows = d.ide.rows; d.ide.editor.show(rows) }
@@ -218,8 +220,9 @@ priv fn Desk.in_asm(d: Desk) -> bool { !std.text.ascii_lower_str(d.session.board
 
 /// Puts the caret on a mistake the build found.
 pub fn Desk.show_issue(mut d: Desk, at: u64) {
-    if at >= d.session.program.diagnostics.len() { return }
-    let line = d.session.program.diagnostics[at].line
+    let all = d.mistakes()
+    if at >= all.len() { return }
+    let line = all[at].line
     d.ide.issue = .Some(at)
     if line == 0 { return }
     d.ide.editor.go(Spot { line: line - 1, col: 0 }, false)

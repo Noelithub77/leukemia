@@ -4,29 +4,49 @@ namespace studio
 
 pub enum Goal { Do(Cmd), Lab(str), Part(u64), Line(str) }
 
-pub struct Found { pub label: str, pub keys: str, pub goal: Goal }
+/// `about` says more in a quieter colour. Rows of one `group` stand under its name.
+pub struct Found { pub label: str, pub keys: str, pub goal: Goal, pub icon: str, pub group: str, pub about: str = "" }
 
-priv fn f(label: str, keys: str, c: Cmd) -> Found { Found { label: label.clone(), keys: keys.clone(), goal: .Do(c) } }
+priv fn Found.twin(x: Found) -> Found {
+    let goal: Goal = match x.goal { .Do(c) => .Do(c), .Lab(s) => .Lab(s.clone()), .Part(k) => .Part(k), .Line(s) => .Line(s.clone()) }
+    Found { label: x.label.clone(), keys: x.keys.clone(), goal: move goal, icon: x.icon.clone(), group: x.group.clone(), about: x.about.clone() }
+}
 
 /// Commands in the order people need them. Keys are written as `Ctrl K`, one cap a word.
 priv fn commands(d: Desk) -> Vec<Found> {
-    [
-        f(if d.running { "Pause" } else { "Run" }, "Ctrl Enter", if d.running { .Stop } else { .Run })
-        f("Step over", "F10", .Over), f("Step into", "F11", .Into), f("Step out", "Shift F11", .Out)
-        f("Run to the cursor", "Ctrl F10", .ToCursor), f("Reset", "Ctrl Shift R", .Reset), f("Build", "F7", .Build)
-        f("Find in the code", "Ctrl F", .Seek), f("Replace in the code", "Ctrl H", .Swap), f("Go to line", "Ctrl G", .GoLine), f("Bookmark this line", "Ctrl F2", .Mark), f("Next mistake", "F4", .NextIssue)
-        f("Undo on the board", "Ctrl Z", .SheetUndo), f("Redo on the board", "Ctrl Y", .SheetRedo)
-        f("Breakpoint on this line", "F9", .Break), f("Remove all breakpoints", "", .ClearBreaks)
-        f(if d.shell.code { "Hide code" } else { "Show code" }, "Ctrl B", .CodeSide)
-        f(if d.shell.info { "Hide inspector" } else { "Show inspector" }, "Ctrl I", .InfoSide)
-        f("Registers", "Ctrl 1", .Info { tab: 0 }), f("Memory", "Ctrl 2", .Info { tab: 1 }), f("Serial", "Ctrl 3", .Info { tab: 2 }), f("Assembly", "Ctrl 4", .Info { tab: 3 })
-        f("Add a part", "A", .FindPart), f("Wire", "W", .Wire), f("Rotate part", "R", .Rotate), f("Edit part", "E", .EditPart), f("Delete part", "Del", .Delete), f("Fit the board", "F", .Fit)
-        f(if d.recorder is .Some(_) { "Stop recording" } else { "Record video" }, "Ctrl R", .Film), f("Save picture", "Ctrl P", .Picture)
-        f("New lab", "Ctrl N", .New), f("Open lab", "Ctrl O", .FindLab), f("Save", "Ctrl S", .Save)
-        f(if d.shell.theme == BONE { "Dark colours" } else { "Light colours" }, "Ctrl Shift D", .Dark), f("Change theme", "Ctrl Shift T", .Themes), f("Legacy look", "Ctrl M", .Legacy)
-        f("Zoom in", "Ctrl +", .Bigger), f("Zoom out", "Ctrl -", .Smaller), f("Normal size", "Ctrl 0", .PlainSize)
-        f("Problems on the board", "", .Messages), f("About", "", .About), f("Quit", "", .Quit)
+    let out: Vec<Found> = []
+    let all: [(str, [(str, str, str, Cmd)]); 7] = [
+        ("Run", [
+            (if d.running { "pause" } else { "run" }, if d.running { "Pause" } else { "Run" }, "Ctrl Enter", if d.running { .Stop } else { .Run })
+            ("over", "Step over", "F10", .Over), ("into", "Step into", "F11", .Into), ("out", "Step out", "Shift F11", .Out)
+            ("pass", "Run to the cursor", "Ctrl F10", .ToCursor), ("reset", "Reset", "Ctrl Shift R", .Reset), ("build", "Build", "F7", .Build)
+        ])
+        ("Code", [
+            ("find", "Find in the code", "Ctrl F", .Seek), ("swap", "Replace in the code", "Ctrl H", .Swap), ("goto", "Go to declaration", "F12", .Declared), ("kind-block", "Suggest", "Ctrl Space", .Suggest), ("line", "Go to line", "Ctrl G", .GoLine)
+            ("mark", "Bookmark this line", "Ctrl F2", .Mark), ("warn", "Next mistake", "F4", .NextIssue)
+            ("break", "Breakpoint on this line", "F9", .Break), ("clear", "Remove all breakpoints", "", .ClearBreaks)
+        ])
+        ("Board", [
+            ("part", "Add a part", "A", .FindPart), ("wire", "Wire", "W", .Wire), ("rotate", "Rotate part", "R", .Rotate), ("edit", "Edit part", "E", .EditPart), ("delete", "Delete part", "Del", .Delete)
+            ("undo", "Undo on the board", "Ctrl Z", .SheetUndo), ("redo", "Redo on the board", "Ctrl Y", .SheetRedo)
+            ("fit", "Fit the board", "F", .Fit), ("warn", "Problems on the board", "", .Messages)
+        ])
+        ("Panels", [
+            ("code-side", if d.shell.code { "Hide code" } else { "Show code" }, "Ctrl B", .CodeSide), ("info-side", if d.shell.info { "Hide inspector" } else { "Show inspector" }, "Ctrl I", .InfoSide)
+            ("regs", "Registers", "Ctrl 1", .Info { tab: 0 }), ("memory", "Memory", "Ctrl 2", .Info { tab: 1 }), ("serial", "Serial", "Ctrl 3", .Info { tab: 2 }), ("disasm", "Assembly", "Ctrl 4", .Info { tab: 3 })
+        ])
+        ("Lab", [
+            ("new", "New lab", "Ctrl N", .New), ("open", "Open lab", "Ctrl O", .FindLab), ("save", "Save", "Ctrl S", .Save)
+            (if d.recorder is .Some(_) { "stop" } else { "video" }, if d.recorder is .Some(_) { "Stop recording" } else { "Record video" }, "Ctrl R", .Film), ("camera", "Save picture", "Ctrl P", .Picture)
+        ])
+        ("Look", [
+            (if d.dark() { "light" } else { "dark" }, if d.dark() { "Light colours" } else { "Dark colours" }, "Ctrl Shift D", .Dark), ("theme", "Change theme", "Ctrl Shift T", .Themes), ("look", "Legacy look", "Ctrl M", .Legacy)
+            ("zoom-in", "Zoom in", "Ctrl +", .Bigger), ("zoom-out", "Zoom out", "Ctrl -", .Smaller), ("plain", "Normal size", "Ctrl 0", .PlainSize)
+        ])
+        ("Program", [("about", "About", "", .About), ("quit", "Quit", "", .Quit)])
     ]
+    for g in all { for c in g.1 { if d.can(c.3) { out.push(Found { label: c.1.clone(), keys: c.2.clone(), goal: .Do(c.3), icon: c.0.clone(), group: g.0.clone() }) } } }
+    out
 }
 
 /// How well a label answers the query: 0 is not at all.
@@ -41,24 +61,17 @@ priv fn fits(label: str, query: str) -> u64 {
 
 pub fn Desk.results(d: Desk) -> Vec<Found> {
     let q = d.shell.query
-    let all: Vec<Found> = []
-    for c in commands(d) { if c.goal is .Do(x) { if d.can(x) { all.push(Found { label: c.label.clone(), keys: c.keys.clone(), goal: .Do(x) }) } } }
-    for i in 0..d.found.len() { all.push(Found { label: "Open ${d.titles[i]}", keys: "", goal: .Lab(d.found[i].clone()) }) }
+    let all = commands(d)
+    for i in 0..d.found.len() { all.push(Found { label: "Open ${d.titles[i]}", keys: "", goal: .Lab(d.found[i].clone()), icon: "lab", group: "Your labs" }) }
     if !q.trim().is_empty() {
-        for i in 0..THEMES { all.push(Found { label: "Theme ${theme_name(i)}", keys: "", goal: .Do(.Theme { at: i }) }) }
+        for i in 0..THEMES { all.push(Found { label: "Theme ${theme_name(i)}", keys: "", goal: .Do(.Theme { at: i }), icon: "theme", group: "Look" }) }
         let kinds = board.catalogue()
-        for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}, ${kinds[i].about}", keys: "", goal: .Part(i) }) }
+        for i in 0..kinds.len() { all.push(Found { label: "Add ${kinds[i].name}", keys: "", goal: .Part(i), icon: "part", group: "Board", about: kinds[i].about.clone() }) }
     }
     let out: Vec<Found> = []
-    for rank in [3u64, 2, 1] {
-        for x in all {
-            if fits(x.label, q) != rank { continue }
-            let goal: Goal = match x.goal { .Do(c) => .Do(c), .Lab(s) => .Lab(s.clone()), .Part(k) => .Part(k), .Line(s) => .Line(s.clone()) }
-            out.push(Found { label: x.label.clone(), keys: x.keys.clone(), goal: move goal })
-        }
-    }
+    for rank in [3u64, 2, 1] { for x in all { if fits("${x.label} ${x.about}", q) == rank { out.push(x.twin()) } } }
     let words = [w.clone() for w in q.trim().split(" ")]
-    if words.len() > 1 && find_method(words[0]) is .Some(_) { out.push(Found { label: q.trim().clone(), keys: "Enter", goal: .Line(q.trim().clone()) }) }
+    if words.len() > 1 && find_method(words[0]) is .Some(_) { out.push(Found { label: q.trim().clone(), keys: "", goal: .Line(q.trim().clone()), icon: "command", group: "Command" }) }
     out
 }
 
@@ -107,6 +120,7 @@ pub fn modern_shortcut(key: ui.KeyIn, shift: bool, ctrl: bool, board: bool) -> O
     match key {
         .F { n } => match n {
             2 | 3 | 4 => shortcut(.Ide, key, shift, ctrl)
+            12 => .Some(.Declared)
             // Alt+S and Alt+D.
             108 => .Some(.CodeSide), 109 => .Some(.InfoSide)
             5 => .Some(.RunOrPause), 7 => .Some(.Build), 9 => .Some(.Break)
