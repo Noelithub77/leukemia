@@ -11,14 +11,14 @@
 <meta property="og:title" content="Keil and Proteus, but for every platform">
 <meta property="og:description" content="4 MB each, no virtual machine. For Linux, macOS and Windows.">
 <meta property="og:url" content="https://leukemia.allpyq.in/">
-<meta property="og:image" content="https://leukemia.allpyq.in/card.jpg?4">
+<meta property="og:image" content="https://leukemia.allpyq.in/card.jpg?5">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="broteus.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css?6">
+<link rel="stylesheet" href="style.css?7">
 </head>
 <body>
 <!-- Look after https://blood-lang.org (MIT, Copyright (c) 2026 Anomaly). From Bloodcast's page. See NOTICE in the repository. -->
@@ -38,8 +38,6 @@
       <a href="#programs" data-open="t-beil"><img src="beil.svg" width="72" height="72" alt=""><b><s>Keil</s> beil</b><span>Write and debug C</span></a>
       <a href="#programs" data-open="t-broteus"><img src="broteus.svg" width="72" height="72" alt=""><b><s>Proteus</s> broteus</b><span>Wire and run the board</span></a>
     </div>
-    <p class="lead">Each is <a class="stamp" href="#numbers">4 MB</a> and needs <a class="stamp" href="#numbers">no virtual machine</a>.</p>
-
     <section class="start" aria-label="Install">
       <div class="tabs systems" role="tablist" aria-label="Your system">
         <button role="tab" id="t-linux" aria-controls="p-linux" aria-selected="true">Linux</button>
@@ -56,17 +54,13 @@
   </header>
 
   <section class="band" id="numbers">
-    <div class="rail"><h2>Really light</h2><p>Native on your own system, so there is no Windows to keep around.</p></div>
+    <div class="rail"><h2>Really light</h2><p>What each program takes with a lab open.</p></div>
     <div class="stage">
       <dl class="big">
-        <div><dt>per program</dt><dd>4<small>MB</small></dd></div>
-        <div><dt>virtual machines</dt><dd>0</dd></div>
+        <div><dt>on disk</dt><dd>4<small>MB</small></dd></div>
+        <div><dt>of memory</dt><dd>23<small>MB</small></dd></div>
       </dl>
-      <div class="bars">
-        <p>Megabytes to download, on Windows.</p>
-        <div class="bar us" style="--w:1%"><span>beil + broteus</span><i></i><b>8</b></div>
-        <div class="bar" style="--w:100%"><span><a href="https://www.labcenter.com/free-trial/">Proteus trial</a></span><i></i><b>800</b></div>
-      </div>
+      <div class="free"><p><s>Virtual machine</s></p><p>Not needed. They run on your own system.</p></div>
     </div>
   </section>
 
@@ -83,8 +77,8 @@
           <button type="button" data-look="legacy" aria-pressed="false">classic</button>
         </div>
       </div>
-      <figure role="tabpanel" id="p-beil" aria-labelledby="t-beil"><figcaption>Write C or assembly, stop at a line, and read every register.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-beil-close.avif" width="940" height="692"><img loading="lazy" src="pictures/modern-beil.avif" width="2080" height="1300" alt="beil stopped at a breakpoint, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-beil-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil stopped at a breakpoint, classic look"></picture></div></figure>
-      <figure role="tabpanel" id="p-broteus" aria-labelledby="t-broteus" hidden><figcaption>Draw the board, press run, and watch it work.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-broteus-close.avif" width="940" height="692"><img loading="lazy" src="pictures/modern-broteus.avif" width="2080" height="1300" alt="broteus running a board with a display, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-broteus-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus running a board with a display, classic look"></picture></div></figure>
+      <figure role="tabpanel" id="p-beil" aria-labelledby="t-beil"><figcaption>Write C or assembly, stop at a line, and read every register.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-beil-close.avif?2" width="940" height="692"><img loading="lazy" src="pictures/modern-beil.avif?2" width="2080" height="1300" alt="beil stopped at a breakpoint, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-beil-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-beil.avif" width="2080" height="1300" alt="beil stopped at a breakpoint, classic look"></picture></div></figure>
+      <figure role="tabpanel" id="p-broteus" aria-labelledby="t-broteus" hidden><figcaption>Draw the board, write its code, and watch both run.</figcaption><div class="shot"><picture><source media="(max-width: 720px)" srcset="pictures/modern-broteus-close.avif?2" width="940" height="692"><img loading="lazy" src="pictures/modern-broteus.avif?2" width="2080" height="1300" alt="broteus running a board with a display, modern look"></picture><picture class="legacy"><source media="(max-width: 720px)" srcset="pictures/legacy-broteus-close.avif" width="940" height="692"><img loading="lazy" src="pictures/legacy-broteus.avif" width="2080" height="1300" alt="broteus running a board with a display, classic look"></picture></div></figure>
     </div>
   </section>
 
@@ -126,13 +120,13 @@
     <div class="stage why">
       <p>Blood cancer starts with a mutation. So did these.</p>
       <div class="mutants"><b class="mutant" aria-label="Keil becomes beil"><span aria-hidden="true"><i>K</i><i>b</i></span><span aria-hidden="true">eil</span></b><b class="mutant" aria-label="Proteus becomes broteus"><span aria-hidden="true"><i>P</i><i>b</i></span><span aria-hidden="true">roteus</span></b></div>
-      <p>One letter changed, every line written anew in <a href="https://blood-lang.org/">Blood</a>, and now they survive on every platform.</p>
+      <p class="vow">Rewritten in <a href="https://blood-lang.org/">Blood</a>, they <strong>survive anything.</strong></p>
       <p>The illness itself is no joke. If you can, <a class="stamp" href="https://www.who.int/campaigns/world-blood-donor-day">give blood</a>.</p>
     </div>
   </section>
 </main>
 <footer><canvas class="pool" aria-hidden="true"></canvas><span>Free software under GPL-3.0. Simulates AT89C51 and AT89S52 chips. Not affiliated with Arm Keil, Labcenter or Blood.</span></footer>
-<script src="page.js?6"></script>
-<script src="play.js?6"></script>
+<script src="page.js?7"></script>
+<script src="play.js?7"></script>
 </body>
 </html>
