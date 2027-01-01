@@ -3,7 +3,7 @@
 # scripts/env copies it to build/toolchain/bin: Blood trusts headers under the compiler's own
 # prefix, and picks compiler flags by a file name that contains "clang".
 prefix="$(cd "$(dirname "$0")/.." && pwd)"
-libs="$prefix/older-linux.o -lwgpu_native -lwayland-client -lwayland-cursor -lxkbcommon -lfreetype -lharfbuzz -lfontconfig -lxcb -lxcb-randr -lm"
+libs="$prefix/older-linux.o -Wl,--pack-dyn-relocs=none -lwgpu_native -lwayland-client -lwayland-cursor -lxkbcommon -lfreetype -lharfbuzz -lfontconfig -lxcb -lxcb-randr -lm"
 for a in "$@"; do case $a in -c|-E|-S|-fsyntax-only|--version|-v|-print-*|-dumpmachine|-dumpversion) libs= ;; esac; done
 # Clang 23.1.0 to 23.1.7 miscompile some vectorized loops at -O2; 23.1.8 has the fix.
 novec=

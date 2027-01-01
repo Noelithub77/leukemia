@@ -22,21 +22,24 @@ for ($i = 0; $i -lt 60 -and -not (Wizard); $i++) { Start-Sleep -Milliseconds 500
 if (-not (Wizard)) { Fail 'the setup did not open' }
 "ok    the command opens the setup"
 $shell = New-Object -ComObject WScript.Shell
+# GitHub's ARM computers open a prompt of their own, which would take the keys.
+Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
 # Programs, extras, summary: Enter is Next, then Install.
-foreach ($page in 1..3) {
-    [void]$shell.AppActivate((Wizard).Id); Start-Sleep -Milliseconds 700
+for ($page = 1; $page -le 12 -and -not (Test-Path "$app\bin"); $page++) {
+    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep -Milliseconds 700
     Picture $page
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 700
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 1300
 }
 # The setup also gets the compiler and ffmpeg, and then waits on its last page.
 $started = Get-Date
 while (-not ((Test-Path "$app\bin\broteus.exe") -and (Get-Command sdcc, 'C:\Program Files\SDCC\bin\sdcc.exe' -ErrorAction SilentlyContinue))) {
-    if (((Get-Date) - $started).TotalSeconds -gt 240) { Fail 'the setup did not finish' }
+    Picture 'working'
+    if (((Get-Date) - $started).TotalSeconds -gt 420) { Fail 'the setup did not finish' }
     Start-Sleep 2
 }
 # Its last page offers to open broteus. Take it up on that.
 for ($i = 0; $i -lt 120 -and (Wizard); $i++) {
-    [void]$shell.AppActivate((Wizard).Id); Start-Sleep 1
+    [void]$shell.AppActivate('Setup - Leukemia'); Start-Sleep 1
     Picture 'last'
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
 }

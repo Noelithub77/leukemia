@@ -11,6 +11,7 @@ is() { if printf '%s' "$2" | grep -qF -- "$3"; then echo "ok    $1"; else echo "
 if [ "$(uname)" = Linux ]; then
     newest=$(objdump -T "$beil" "$broteus" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
     [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "FAIL  it needs $newest, newer than Ubuntu 22.04 has; see scripts/older-linux.c"; exit 1; }
+    if objdump -p "$beil" "$broteus" | grep -q GLIBC_ABI_DT_RELR; then echo 'FAIL  it needs packed relocations, which Ubuntu 22.04 cannot read'; exit 1; fi
     echo "ok    it starts on systems from 2022 on ($newest)"
 fi
 is 'it says its version' "$(ask "$beil" --version)" "$(scripts/version)"

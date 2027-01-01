@@ -38,11 +38,31 @@ pub fn tool(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
     name.clone()
 }
 
+/// The folder of `cc1` in Fedora's package, such as /usr/libexec/sdcc/x86_64-redhat-linux-gnu/12.1.0.
+priv fn fedora_preprocessor() -> Option<str> needs { std.sys.Fs } {
+    let base = "/usr/libexec/sdcc"
+    for system in std.sys.Fs.list(base) catch { std.sys.IoError { .. } => { return .None } } {
+        if !system.name.contains("-linux") { continue }
+        for version in std.sys.Fs.list("$base/${system.name}") catch { std.sys.IoError { .. } => { continue } } {
+            let at = "$base/${system.name}/${version.name}"
+            let _ = std.sys.Fs.stat("$at/cc1") catch { std.sys.IoError { .. } => { continue } }
+            return .Some(at)
+        }
+    }
+    .None
+}
+
 /// SDCC 4.5 and 4.6 for Windows ship their preprocessor as `cc1`, which Windows will not start
 /// without `.exe`. A copy with the right name, in a folder of our own, is found through this
-/// environment. `None` where nothing needs mending.
+/// environment. Fedora has it under a folder the compiler does not search. `None` where nothing
+/// needs mending.
 pub fn compiler_env() -> Option<Vec<str>> needs { std.sys.Env, std.sys.Fs } {
-    if !(std.os.target() is .Windows) { return .None }
+    if !(std.os.target() is .Windows) {
+        let .Some(at) = fedora_preprocessor() else { return .None }
+        let out: Vec<str> = ["COMPILER_PATH=$at"]
+        for k in ["PATH", "HOME", "LANG", "TMPDIR"] { if std.sys.Env.var(k) is .Some(v) { out.push("$k=$v") } }
+        return .Some(out)
+    }
     let own = std.path.join(data_home(), "leukemia/sdcc")
     let ours = std.path.join(own, "cc1.exe")
     let folders: Vec<str> = [slashes(std.path.parent(tool("sdcc")) ?? "")]
