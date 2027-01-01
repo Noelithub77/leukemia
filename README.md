@@ -53,7 +53,7 @@ On the board: `A` adds a part, `W` wires, `R` rotates, `E` edits, `F` fits, Spac
 
 Both programs open in the modern look and remember your choice. `Ctrl+M` changes only the look: the lab, unsaved code, breakpoints and the running board stay as they are. The legacy look follows the menus, windows and keys students know from the lab. Pictures and videos always use it, so they match lab manuals.
 
-Each program is a 4 MB file. With a lab open it uses about 23 MB of memory: two `broteus` windows on Linux measured 21 and 23 MB (proportional set size, which shares common libraries fairly between programs).
+Each program is a 4 MB file. With a lab open it uses about 73 MB of memory, and nearly half of that is the graphics driver. Measured on Linux as proportional set size, which splits shared libraries fairly between programs, on a fresh `broteus` window with nothing swapped out.
 
 ## Use it from a script or an agent
 
