@@ -80,8 +80,8 @@ draw() {
     n=0
     for i in $items; do
         eval "on=\$$i"
-        if [ $n = "$at" ]; then point="$red›$off"; else point=' '; fi
-        if [ "$on" = 1 ]; then mark="$red■$off"; else mark="$dim□$off"; fi
+        if [ $n = "$at" ]; then point="${red}›$off"; else point=' '; fi
+        if [ "$on" = 1 ]; then mark="${red}■$off"; else mark="${dim}□$off"; fi
         printf '\r\033[K  %s %s  %s%-9s%s %s%s%s\n' "$point" "$mark" "$bold" "$i" "$off" "$dim" "$(about "$i")" "$off"
         n=$((n + 1))
     done >/dev/tty
