@@ -18,7 +18,7 @@ ICONS = {
     "zoom-in": "zoom-in", "zoom-out": "zoom-out", "fit": "maximize", "step": "step-forward", "light": "sun", "dark": "moon",
     "down": "chevron-down", "close": "x", "warn": "triangle-alert", "ok": "circle-check", "sheet": "circuit-board", "code": "code",
     "split": "columns-2", "camera": "camera", "video": "video", "look": "layers", "code-side": "panel-left", "info-side": "panel-right", "find": "search", "edit": "pencil", "film": "circle-dot",
-    "lab": "flask-conical", "theme": "palette", "mark": "bookmark", "line": "hash", "swap": "replace", "part": "cpu", "about": "info", "quit": "log-out",
+    "lab": "flask-conical", "theme": "palette", "mark": "bookmark", "line": "hash", "swap": "replace", "part": "cpu", "about": "info", "update": "refresh-cw", "quit": "log-out",
     "plain": "scan", "pass": "circle-play", "enter": "corner-down-left",
     "kind-func": "square-function", "kind-var": "variable", "kind-bit": "toggle-right", "kind-type": "braces", "kind-word": "letter-text", "kind-block": "zap", "kind-file": "file-code", "kind-macro": "hash", "goto": "locate",
 }

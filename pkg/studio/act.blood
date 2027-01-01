@@ -74,5 +74,5 @@ pub enum Cmd {
     Legacy, Modern, SwapLook, GotIt, Dark, Themes, Theme { at: u64 }
     Bigger, Smaller, PlainSize
     Find, FindPart, FindLab, CodeSide, InfoSide, Info { tab: u64 }, RunOrPause, EditPart, ShowIde, ShowSheet, ShowSplit
-    Picture, Film, Messages, About, Close, Quit
+    Picture, Film, Messages, About, CheckUpdate, UpdateLater, Restart, Close, Quit
 }

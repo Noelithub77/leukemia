@@ -1,0 +1,29 @@
+#!/bin/sh
+# Lets the installer update an old copy to the latest public release, in a home of its own.
+set -e
+cd "$(dirname "$0")/../.."
+here=$PWD home=$(mktemp -d)
+trap 'rm -rf "$home"' EXIT
+if [ "$(uname)" = Darwin ]; then bin=$home/Applications/beil.app/Contents/MacOS other=$home/Applications/broteus.app
+else bin=$home/.local/share/leukemia/bin other=$home/.local/share/leukemia/bin/broteus; fi
+old() { mkdir -p "$bin"; printf '#!/bin/sh\necho beil 0.0.1\n' > "$bin/old"; chmod +x "$bin/old"; mv -f "$bin/old" "$bin/beil"; }
+run() { env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@" sh "$here/install/install.sh" --update "$from" > "$home/log" 2>&1 || true; }
+# The stage it left, and the version the program then has.
+now() { echo "$(cut -d' ' -f1 "$home/.local/state/leukemia/update") $("$bin/beil" --version)"; }
+is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: $2, not $3"; cat "$home/log"; exit 1; fi; }
+
+from=0.0.1
+old
+run HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9
+is 'without a connection the old one stays' "$(now)" 'failed beil 0.0.1'
+run LANG=C & run LANG=C; wait
+new=$("$bin/beil" --version | cut -d' ' -f2)
+[ "$new" != 0.0.1 ]
+is 'two checks at once install it' "$(now)" "ready beil $new"
+is 'a program that was not there stays away' "$(ls -d "$other" 2>/dev/null)" ''
+run LANG=C
+is 'a window still open from before is told to restart' "$(now)" "ready beil $new"
+from=$new
+run LANG=C
+is 'the new one knows it is the latest' "$(now)" "latest beil $new"
+is 'nothing is left behind' "$(ls "$home/.local/state/leukemia")" update

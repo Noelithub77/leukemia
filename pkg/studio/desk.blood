@@ -36,6 +36,8 @@ pub struct Shell {
 pub struct Desk {
     pub session: lab.Session
     pub home: View
+    /// The program this is, whatever view it shows now.
+    pub opened_as: View
     pub look: Look = .Legacy
     pub shell: Shell
     /// How large the whole interface is drawn, in either look.
@@ -80,6 +82,7 @@ pub struct Desk {
     pub copied: Option<str> = .None
     pub wants_paste: bool = false
     pub quit: bool = false
+    pub update: Update
     /// Schematics before and after the current one, for undo on the sheet.
     pub past: Vec<board.Schematic>
     pub future: Vec<board.Schematic>
@@ -92,14 +95,14 @@ pub fn Desk.open(path: str, home: View) -> Desk needs { std.sys.Fs } fails { lab
     let session = lab.Session.open(path)?
     let source = session.source_text()?
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(source), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
+    Desk { session: move session, home, opened_as: home, update: Update {}, ide: Ide.new(source), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// A desk with nothing on it but a chip.
 pub fn Desk.blank(home: View) -> Desk {
     let session = lab.Session.blank()
     let bench = Bench.new(session.board.plan)
-    Desk { session: move session, home, ide: Ide.new(""), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
+    Desk { session: move session, home, opened_as: home, update: Update {}, ide: Ide.new(""), bench: move bench, shell: Shell { info: !(home is .Schematic) }, camera: .None, recorder: .None, found: [], titles: [], covers: [], past: [], future: [] }
 }
 
 /// Finishes a running recording and frees the desk. Every desk must end here.

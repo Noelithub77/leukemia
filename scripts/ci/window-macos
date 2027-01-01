@@ -3,7 +3,7 @@
 name=$1 out=build/try failed=0
 mkdir -p $out
 keys() { osascript -e "tell application \"System Events\" to $1" || failed=1; sleep 0.7; }
-open -a "$HOME/Applications/$name.app" --args "$PWD/labs/lab2-lcd-16x2"
+open --env LEUKEMIA_UPDATE=off -a "$HOME/Applications/$name.app" --args "$PWD/labs/lab2-lcd-16x2"
 sleep 4
 if pgrep -x "$name" > /dev/null; then echo "ok    $name opens"; else echo "FAIL  $name is not running"; exit 1; fi
 screencapture -x $out/$name-1-hello.png

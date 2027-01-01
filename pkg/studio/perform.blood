@@ -25,6 +25,9 @@ pub fn Desk.perform(mut d: Desk, c: Cmd) needs { std.sys.Env, std.sys.Fs, std.sy
         .Close => { d.dialog = .None; d.note = ""; d.bench.picking = false; d.bench.messages = false; d.shell.finding = false; d.shell.trying = .None; d.focus = if d.look is .Modern { if d.shell.code && d.shell.typing { .Editor } else { .None } } else if d.home is .Schematic { .None } else { .Editor } }
         .Save => d.save()?
         .About => { d.dialog = .About }
+        .CheckUpdate => { d.look_for_update(); d.update.shown = true }
+        .UpdateLater => { d.update.shown = false }
+        .Restart => d.restart()?
         .Quit => { d.quit = true }
         .Undo => d.ide.editor.undo(false)
         .Redo => d.ide.editor.undo(true)

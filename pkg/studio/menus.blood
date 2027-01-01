@@ -57,7 +57,7 @@ priv fn ide_menus() -> Vec<Menu> {
         menu("Tools", [no("Set-up PC-Lint..."), no("Lint"), no("Configure Merge Tool..."), gap(), no("Customize Tools Menu...")])
         menu("SVCS", [no("Configure Software Version Control...")])
         menu("Window", [no("Reset View to Defaults"), no("Split"), no("Close All"), gap(), e("main editor", "", .ShowIde)])
-        menu("Help", [no("Open Books Window"), no("Simulated Peripherals for 'AT89C51'"), gap(), e("About leukemia...", "", .About)])
+        menu("Help", [no("Open Books Window"), no("Simulated Peripherals for 'AT89C51'"), gap(), e("Check for Updates...", "", .CheckUpdate), e("About leukemia...", "", .About)])
     ]
 }
 
@@ -89,7 +89,7 @@ priv fn sheet_menus() -> Vec<Menu> {
         menu("Library", [e("Pick Parts...", "P", .Parts), no("Make Device..."), no("Packaging Tool..."), no("Library Manager...")])
         menu("Template", [no("Goto Master Sheet"), no("Set Design Colours..."), no("Set Graph & Trace Colours..."), no("Set Graphics Styles..."), no("Set Text Styles...")])
         menu("System", [no("System Settings..."), no("Text Viewer..."), gap(), no("Set Animation Options..."), no("Set Simulator Options...")])
-        menu("Help", [no("Schematic Capture Help"), no("Simulation Help"), gap(), e("About leukemia...", "", .About)])
+        menu("Help", [no("Schematic Capture Help"), no("Simulation Help"), gap(), e("Check for Updates...", "", .CheckUpdate), e("About leukemia...", "", .About)])
     ]
 }
 

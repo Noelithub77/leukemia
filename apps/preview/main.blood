@@ -101,6 +101,17 @@ priv fn draw_all() needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHo
             d.perform(.Swap)?
             shoot(mut d, mut cam, "$tone-replace")?
             d.perform(.Close)?
+            d.update.version = "0.1.20"
+            d.update.shown = true
+            for (stage, name) in [(studio.Stage.Ready, "ready"), (.Latest, "latest"), (.Failed, "failed")] {
+                d.update.stage = stage
+                shoot(mut d, mut cam, "$tone-update-$name")?
+            }
+            d.look = .Legacy
+            d.update.stage = .Ready
+            shoot(mut d, mut cam, "$tone-update-classic")?
+            d.look = .Modern
+            d.update.shown = false
             d.hello = true
             shoot(mut d, mut cam, "$tone-hello")?
             d.look = .Legacy

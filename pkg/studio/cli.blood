@@ -118,7 +118,7 @@ priv fn read_steps() -> Vec<str> needs { std.sys.Stdio } fails { lab.Trouble } {
     [l.clone() for l in t.split("\n")]
 }
 
-priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } fails { lab.Trouble } {
+priv fn command(app: str, home: View, args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } fails { lab.Trouble } {
     let verb = if args.len() > 0 { args[0].clone() } else { "" }
     match verb {
         "" => { return open_window("", home)? }
@@ -170,7 +170,7 @@ priv fn start_desk(args: Vec<str>, home: View) -> Desk needs { std.sys.Env, std.
     if args.len() > 1 { Desk.open(find_lab(args[1])?, home)? } else { Desk.blank(home) }
 }
 
-pub fn run_app(app: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
+pub fn run_app(app: str, home: View) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ui.WindowHost } {
     let args = std.os.args()
     command(app, home, args) catch { lab.Trouble { message } => { std.sys.Stdio.eprintln("$app: $message"); 1 } }
 }

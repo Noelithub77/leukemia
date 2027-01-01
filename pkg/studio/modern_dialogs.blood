@@ -15,10 +15,10 @@ pub fn float_card(mut p: Paper, room: Area, w: f64, high: f64, h: Hue, away: Act
 }
 
 /// Every button of the modern look with words on it. It ends at `right` and returns where it starts.
-/// The main one of a card shows the Enter key that also presses it.
-pub fn word_button(d: Desk, mut p: Paper, right: f64, mid: f64, words: str, act: Act, main: bool = true) -> f64 {
+/// The main one of a card shows the Enter key that also presses it, unless `enter` is off.
+pub fn word_button(d: Desk, mut p: Paper, right: f64, mid: f64, words: str, act: Act, main: bool = true, enter: bool = true) -> f64 {
     let h = d.hue()
-    let w = std.f64.ceil(width(words, .Bold, 13.0) + (if main { 54.0 } else { 30.0 }))
+    let w = std.f64.ceil(width(words, .Bold, 13.0) + (if main && enter { 54.0 } else { 30.0 }))
     let a = area(std.f64.floor(right - w), std.f64.floor(mid - 17.0), w, 34.0)
     let near = a.holds(d.pointer_x, d.pointer_y)
     p.hit(a, act)
@@ -32,7 +32,8 @@ pub fn word_button(d: Desk, mut p: Paper, right: f64, mid: f64, words: str, act:
     let face = if near { mix(h.red, 0xFFFFFF, 0.08) } else { mix(h.red, 0x000000, 0.08) }
     p.over()
     p.box(a, face, 9.0, 1.0, mix(face, 0xFFFFFF, 0.2))
-    p.text(a.x + 16.0, mid, words, 0xFFFFFF, .Bold, 13.0)
+    p.text(a.x + (if enter { 16.0 } else { 15.0 }), mid, words, 0xFFFFFF, .Bold, 13.0)
+    if !enter { return a.x }
     let soft = mix(face, 0xFFFFFF, 0.62)
     let x = a.right() - 15.0
     p.path([(x, mid - 4.0), (x, mid + 1.5), (x - 10.0, mid + 1.5)], soft, 1.4)

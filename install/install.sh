@@ -4,9 +4,11 @@
 #   curl -fsSL https://leukemia.allpyq.in/install.sh | sh
 # Without questions: add `-s -- --yes`, or name what you want, as in `-s -- beil`.
 # To remove it: `-s -- --remove`. Labs are always kept.
+# The programs run `--update VERSION` by themselves; see pkg/studio/update.blood.
 set -eu
 
-site=https://github.com/Noelithub77/leukemia/releases/latest/download
+releases=https://github.com/Noelithub77/leukemia/releases
+site=$releases/latest/download
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 home="$data/leukemia"
 bin="$HOME/.local/bin"
@@ -44,7 +46,8 @@ if ! has sdcc && [ ! -x /opt/homebrew/bin/sdcc ]; then sdcc=1; fi
 if ! has ffmpeg && [ ! -x /opt/homebrew/bin/ffmpeg ]; then ffmpeg=1; fi
 if [ "$system" = Linux ] && has fc-list && ! fc-list | grep -q 'Liberation'; then fonts=1; fi
 
-ask=1
+ask=1 running=''
+if [ "${1:-}" = --update ]; then running=${2:?}; set -- --yes; fi
 for a in "$@"; do
     case "$a" in
         --yes|-y) ask= ;;
@@ -119,12 +122,41 @@ choose() {
     trap - EXIT INT TERM
 }
 
+# An update brings only the programs that are here, and tells them how it goes in one line.
+if [ -n "$running" ]; then
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/leukemia/update" latest=$running
+    mkdir -p "$(dirname "$state")"
+    tell() { echo "$1 $latest $(date +%s)" > "$state.$$" && mv -f "$state.$$" "$state"; }
+    # Both programs may look at once. The second waits, then finds the work done.
+    lock="$state.lock" tries=0
+    until mkdir "$lock" 2>/dev/null; do
+        if [ -n "$(find "$lock" -prune -mmin +15 2>/dev/null)" ]; then rmdir "$lock" 2>/dev/null || true; fi
+        tries=$((tries + 1)); [ $tries -lt 300 ] || exit 1
+        sleep 2
+    done
+    work='' told=''
+    trap 'rm -rf "$work"; rmdir "$lock" 2>/dev/null || true; [ -n "$told" ] || tell failed' EXIT
+    trap 'exit 130' INT TERM HUP
+    latest=$(curl -fsSLo /dev/null -w '%{url_effective}' "$releases/latest")
+    latest=${latest##*/v}
+    case $latest in ''|*[!0-9.]*) latest=$running; exit 1 ;; esac
+    if [ "$latest" = "$running" ]; then tell latest; told=1; exit 0; fi
+    old=''
+    for n in beil broteus; do
+        if [ "$system" = Darwin ]; then place="$apps/$n.app/Contents/MacOS/$n"; else place="$home/bin/$n"; fi
+        if [ ! -e "$place" ]; then eval "$n=0"; elif [ "$("$place" --version 2>/dev/null)" != "$n $latest" ]; then old=1; fi
+    done
+    if [ -z "$old" ]; then tell ready; told=1; exit 0; fi
+    tell getting
+    site=$releases/download/v$latest sdcc='' ffmpeg='' fonts=''
+fi
+
 printf '\n  %s%sleukemia%s  %sKeil and Proteus, but for every platform%s\n\n' "$bold" "$red" "$off" "$dim" "$off"
 if [ -n "$ask" ]; then choose; fi
 [ "$beil$broteus" != 00 ] || die "Nothing was ticked, so nothing was installed."
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+[ -n "$running" ] || trap 'rm -rf "$work"' EXIT
 if [ -n "${LEUKEMIA_ARCHIVE:-}" ]; then
     cp "$LEUKEMIA_ARCHIVE" "$work/$archive"
 else
@@ -152,8 +184,11 @@ for n in beil broteus; do
     [ "$on" = 1 ] || continue
     if [ "$system" = Darwin ]; then
         mkdir -p "$apps"
+        # Copied beside the old one first, so a full disk leaves that one whole.
+        rm -rf "$apps/.$n.new"
+        cp -R "$from/$n.app" "$apps/.$n.new"
         rm -rf "$apps/$n.app"
-        cp -R "$from/$n.app" "$apps/"
+        mv "$apps/.$n.new" "$apps/$n.app"
         ln -sf "$apps/$n.app/Contents/MacOS/$n" "$bin/$n"
     else
         mkdir -p "$home/bin" "$data/applications" "$data/icons/hicolor/scalable/apps"
@@ -176,6 +211,8 @@ END
     fi
     done_ "$n"
 done
+
+if [ -n "$running" ]; then tell ready; told=1; exit 0; fi
 
 # Helpers come from the system's own package manager.
 packages=''

@@ -49,6 +49,7 @@ Run `blood pkg lock` after changing a `package.blood`.
 - **Small pictures of the interface** are real frames: paint a `Paper`, then `p.miniature` it. Never ship a screenshot inside the program.
 - **Alt with a letter** arrives as a key on Windows but as text on Linux and Mac; see `from_input`.
 - **`icons_modern.blood` is generated** by `scripts/icons.py`. Do not edit it.
+- **Updates** are done by `install/install.sh --update` and `install/install.ps1`, served from the site, so old versions always run the newest ones: keep their arguments and the one-line state file working. `update.blood` only starts them and shows the card. `scripts/ci/update` checks them.
 - **Pushing releases.** A push to `master` that touches the programs and passes every check becomes the latest public release. The version comes from the run number; leave `VERSION` at its development value.
 - Never add vendor artwork, icons or code. Never name real students in labs.
 

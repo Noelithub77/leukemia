@@ -43,7 +43,7 @@ priv fn commands(d: Desk) -> Vec<Found> {
             (if d.dark() { "light" } else { "dark" }, if d.dark() { "Light colours" } else { "Dark colours" }, "Ctrl Shift D", .Dark), ("theme", "Change theme", "Ctrl Shift T", .Themes), ("look", "Legacy look", "Ctrl M", .Legacy)
             ("zoom-in", "Zoom in", "Ctrl +", .Bigger), ("zoom-out", "Zoom out", "Ctrl -", .Smaller), ("plain", "Normal size", "Ctrl 0", .PlainSize)
         ])
-        ("Program", [("about", "About", "", .About), ("quit", "Quit", "", .Quit)])
+        ("Program", [("update", if d.update.stage is .Ready { "Restart to update" } else { "Check for updates" }, "", if d.update.stage is .Ready { .Restart } else { .CheckUpdate }), ("about", "About", "", .About), ("quit", "Quit", "", .Quit)])
     ]
     for g in all { for c in g.1 { if d.can(c.3) { out.push(Found { label: c.1.clone(), keys: c.2.clone(), goal: .Do(c.3), icon: c.0.clone(), group: g.0.clone() }) } } }
     out

@@ -25,6 +25,8 @@ env:
   BLOOD_VERSION: 0.0.30
   # Releases must start on older processors too.
   BLOOD_CPU: generic
+  # A program under test must not replace itself.
+  LEUKEMIA_UPDATE: "off"
 
 jobs:
   linux:
@@ -60,6 +62,7 @@ jobs:
         run: |
           LEUKEMIA_ARCHIVE=$PWD/build/leukemia-linux-x86_64.tar.gz sh install/install.sh --yes
           cd ~ && ~/.local/bin/broteus do lab2 "run 1s" lcd | grep 'Hello, 8051!'
+      - run: scripts/ci/update
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
@@ -112,6 +115,7 @@ jobs:
         if: always()
         timeout-minutes: 4
         run: scripts/ci/window-macos broteus && scripts/ci/window-macos beil
+      - run: scripts/ci/update
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.system == 'macos-15'
         with:
@@ -180,6 +184,10 @@ jobs:
         if: always()
         shell: bash
         run: scripts/test
+      # Last, since it replaces the programs that were just checked with the public ones.
+      - name: Update it
+        shell: pwsh
+        run: scripts/ci/update.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows

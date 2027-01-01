@@ -82,6 +82,7 @@ pub fn Desk.picture(mut d: Desk, w: f64, h: f64, scale: f64 = 1.0) -> Paper {
     let p = Paper.new(w / size, h / size, scale * size)
     paint(d, mut p, d.home, d.look, false)
     if d.hello { d.hello_card(mut p) }
+    draw_update(d, mut p)
     draw_tip(d, mut p)
     let top = d.ide.editor.top
     for x in p.hits { if x.act is .Editor {
@@ -104,7 +105,7 @@ pub fn key_names(keys: str) -> str { if mac() && !keys.ends_with("M") && !keys.e
 /// The chosen size, held back where a narrow window could not fit it.
 priv fn Desk.shown_size(d: Desk, w: f64) -> f64 { std.num.max(std.num.min(d.size, w / 640.0), 0.5) }
 
-pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
+pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, ui.WindowHost } fails { lab.Trouble } {
     let title = if home is .Schematic { "broteus" } else { "beil" }
     let sh = ui.Window.open(1280.0, 800.0, title, ui.tokens.Theme.Light, ui.SurfaceMode.Standard { min_w_pt: 760.0, min_h_pt: 480.0 })
     if !sh.is_open() { fail lab.Trouble { message: "could not open a window; `$title help` lists the commands that work without one" } }
@@ -178,6 +179,7 @@ pub fn open_window(path: str, home: View) -> u8 needs { std.sys.Env, std.sys.Fs,
             if d.ide.editor.dirty && d.ide.checked != turn && now - typed_at > 700000000 { d.check_code(); changed = true }
             if !d.ide.rest && now - moved_at > 350000000 { d.ide.rest = true; changed = true }
         }
+        if d.tend_update(now, (std.sys.Clock.wall().ns / 1000000000).to_u64()) { changed = true }
         // A message floats over the modern look for four seconds; the legacy status bar keeps it.
         if d.note != said { said = d.note.clone(); said_at = now; changed = true }
         if d.look is .Modern && !d.note.is_empty() && now - said_at > 4000000000 { d.note = ""; said = ""; changed = true }

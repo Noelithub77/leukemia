@@ -1,0 +1,30 @@
+namespace studio
+
+test "a day passes between checks, but a failed, unfinished or unreadable one is repeated at once" {
+    let at: u64 = 1767250000
+    assert !update_due("latest 0.1.20 $at\n", at + 86399)
+    assert !update_due("ready 0.1.20 $at\n", at + 60)
+    assert update_due("latest 0.1.20 $at\n", at + 86400)
+    // A clock that was once set far ahead must not stop updates for good.
+    assert update_due("latest 0.1.20 ${at + 1000000}\n", at)
+    for s in ["", "failed 0.1.20 $at", "checking 0.1.20 $at", "latest 0.1.20", "latest 0.1.20 soon"] { assert update_due(s, at) }
+}
+
+test "the update card leaves the keys alone, and goes away when told to" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let d = Desk.open(lab_path("labs/lab1-led-blink"), .Ide)?
+        d.look = .Modern
+        d.focus = .Editor
+        d.update.stage = .Ready
+        d.update.version = "0.1.20"
+        d.update.shown = true
+        let p = d.picture(1280.0, 800.0)
+        d.handle(.Text { text: "q" }, p)
+        let typed = d.ide.editor.text().contains("q")
+        let offered = click(mut d, .Do(.UpdateLater))
+        let gone = !d.update.shown
+        let quit = d.quit
+        d.close()
+        assert typed && offered && gone && !quit
+    }
+}

@@ -32,6 +32,12 @@ The programs are not signed, so Windows and macOS may ask before the first start
 
 ![beil stopped at a breakpoint](docs/beil.webp)
 
+## Updates
+
+Installed programs look for a new version once a day and install it in the background. A small card then offers to restart, which saves your work and reopens the same lab; if you leave it, the new version is there next time. "Check for updates" is in `Ctrl+K`, and in the Help menu of the legacy look.
+
+Set `LEUKEMIA_UPDATE=off` in your environment to stop the automatic checks. Copies built from source never update themselves.
+
 ## Use
 
 `beil LAB` or `broteus LAB` opens a lab. Either program can edit the code, build it and run the board beside it, so one window is enough.

@@ -1,0 +1,188 @@
+/// Keeps an installed copy current. The installer does the work in the background and leaves one
+/// line behind, such as `ready 0.1.20 1767250000`; this starts it, reads the line and shows it.
+namespace studio
+
+@derive(Copy, Eq, Show)
+pub enum Stage { Idle, Checking, Getting, Latest, Ready, Failed, Own }
+
+pub struct Update {
+    pub stage: Stage = .Idle
+    pub version: str = ""
+    /// The card is open: a new version waits for a restart, or someone asked.
+    pub shown: bool = false
+    /// When this window last began to look, and last read the answer.
+    began: u64 = 0
+    read: u64 = 0
+}
+
+const SITE: str = "https://leukemia.allpyq.in"
+const SECOND: u64 = 1000000000
+const DAY: u64 = 86400
+
+/// What the installer last wrote: the stage, the version, and when in seconds. Anything else is `None`.
+pub fn read_update(text: str) -> Option<(Stage, str, u64)> {
+    let words = [w.clone() for w in text.trim().split(" ")]
+    if words.len() != 3 { return .None }
+    let at = std.num.parse_u64(words[2]) catch { _ => { return .None } }
+    let stage: Stage = match words[0] { "checking" => .Checking, "getting" => .Getting, "latest" => .Latest, "ready" => .Ready, "failed" => .Failed, _ => { return .None } }
+    .Some((stage, words[1].clone(), at))
+}
+
+/// Whether to look again: once a day, and at once after a check that failed or never ended.
+pub fn update_due(last: str, now: u64) -> bool {
+    let .Some((stage, _, at)) = read_update(last) else { return true }
+    !(stage is .Latest | .Ready) || now >= at + DAY || at > now + DAY
+}
+
+priv fn update_file() -> str needs { std.sys.Env } { std.path.join(lab.state_home(), "leukemia/update") }
+
+priv fn last_update() -> str needs { std.sys.Env, std.sys.Fs } {
+    let text = lab.read_if_there(update_file()) catch { lab.Trouble { .. } => Option<str>.None }
+    (text ?? "").clone()
+}
+
+/// Where the installer puts the program of this window.
+priv fn installed_at(home: View) -> str needs { std.sys.Env } {
+    let name = if home is .Schematic { "broteus" } else { "beil" }
+    match std.os.target() {
+        .Windows => "${lab.data_home()}/Programs/leukemia/bin/${name}w.exe"
+        .MacOs => "${std.sys.Env.var("HOME") ?? ""}/Applications/$name.app"
+        _ => "${lab.data_home()}/leukemia/bin/$name"
+    }
+}
+
+/// A copy built from source, or never installed, is left alone.
+priv fn updates_itself(home: View) -> bool needs { std.sys.Env, std.sys.Fs } {
+    if VERSION.ends_with("-dev") { return false }
+    let _ = std.sys.Fs.stat(installed_at(home)) catch { std.sys.IoError { .. } => { return false } }
+    true
+}
+
+/// Starts a program that goes on after this one closes.
+priv fn launch(program: str, args: Vec<str>) -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: true }) catch { std.sys.IoError { .. } => { return false } }
+    match move child.detach() {
+        .Ok(_) => true
+        .Err(e) => { let std.sys.IoDetachError { child: left, .. } = e; let _ = left.close_exit() catch { std.sys.IoError { .. } => { return false } }; false }
+    }
+}
+
+/// Looks for a newer version and installs it, without holding the window up.
+pub fn Desk.look_for_update(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if d.update.stage is .Checking | .Getting | .Ready { return }
+    if !updates_itself(d.opened_as) { d.update.stage = .Own; return }
+    let file = update_file()
+    d.update.stage = .Checking
+    d.update.began = std.perf.now_ns()
+    let ok = try {
+        std.sys.Fs.make_dir_all(std.path.parent(file) ?? ".")?
+        std.sys.write_text(file, "checking $VERSION 0\n")?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if ok {
+        ok = if std.os.target() is .Windows {
+            launch("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", "$$env:LEUKEMIA_RUNNING='$VERSION'; Invoke-RestMethod $SITE/install.ps1 -UseBasicParsing | Invoke-Expression"])
+        } else {
+            // Fetched whole before it runs, so a lost connection cannot leave half a script.
+            launch("/bin/sh", ["-c", "s=$$(curl -fsSL $SITE/install.sh) && printf '%s\\n' \"$$s\" | /bin/sh -s -- --update $VERSION || echo \"failed $VERSION $$(date +%s)\" > \"$$1\"", "sh", file])
+        }
+    }
+    if !ok { d.update.stage = .Failed }
+}
+
+/// Called often by the window, with the clock's seconds as `wall`. Returns whether there is something new to show.
+pub fn Desk.tend_update(mut d: Desk, now: u64, wall: u64) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if now < d.update.read + SECOND { return false }
+    let first = d.update.read == 0
+    d.update.read = now
+    let was = d.update.stage
+    if was is .Checking | .Getting {
+        if read_update(last_update()) is .Some((stage, version, _)) { d.update.stage = stage; d.update.version = version }
+        // Nothing takes this long; the computer slept or the connection is gone.
+        if d.update.stage is .Checking | .Getting && now > d.update.began + 900 * SECOND { d.update.stage = .Failed }
+        if d.update.stage is .Ready && !(was is .Ready) { d.update.shown = true }
+        return d.update.stage != was
+    }
+    // By itself: when a window opens, and every day it stays open.
+    if was is .Ready | .Own || !(first || now > d.update.began + DAY * SECOND) { return false }
+    d.update.began = now
+    if std.sys.Env.var("LEUKEMIA_UPDATE") is .Some(s) { if s == "off" { return false } }
+    if updates_itself(d.opened_as) && update_due(last_update(), wall) { d.look_for_update() }
+    false
+}
+
+/// Saves, opens the new version on the same lab and closes this one.
+pub fn Desk.restart(mut d: Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { lab.Trouble } {
+    if d.ide.editor.dirty || d.session.unsaved { d.save()? }
+    let program = installed_at(d.opened_as)
+    let args: Vec<str> = []
+    if std.os.target() is .MacOs { args = ["-n", program.clone(), "--args"]; program = "/usr/bin/open" }
+    if !d.session.path.is_empty() { args.push(std.path.resolve(d.session.path) ?? d.session.path.clone()) }
+    if !launch(program, args) { fail lab.Trouble { message: "Could not open the new version. Close this window and open it again." } }
+    d.quit = true
+}
+
+/// The card's first line, its second, and its button.
+priv fn update_words(d: Desk) -> (str, str, Option<(str, Cmd)>) {
+    let v = d.update.version.clone()
+    match d.update.stage {
+        .Idle | .Checking => ("Checking for updates", "", .None)
+        .Getting => ("Getting version $v", "", .None)
+        .Latest => ("You have the latest", "Version $v", .None)
+        .Ready => ("Version $v is ready", "Restarting reopens your lab", .Some((if d.ide.editor.dirty || d.session.unsaved { "Save and restart" } else { "Restart" }, .Restart)))
+        .Failed => ("Could not update", "Are you online?", .Some(("Try again", .CheckUpdate)))
+        .Own => ("Built from source", "Update it with scripts/install", .None)
+    }
+}
+
+/// A small card at the top right. It never takes the keys, so work goes on beside it.
+pub fn draw_update(d: Desk, mut p: Paper) {
+    if !d.update.shown || d.hello { return }
+    let (first, second, button_of) = update_words(d)
+    let room = p.visible()
+    let ready = d.update.stage is .Ready
+    if d.look is .Legacy {
+        let high = if button_of is .Some(_) { 104.0 } else { 74.0 }
+        let a = area(room.right() - 296.0, room.y + 60.0, 280.0, high)
+        p.over()
+        p.box(area(a.x + 4.0, a.y + 5.0, a.w, a.h), 0x000000, 0.0, 0.0, 0, 0.22)
+        p.over()
+        p.box(a, CLASSIC_TONE.face, 0.0, 1.0, CLASSIC_TONE.pick)
+        p.box(area(a.x + 1.0, a.y + 1.0, a.w - 2.0, 24.0), CLASSIC_TONE.head)
+        p.hit(a, .Nothing)
+        p.text(a.x + 10.0, a.y + 13.0, "Update", INK, .Sans, 12.0)
+        let c = area(a.right() - 23.0, a.y + 4.0, 18.0, 18.0)
+        p.line(c.x + 5.0, c.y + 5.0, c.x + 12.0, c.y + 12.0, INK, 1.5)
+        p.line(c.x + 12.0, c.y + 5.0, c.x + 5.0, c.y + 12.0, INK, 1.5)
+        p.hit(c, .Do(.UpdateLater), "Close")
+        p.text(a.x + 14.0, a.y + 40.0, first, INK, .Sans, 12.0)
+        p.text(a.x + 14.0, a.y + 57.0, second, 0x606060, .Sans, 12.0)
+        if button_of is .Some((words, act)) {
+            button(d, mut p, area(a.right() - 222.0, a.bottom() - 31.0, 118.0, 22.0), words, .Do(act))
+            button(d, mut p, area(a.right() - 98.0, a.bottom() - 31.0, 84.0, 22.0), if ready { "Later" } else { "Close" }, .Do(.UpdateLater))
+        }
+        return
+    }
+    let h = d.hue()
+    let a = area(std.f64.floor(room.right() - 332.0), room.y + 54.0, 316.0, if button_of is .Some(_) { 126.0 } else if second.is_empty() { 58.0 } else { 78.0 })
+    p.over()
+    for i in 0..4u64 { let o = i.to_f64() * 3.0; p.box(area(a.x - o, a.y + 6.0 - o, a.w + 2.0 * o, a.h + 2.0 * o), 0x000000, 14.0 + o, 0.0, 0, if d.dark() { 0.1 } else { 0.03 }) }
+    p.over()
+    p.box(a, h.card, 14.0, 1.0, h.rule)
+    p.hit(a, .Nothing)
+    p.icon(if d.update.stage is .Latest { "ok" } else if d.update.stage is .Failed { "warn" } else { "update" }, a.x + 20.0, a.y + 20.0, 18.0, if ready { h.red } else { h.soft }, 1.7)
+    p.text(a.x + 50.0, a.y + 29.0, first, h.ink, .Bold, 14.5)
+    p.text(a.x + 50.0, a.y + 51.0, second, h.soft, .Sans, 13.0)
+    if button_of is .Some((words, act)) {
+        let left = word_button(d, mut p, a.right() - 16.0, a.bottom() - 32.0, words, .Do(act), true, false)
+        if ready { let _ = word_button(d, mut p, left - 8.0, a.bottom() - 32.0, "Later", .Do(.UpdateLater), false) }
+    }
+    if !ready {
+        let c = area(a.right() - 42.0, a.y + 15.0, 28.0, 28.0)
+        if c.holds(d.pointer_x, d.pointer_y) { p.box(c, h.wash, 8.0) }
+        p.icon("close", c.x + 6.5, c.y + 6.5, 15.0, h.soft, 1.7)
+        p.hit(c, .Do(.UpdateLater), "Close")
+    }
+}
