@@ -1,0 +1,11 @@
+#!/bin/sh
+# Prints the version. With an argument, sets it first: the checks on GitHub number each build, so
+# the source itself stays at a development version. Usage: version [0.1.N]
+set -e
+cd "$(dirname "$0")/.."
+file=pkg/studio/cli.blood
+if [ -n "$1" ]; then
+    sed "s/^pub const VERSION: str = .*/pub const VERSION: str = \"$1\"/" $file > $file.new
+    mv $file.new $file
+fi
+sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' $file

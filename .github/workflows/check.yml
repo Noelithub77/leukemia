@@ -3,7 +3,6 @@ name: Check
 on:
   push:
     branches: [master]
-    tags: ["v*"]
     paths-ignore: ["**.md", "docs/**", "site/**", ".github/workflows/site.yml"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "site/**", ".github/workflows/site.yml"]
@@ -37,6 +36,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: scripts/version "0.1.$GITHUB_RUN_NUMBER"
+        shell: bash
       - name: Install Blood and tools
         run: |
           curl -fsSL -o ~/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
@@ -87,6 +88,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: scripts/version "0.1.$GITHUB_RUN_NUMBER"
+        shell: bash
       - name: Install Blood
         run: |
           curl -fsSL -o ~/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-macos-arm64.tar.gz"
@@ -135,6 +138,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: scripts/version "0.1.$GITHUB_RUN_NUMBER"
+        shell: bash
       - name: Install Blood and tools
         shell: pwsh
         run: |
@@ -160,7 +165,7 @@ jobs:
         shell: pwsh
         run: |
           scripts/ci/windowed.ps1
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp install\leukemia.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=0.1.$env:GITHUB_RUN_NUMBER" install\leukemia.iss
       - name: Install it like a person would
         shell: pwsh
         run: |
@@ -192,9 +197,9 @@ jobs:
         with:
           limit-access-to-actor: true
 
-  # A tag such as v0.1.0 becomes a release, with the programs that were just checked.
+  # Every change to the programs that passes becomes the latest release, which the installers fetch.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -203,10 +208,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: v0.1.${{ github.run_number }}
     steps:
       - run: gh run download "$GITHUB_RUN_ID" -p 'release-*' -D made
       - run: |
           mv made/*/* .
           sha256sum leukemia-* > SHA256SUMS
-          gh release create "$TAG" --verify-tag --generate-notes --title "Leukemia ${TAG#v}" leukemia-* SHA256SUMS
+          gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes --title "Leukemia ${TAG#v}" leukemia-* SHA256SUMS

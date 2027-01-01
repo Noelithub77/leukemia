@@ -1,7 +1,7 @@
 /// Both programs' command line. `beil` and `broteus` differ only in the window they open with.
 namespace studio
 
-pub const VERSION: str = "0.1.1"
+pub const VERSION: str = "0.1-dev"
 
 priv fn say(s: str) needs { std.sys.Stdio } { let _ = std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str("$s\n")) catch { std.sys.IoError { .. } => false } }
 

@@ -8,7 +8,7 @@ beil="$1/beil$end" broteus="$1/broteus$end"
 out=build/try
 mkdir -p $out
 is() { if printf '%s' "$2" | grep -qF -- "$3"; then echo "ok    $1"; else echo "FAIL  $1: $2"; exit 1; fi; }
-is 'it says its version' "$(ask "$beil" --version)" 0.1.1
+is 'it says its version' "$(ask "$beil" --version)" "$(scripts/version)"
 shown=$(ask "$broteus" do labs/lab2-lcd-16x2 "run 1s" lcd "screenshot $out/lcd.png")
 is 'the LCD lab shows its text' "$shown" 'Hello, 8051!'
 is 'the keypad lab answers a key' "$(ask "$broteus" do labs/keypad-serial "run 50ms" "tap K1 5" terminal)" 5

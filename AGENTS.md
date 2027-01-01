@@ -49,6 +49,7 @@ Run `blood pkg lock` after changing a `package.blood`.
 - **Small pictures of the interface** are real frames: paint a `Paper`, then `p.miniature` it. Never ship a screenshot inside the program.
 - **Alt with a letter** arrives as a key on Windows but as text on Linux and Mac; see `from_input`.
 - **`icons_modern.blood` is generated** by `scripts/icons.py`. Do not edit it.
+- **Pushing releases.** A push to `master` that touches the programs and passes every check becomes the latest public release. The version comes from the run number; leave `VERSION` at its development value.
 - Never add vendor artwork, icons or code. Never name real students in labs.
 
 After a visual change, render with `preview` and look at the pictures in both looks.

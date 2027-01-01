@@ -32,5 +32,6 @@ Measured from µVision 5.38 running the LCD lab, and from Labcenter's manuals. S
 ## 3. Release
 
 - Public repository, with releases built by GitHub for Linux, macOS and Windows.
+- **[chosen]** Every change to the programs on `master` that passes all checks is released by itself as `0.1.N`, so the installers always give the latest.
 - One command installs on Linux and macOS, with a small terminal menu: both programs are selected by default. An `.exe` installer on Windows.
 - A site forked from Bloodcast's landing page.
