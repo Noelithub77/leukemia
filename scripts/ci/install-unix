@@ -1,0 +1,29 @@
+#!/bin/sh
+# Installs from the public one-line command as a person would, uses the programs, and removes them.
+# Usage: install-unix [VERSION], the version the site should give.
+set -e
+want=${1:-}
+home="${XDG_DATA_HOME:-$HOME/.local/share}/leukemia"
+ok() { echo "ok    $1"; }
+bad() { echo "FAIL  $1"; exit 1; }
+get() { curl -fsSL https://leukemia.allpyq.in/install.sh; }
+
+get | sh -s -- --yes
+PATH="$HOME/.local/bin:$PATH"
+got=$(beil --version) || { ldd "$home/bin/beil" 2>/dev/null | grep 'not found' || true; bad 'beil does not start'; }
+[ -z "$want" ] || [ "$got" = "beil $want" ] || bad "it gave $got, not $want"
+ok "it installs $got"
+command -v sdcc > /dev/null || [ -x /opt/homebrew/bin/sdcc ] || [ -x /usr/libexec/sdcc/sdas8051 ] || bad 'the compiler is missing'
+cd "$HOME"
+broteus "do" lab2 'run 1s' lcd | grep -q 'Hello, 8051!' || bad 'lab 2 does not build and run'
+ok 'lab 2 builds, runs and shows its text'
+
+# A lab of one's own survives both an update and a removal.
+echo '// mine' >> "$home/labs/lab1-led-blink/main.c"
+get | sh -s -- --yes > /dev/null
+grep -q '// mine' "$home/labs/lab1-led-blink/main.c" || bad 'installing again replaced a changed lab'
+ok 'installing again keeps a changed lab'
+get | sh -s -- --remove
+[ ! -e "$HOME/.local/bin/beil" ] && [ ! -e "$home/bin/beil" ] && [ ! -e "$HOME/Applications/beil.app" ] || bad 'something was left behind'
+grep -q '// mine' "$home/labs/lab1-led-blink/main.c" || bad 'removing took the labs along'
+ok 'removing takes the programs and keeps the labs'

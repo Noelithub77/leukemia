@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Uses the installer's menu by keyboard, in a terminal and a home of its own."""
+import os, pty, re, select, shutil, sys, tempfile, time
+
+def run(keys, title, programs, code=0):
+    home = tempfile.mkdtemp()
+    pid, fd = pty.fork()
+    if pid == 0:
+        for k in [k for k in os.environ if k.startswith("XDG_")]: del os.environ[k]
+        os.environ["HOME"] = home
+        os.execvp("sh", ["sh", "-c", "curl -fsSL https://leukemia.allpyq.in/install.sh | sh"])
+    shown, sent, end = b"", False, time.time() + 90
+    while time.time() < end:
+        if select.select([fd], [], [], 0.3)[0]:
+            try: part = os.read(fd, 65536)
+            except OSError: break
+            if not part: break
+            shown += part
+        # The menu is up once its last row is; then each key is pressed on its own.
+        elif not sent and b"circuit simulator" in shown:
+            for k in keys: os.write(fd, k); time.sleep(0.4)
+            sent = True
+    _, status = os.waitpid(pid, 0)
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", shown.decode(errors="replace"))
+    found = sorted(n for n in ("beil", "broteus") if os.path.lexists(f"{home}/.local/bin/{n}"))
+    shutil.rmtree(home, ignore_errors=True)
+    if found != programs or os.waitstatus_to_exitcode(status) != code:
+        print(text); sys.exit(f"FAIL  {title}: {found}, exit {os.waitstatus_to_exitcode(status)}")
+    print(f"ok    {title}")
+
+DOWN, SPACE, ENTER = b"\x1b[B", b" ", b"\r"
+run([ENTER], "Enter installs both", ["beil", "broteus"])
+run([SPACE, ENTER], "Space takes beil out", ["broteus"])
+run([DOWN, SPACE, ENTER], "the arrow moves to broteus", ["beil"])
+run([b"q"], "q installs nothing", [], 130)
