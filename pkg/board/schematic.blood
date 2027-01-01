@@ -75,7 +75,7 @@ pub fn Schematic.find_ref(s: Schematic, text: str) -> PinRef fails { BadLab } {
 }
 
 pub fn parse_schematic(text: str) -> Schematic fails { BadLab } {
-    let d = yaml.parse(text) catch { e => fail BadLab { message: "line ${e.line}: ${e.msg}" } }
+    let d = yaml.Doc.parse(text) catch { e => fail BadLab { message: "line ${e.line}: ${e.msg}" } }
     let .Some(root) = d.root_id() else { fail BadLab { message: "the lab file is empty" } }
     if !(d.kind(root) is .Map) { fail BadLab { message: "a lab file is a map with `parts` and `nets`" } }
     let s = Schematic { name: text_of(d, root, "name"), source: text_of(d, root, "source"), clock_hz: 12000000, baud: 9600, parts: [], nets: [], warnings: [] }

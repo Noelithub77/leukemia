@@ -1,16 +1,8 @@
 #!/bin/sh
-# Prepares an Ubuntu runner: wgpu-native, and Blood's `ui` with sharp fractional scaling.
+# Prepares an Ubuntu runner: wgpu-native.
 set -e
 wgpu=v29.0.1.1
 curl -fsSL -o /tmp/wgpu.zip "https://github.com/gfx-rs/wgpu-native/releases/download/$wgpu/wgpu-linux-x86_64-release.zip"
 echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  /tmp/wgpu.zip" | sha256sum -c -
 mkdir -p ~/.local/wgpu-native
 unzip -q /tmp/wgpu.zip -d ~/.local/wgpu-native
-# Until a release of Blood has https://github.com/anomalyco/blood/pull/13545.
-git clone -q --depth 1 --branch "v$BLOOD_VERSION" https://github.com/anomalyco/blood.git ~/blood-ui
-patch -d ~/blood-ui/pkg/ui -p1 --no-backup-if-mismatch < patches/blood-0.0.28-wayland-scale.patch
-cd ~/blood-ui
-git add -A
-git -c user.name=ci -c user.email=ci@localhost commit -qm "Wayland fractional scaling"
-git tag -f "v$BLOOD_VERSION" > /dev/null
-echo "BLOOD_PKG_OFFICIAL_REPO=$HOME/blood-ui" >> "$GITHUB_ENV"

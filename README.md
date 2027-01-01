@@ -112,7 +112,6 @@ nets:
 - **The compiler is SDCC, not Keil's.** Common Keil C (`sbit`, `code`, `interrupt`, `reg51.h`) is translated for you. Software delay loops take a different time than under Keil C51, because the compiled code differs. Use a timer when the time matters.
 - **Empty delay loops are kept.** SDCC normally deletes calls to functions that do nothing but wait. The build turns that off.
 - **The board is digital.** Levels, pull-ups and drive strength are modelled. Analogue voltages and currents are not, and capacitors and crystals are only drawn.
-- **Fractional screen scales** such as 125% are sharp in the ready-made programs. A build of your own with Blood 0.0.28 looks soft on Wayland unless you apply [`patches/`](patches); Blood has merged [the fix](https://github.com/anomalyco/blood/pull/13545) for a later release.
 - **Every change is checked** on Linux, Windows Server 2025, and Apple silicon Macs with macOS 15 and 26. Intel Macs need a build of your own.
 - **SDCC for Windows** 4.5 and 4.6 ship without a working preprocessor name. The programs keep a corrected copy in their own folder, so nothing needs doing.
 
@@ -120,7 +119,7 @@ nets:
 
 | Needed | For |
 | --- | --- |
-| [Blood](https://github.com/anomalyco/blood) 0.0.28 and Clang | building the tools |
+| [Blood](https://github.com/anomalyco/blood) 0.0.30 and Clang | building the tools |
 | [wgpu-native](https://github.com/gfx-rs/wgpu-native/releases) v29, in `~/.local/wgpu-native` or `/usr/local` | drawing |
 | [SDCC](https://sdcc.sourceforge.net) 4.x | compiling 8051 C and assembly |
 | ffmpeg with H.264 | recording video |
