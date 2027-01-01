@@ -40,12 +40,10 @@
     </div>
     <section class="start" aria-label="Install">
       <div class="tabs systems" role="tablist" aria-label="Your system">
-        <button role="tab" id="t-linux" aria-controls="p-linux" aria-selected="true">Linux</button>
-        <button role="tab" id="t-mac" aria-controls="p-mac" aria-selected="false" tabindex="-1">macOS</button>
+        <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux and macOS</button>
         <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
       </div>
-      <button class="prompt" role="tabpanel" id="p-linux" aria-label="Copy the command for Linux"><span class="words">curl -fsSL <b>https://leukemia.allpyq.in/install.sh</b> | sh</span><span class="copy" aria-live="polite">copy</span></button>
-      <button class="prompt" role="tabpanel" id="p-mac" aria-label="Copy the command for macOS" hidden><span class="words">curl -fsSL <b>https://leukemia.allpyq.in/install.sh</b> | sh</span><span class="copy" aria-live="polite">copy</span></button>
+      <button class="prompt" role="tabpanel" id="p-unix" aria-label="Copy the command for Linux and macOS"><span class="words">curl -fsSL <b>https://leukemia.allpyq.in/install.sh</b> | sh</span><span class="copy" aria-live="polite">copy</span></button>
       <button class="prompt" role="tabpanel" id="p-win" aria-label="Copy the command for Windows" hidden><span class="words">irm <b>https://leukemia.allpyq.in/install.ps1</b> | iex</span><span class="copy" aria-live="polite">copy</span></button>
       <p class="hint">Installs both. Paste it in a terminal.</p>
     </section>
@@ -126,7 +124,7 @@
   </section>
 </main>
 <footer><canvas class="pool" aria-hidden="true"></canvas><span>Free software under GPL-3.0. Simulates AT89C51 and AT89S52 chips. Not affiliated with Arm Keil, Labcenter or Blood.</span></footer>
-<script src="page.js?7"></script>
+<script src="page.js?8"></script>
 <script src="play.js?7"></script>
 </body>
 </html>

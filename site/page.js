@@ -27,7 +27,7 @@ for (const list of document.querySelectorAll("[role=tablist]")) {
 // Your own system's command comes first.
 {
   const system = navigator.userAgentData?.platform || navigator.platform || ""
-  const mine = document.getElementById(/^win/i.test(system) ? "t-win" : /^mac/i.test(system) ? "t-mac" : "t-linux")
+  const mine = document.getElementById(/^win/i.test(system) ? "t-win" : "t-unix")
   mine.parentElement.prepend(mine)
   choose(mine)
 }
